@@ -430,6 +430,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 /* status strip for unfinished projects: a vertical WIP badge on the side, then live state, milestones and a note */
 .pj-st{display:grid;grid-template-columns:auto minmax(0,1fr);margin:1rem 0;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 60%,transparent)}
 .pj-st[hidden]{display:none}
+.pj-links{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}.pj-links[hidden]{display:none}
 .pj-st-w{display:grid;place-items:center;padding:.7rem .35rem;background:var(--accent);color:var(--on-accent);
   font-family:var(--display);font-weight:800;font-size:1rem;letter-spacing:.18em;writing-mode:vertical-rl;transform:rotate(180deg)}
 .pj-st-b{display:grid;gap:.45rem;padding:.65rem .8rem;font-size:.8125rem;line-height:1.4;min-width:0}
@@ -916,6 +917,7 @@ body[data-view="page"] .lore--bg{display:none}
               <div class="pj-st-b"><span class="pj-st-live"><i></i><span data-i18n="st.live">Work in progress</span></span><dl id="pj-st-l"></dl><p class="pj-st-n" id="pj-st-n"></p></div></div>
             <dl class="facts" id="pj-facts"></dl>
             <p id="pj-sum"></p>
+            <p class="pj-links" id="pj-links" hidden></p>
             <p class="pj-nav">
               <a class="btn btn--line" id="pj-prev" href="#work" data-glitch><span class="t" data-i18n="pj.prev">Previous</span></a>
               <a class="btn btn--line" id="pj-next" href="#work" data-glitch><span class="t" data-i18n="pj.next">Next</span></a>
@@ -1066,7 +1068,7 @@ const SITE = {
    thumb and media src: an image, an .mp4 / .webm clip, or (media only) a YouTube link.
    A media entry with part: { en, ja } (and optional text) is a heading that starts a new part of the page. */
 /* Work page sections, in filter order. A section with no projects yet shows empty slots. */
-const CATS = ['rigs', 'animation', 'drawing', 'research', 'tools'];
+const CATS = ['rigs', 'animation', 'studio', 'drawing', 'research', 'tools'];
 
 const ALL_PROJECTS = [
   { id: 'fiffy-flower', cat: 'rigs', year: '2026.11', thumb: 'media/fiffy-flower/thumb.jpg',
@@ -1130,6 +1132,16 @@ const ALL_PROJECTS = [
       { label: { en: 'Rig showcase', ja: 'リグ紹介' }, src: 'media/amari/amari-rig-showcase.mp4' },
       { label: { en: 'Prop rig: backpack, with layered body controls, straps and the bedroll', ja: 'プロップリグ：バックパック（本体のレイヤーコントローラー、ストラップ、寝袋）' }, src: 'media/amari/amari-bag-rig.mp4' },
       { label: { en: 'Prop rig: book, with opening covers and turning pages', ja: 'プロップリグ：本（表紙の開閉とページめくり）' }, src: 'media/amari/amari-book-rig.mp4' }] },
+  { id: 'miraculous', cat: 'studio', year: '2023.09 – 2025.07', thumb: 'media/miraculous/thumb.jpg',
+    title: { en: 'Miraculous Corp: Miraculous Season 6', ja: 'Miraculous Corp：ミラキュラス シーズン6' },
+    kind: { en: 'Work-study, 3D generalist', ja: 'アルタナンス（企業実習）・3Dジェネラリスト' },
+    role: { en: 'Set and prop modelling, prop rigging, Unreal set layout, R&D', ja: 'セット・プロップのモデリング、プロップのリギング、Unrealへのセット配置、R&D' },
+    software: ['Maya', 'Unreal Engine 5'],
+    links: [{ href: 'https://www.miraculousladybug.com/' }],
+    summary: { en: 'Two-year work-study at Miraculous Corp alongside my master\'s at ISART Digital, on Miraculous: Tales of Ladybug & Cat Noir season 6, the first season of the series made with Unreal Engine (Maya 2024, Unreal Engine 5.4). I first joined in 2023 as an intern at Zag Studios, which became Miraculous Corp while I was there. As a 3D generalist I moved between departments wherever production needed help: I modelled about a dozen sets and many props, brought my sets from Maya into Unreal and optimised them for the other departments, and did R&D on cube-mapped interiors for the background buildings. The rigging team was five people, so I took over prop rigging and rig retakes to let the senior riggers focus on the bigger problems, and trained on matrix rigging and the studio\'s matrix-based character auto-rig. Animation reached Unreal as Alembic caches; that workflow problem is what started my research.',
+      ja: 'ISART Digitalの修士課程と並行して、Miraculous Corpで2年間のアルタナンス（企業実習）。シリーズで初めてUnreal Engineで制作された『ミラキュラス レディバグ＆シャノワール』シーズン6に参加しました（Maya 2024、Unreal Engine 5.4）。最初は2023年にZag Studiosのインターンとして入社し、在籍中にスタジオがMiraculous Corpになりました。3Dジェネラリストとして、制作の状況に合わせて各部署をサポート。約12のセットと多数のプロップをモデリングし、担当したセットをMayaからUnrealへ持ち込み、他部署が使いやすいよう最適化しました。背景のビルに使うキューブマップ式の室内表現のR&Dも担当。リギングチームは5人だったため、プロップのリギングとリグの修正を引き受け、シニアのリガーがより大きな課題に集中できるようにしました。また、マトリクスリギングとスタジオのマトリクスベースのキャラクターオートリグの研修を受けました。アニメーションはAlembicキャッシュでUnrealに渡していて、このワークフローの課題が現在の研究のきっかけになっています。' },
+    media: [
+      { label: { en: 'Miraculous season 6, trailer 2 (official)', ja: 'ミラキュラス シーズン6 予告編第2弾（公式）' }, src: 'https://youtu.be/MlBGH7DJ4TU' }] },
   { id: 'creature-rig', cat: 'rigs', year: '2024.12.01', time: { en: '~1 month', ja: '約1か月' }, thumb: 'media/creature-rig/thumb.jpg',
     title: { en: 'Creature Rigging Master Project', ja: 'クリーチャーリギング 修士制作' },
     kind: { en: "Master's project", ja: '修士制作' },
@@ -1168,6 +1180,16 @@ const ALL_PROJECTS = [
     media: [
       { label: { en: 'Three-quarter view', ja: '斜めからのビュー' }, src: 'media/quick-cat/quick-cat-3-4.mp4' },
       { label: { en: 'Side view', ja: '側面ビュー' }, src: 'media/quick-cat/quick-cat-side.mp4' }] },
+  { id: 'mathematic', cat: 'studio', year: '2022.01 – 2022.06', thumb: 'media/mathematic/thumb.jpg',
+    title: { en: 'Mathematic Studio', ja: 'Mathematic Studio' },
+    kind: { en: 'Internship, 3D generalist', ja: 'インターンシップ・3Dジェネラリスト' },
+    role: { en: 'Modelling, layout', ja: 'モデリング、レイアウト' },
+    software: ['Maya', 'Unreal Engine 5'],
+    summary: { en: 'Six-month internship during my studies at ISART Digital, at Mathematic Studio, a creative studio in Paris that makes trailers and commercials. As a 3D generalist I worked on two productions: the reveal trailer for Killer Klowns from Outer Space: The Game, where I did modelling and layout in Maya for a trailer rendered in Unreal Engine, and the Malibu commercial "Welcome to Malibu". My first experience of a real studio production and its pipeline.',
+      ja: 'ISART Digital在学中に、予告編やCMを手がけるパリのクリエイティブスタジオ、Mathematic Studioで6か月間のインターンシップ。3Dジェネラリストとして2つの作品に参加しました。『Killer Klowns from Outer Space: The Game』のリビールトレーラーでは、Unreal Engineでレンダリングする映像のためにMayaでモデリングとレイアウトを担当。もう1本はMalibuのCM「Welcome to Malibu」です。実際のスタジオ制作とそのパイプラインを初めて経験した場所です。' },
+    media: [
+      { label: { en: 'Killer Klowns from Outer Space: The Game, official reveal trailer', ja: '『Killer Klowns from Outer Space: The Game』公式リビールトレーラー' }, src: 'https://youtu.be/ilwcOZTBa64' },
+      { label: { en: 'Malibu, "Welcome to Malibu" commercial', ja: 'Malibu CM「Welcome to Malibu」' }, src: 'https://youtu.be/Uc1HEIQox54' }] },
   { id: 'isart-drawing', cat: 'drawing', year: '2020–2021', thumb: 'media/drawing/thumb.jpg',
     title: { en: 'Environment Drawings', ja: '背景ドローイング' },
     kind: { en: 'ISART Digital, first year: environment design', ja: 'ISART Digital 1年次：背景デザイン' },
@@ -1224,7 +1246,7 @@ const T = {
     'rw.s1': 'Tag', 'rw.s1d': 'Joint chains labelled as modules in Maya', 'rw.s2': 'Export', 'rw.s2d': 'A manifest saved inside the FBX',
     'rw.s3': 'Import', 'rw.s3d': 'The skeleton arrives in Unreal Engine 5.6', 'rw.s4': 'Build', 'rw.s4d': 'A Control Rig rebuilt automatically',
     'latest.title': 'Latest additions', 'latest.all': 'See all work', 'slot.todo': 'add file',
-    'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research',
+    'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research', 'cat.studio': 'Studio work', 'pj.visit': 'Official site',
     'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph',
     'st.live': 'Work in progress', 'st.last': 'Last milestone', 'st.next': 'Next', 'pj.type': 'Type', 'pj.year': 'Date', 'pj.time': 'Time spent', 'pj.role': 'Role', 'pj.rig': 'Rig by', 'pj.soft': 'Software',
     'ab.bio1': 'I am a rigging artist and technical animator. Through research on 3D animation and rigging, I work on improving the workflow between Maya and Unreal Engine.',
@@ -1273,7 +1295,7 @@ const T = {
     'rw.s1': 'タグ付け', 'rw.s1d': 'Mayaでジョイントチェーンをモジュールとして設定', 'rw.s2': '書き出し', 'rw.s2d': 'マニフェストをFBXに埋め込み',
     'rw.s3': '読み込み', 'rw.s3d': 'スケルトンをUnreal Engine 5.6へ', 'rw.s4': '構築', 'rw.s4d': 'Control Rigを自動で再構築',
     'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'slot.todo': 'ファイル未設定',
-    'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究',
+    'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究', 'cat.studio': 'スタジオ作品', 'pj.visit': '公式サイト',
     'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ',
     'st.live': '制作中', 'st.last': '直近の到達点', 'st.next': '次の目標', 'pj.type': '種別', 'pj.year': '制作日', 'pj.time': '制作期間', 'pj.role': '担当', 'pj.rig': 'リグ提供', 'pj.soft': '使用ソフト',
     'ab.bio1': '3Dアニメーションとリギングの研究を通して、MayaとUnreal Engineのワークフローを改善することを目指しています。',
@@ -1565,6 +1587,11 @@ function renderProject(p) {
     $('#pj-st-n').hidden = !p.status.note;
   }
   $('#pj-sum').textContent = L(p.summary);
+  const lk = $('#pj-links'); lk.textContent = ''; lk.hidden = !(p.links && p.links.length);   // links: external pages (opens in a new tab)
+  (p.links || []).forEach(x => {
+    const a = mk('a', 'btn btn--line'); a.href = x.href; a.target = '_blank'; a.rel = 'noopener';
+    a.append(mk('span', 't', x.label ? L(x.label) : tr('pj.visit'))); lk.append(a);
+  });
   const box = $('#pj-media'); box.textContent = '';
   p.media.forEach(m => {
     if (m.part) {                                                           // a heading that opens a new part of the page
