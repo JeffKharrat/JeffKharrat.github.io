@@ -606,6 +606,7 @@ li.soft{justify-content:center}
 body[data-view="page"] .lore-fx{display:none}
 .grav{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}   /* the gravity grid, behind the content */
 .grav--ui{z-index:45}                                                                  /* the bent copies of the page's lines, above it */
+@media (max-width:63.99rem){.grav{display:none}}                                         /* no gravity grid on the mobile layout */
 body[data-view="page"] .lore--bg{display:none}
 .fig{position:absolute;inset:0}
 .stage[data-lore] > .hud:not(.lore-cap),.stage[data-lore] > .ph{visibility:hidden}
@@ -4074,9 +4075,10 @@ const lore = (() => {
    Holding the button down on empty space adds mass: the patch tilts into a 3D well that deepens for about a second and the orbiters
    are drawn in; letting go springs it back with a wobble and sends a ripple out. The page's own border lines near the pointer bend
    with it. Drawn above the page with text, media and filled controls cut out, so solid panels and the header do not hide it.
-   Off while a home intro plays, and off for reduced motion. On touch it shows where you touch and fades after you let go. */
+   Off while a home intro plays, and off for reduced motion. Off entirely on phones and tablets (touch screens, or the narrow
+   mobile layout): never created there, and hidden if a desktop window is narrowed to the mobile layout. */
 const grav = (() => {
-  if (still.matches) return null;
+  if (still.matches || narrowMq.matches || matchMedia('(hover: none), (pointer: coarse)').matches) return null;
   const cb = mk('canvas', 'grav'), cf = mk('canvas', 'grav grav--ui'), b = cb.getContext('2d'), f = cf.getContext('2d');
   [cb, cf].forEach(c => { c.setAttribute('aria-hidden', 'true'); document.body.append(c); });
   const RP = 125, GAP = 16, TILT = .95, SIG = 38, NOPE = 'a,button,input,textarea,select,label,summary,video,iframe,[role="button"],[contenteditable],[tabindex]';
