@@ -314,3 +314,4 @@
 }
 #ka-root button:disabled{opacity:.3;cursor:default;transform:none}
 #ka-root .read .sig u{transition:height .12s linear;height:40%}
+#ka-root .grp>span em.ust{font-style:normal;color:var(--front);letter-spacing:.08em;text-transform:none;font-size:10px}

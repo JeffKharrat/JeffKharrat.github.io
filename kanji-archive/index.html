@@ -22,11 +22,15 @@ html,body{margin:0;height:100%;background:#060606}
 <input id="pick" type="file" accept=".json,application/json" hidden>
 <script src="three.min.js"></script>
 <script src="koyo-tex.js"></script>
+<script src="robot.js"></script>
 <script src="archive.js"></script>
 <script>
 (() => {
 /* Anki bridge: reads a snapshot written by anki_export.py and turns it into capsule states.
    States are computed here, against today's date, so a snapshot stays accurate as days pass. */
+// the maintenance unit's body: null keeps the placeholder. To drop in a rigged .glb (see ROBOT-RIG-SPEC.md):
+// const ROBOT = { glb: 'robot/unit01.glb', height: 1.85, map: { pelvis: 'C_hips_JNT', head: 'C_head_JNT' } };
+const ROBOT = null;
 const KEY = 'ka.anki.v1', DAY = 864e5;
 const AWAKE2 = 10, AWAKE1 = 21, OVERDUE = 7;      // awake: 2+ words at 10+ d, or 1 word at 21+ d; tarnished: 7+ d overdue or lapsed
 const isKanji = c => /[㐀-䶿一-鿿豈-﫿]/.test(c);
@@ -83,7 +87,7 @@ let api = null, snap = null;
 function run() {
   if (api) api.stop();
   const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
-  api = KanjiArchive.start(root, { base: '', live, onImport: () => pick.click(), onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
+  api = KanjiArchive.start(root, { base: '', live, robot: ROBOT, onImport: () => pick.click(), onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
 }
 function take(text, from) {
   let s; try { s = JSON.parse(text); } catch (e) { say('That file is not JSON. Use the kanji-state.json written by anki_export.py.', true); return; }

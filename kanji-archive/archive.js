@@ -23,6 +23,8 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
     <button data-v="art" aria-pressed="true">Concept</button><button data-v="mod" aria-pressed="false">Modules</button></div></div>
   <div class="grp"><span><i>04</i>Render</span><div class="row" id="gFx">
     <button data-f="1" aria-pressed="true">Print</button><button data-f="0" aria-pressed="false">Clean</button></div></div>
+  <div class="grp" id="gUnitG"><span><i>05</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
+    <button data-u="follow" aria-pressed="true" title="The maintenance unit follows the cursor along the deck">Follow</button><button data-u="dock" aria-pressed="false" title="Send the unit back to its charging dock">Dock</button><button data-u="find" title="Move the view to the unit">Find</button></div></div>
 </div>
 <div id="term" hidden><div class="tp" role="dialog" aria-modal="true" aria-labelledby="tH">
   <div class="th"><div class="id" id="tId">N5</div><div class="tt"><h2 id="tH"></h2><p id="tS"></p></div><div class="bc" aria-hidden="true"></div><button class="x" id="tX" aria-label="Close terminal">✕ Close</button></div>
@@ -558,7 +560,7 @@ MODS.forEach(m => {
       cyl(SB, [a + 4.85, 0, .6], [a + 4.85, .05, .6], .62, P.dark); torus(GB, a + 4.85, .055, .6, .5, .025, Math.PI * 2, Math.PI / 2, 0, 0, P.ice);
       cyl(SB, [a + 4.85, 2.0, -.4], [a + 4.85, 1.4, .05], .06, P.steel); SB.add(GEO.dome, mtx(a + 4.85, 1.38, .08, Math.PI, 0, 0, .1, .08, .1), col(P.steel));
       plane(canvas(512, 160, (ctx) => { ctx.fillStyle = '#060606'; ctx.fillRect(0, 0, 512, 160); ctx.fillStyle = '#DDEFF5'; ctx.font = '800 40px Tektur'; ctx.textBaseline = 'middle';
-        ctx.fillText('MAINT. UNIT 01', 18, 46); ctx.font = '400 20px "M PLUS 1 Code"'; ctx.fillStyle = '#8E8D86'; ctx.fillText('dock empty · unit on rounds', 18, 94); ctx.fillText('[$tending] deck 01', 18, 126); }),
+        ctx.fillText('MAINT. UNIT 01', 18, 46); ctx.font = '400 20px "M PLUS 1 Code"'; ctx.fillStyle = '#8E8D86'; ctx.fillText('charging dock · unit on call', 18, 94); ctx.fillText('[$tending] deck 01', 18, 126); }),
         a + 4.15, a + 5.55, 2.75, 3.15, .31);
     } else {
       const dx = a + 3, dy = 2.1;
@@ -600,9 +602,9 @@ function lobby(m) {
   for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3; box(GB, dx + Math.cos(t) * .42 - .03, dx + Math.cos(t) * .42 + .03, .05, .056, .9 + Math.sin(t) * .42 - .03, .9 + Math.sin(t) * .42 + .03, P.ice); }
   LOBBY_EM.push([dx, .4, 1.2, 1.0, col(P.ice)], [dx, 2.3, .5, .5, col(P.ice)]);
   plane(canvas(768, 200, ctx => { ctx.fillStyle = '#060606'; ctx.fillRect(0, 0, 768, 200); ctx.fillStyle = '#DDEFF5'; ctx.font = '400 64px "Dela Gothic One"'; ctx.textBaseline = 'middle'; ctx.fillText('整備室', 24, 64);
-    ctx.font = '800 40px Tektur'; ctx.fillText('MAINT. UNIT 01', 250, 52); ctx.font = '400 22px "M PLUS 1 Code"'; ctx.fillStyle = '#8E8D86'; ctx.fillText('dock empty · unit on rounds', 252, 96);
+    ctx.font = '800 40px Tektur'; ctx.fillText('MAINT. UNIT 01', 250, 52); ctx.font = '400 22px "M PLUS 1 Code"'; ctx.fillStyle = '#8E8D86'; ctx.fillText('charging dock · unit on call', 252, 96);
     ctx.fillStyle = '#DDEFF5'; ctx.fillText('[$tending] cryo deck 01', 24, 150); barcode(ctx, 360, 132, 380, 36, '#5C5B56', 77); }), dx - 1.2, dx + 1.2, 3.05, 3.68, .42, { dim: .75 });
-  LOBBY_LABELS.push([dx, 1.3, .9, 'MAINT. UNIT 01 · DOCK · EMPTY', P.ice]);
+  LOBBY_LABELS.push([dx, 1.3, .9, 'MAINT. UNIT 01 · CHARGING DOCK', P.ice]);
   // potted plant under a grow light, kept by the unit
   const px0 = a + 4.05, pz = .75;
   box(SB, px0 - .3, px0 + .3, 0, .55, pz - .3, pz + .3, P.slate);
@@ -1059,7 +1061,7 @@ const viewX = p => { const m = MODS[p.mod], px = m.x0 + m.w - 1; return m.fg && 
 function openCard(p) {
   const was = isOpen(card) || cardT; if (!was) cardFrom = document.activeElement;
   if (cardPod && cardPod !== p) capGoal(cardPod, 0); capGoal(p, 1);
-  cardPod = p; card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
+  cardPod = p; robot?.tend(p); card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
   q('cId').textContent = WINGS[p.wi].id; q('cT').innerHTML = `<b>${WINGS[p.wi].id}-${p.num}</b><span>${STATE[p.state]}</span><span>${SDESC[p.state]}</span>`;
   cBody.innerHTML = detailHTML(p, true); hookDetail(cBody, p); U.uFocus.value = p.i; focusT = 3;
   q('cPrev').disabled = p.i === 0; q('cNext').disabled = p.i === PODS.length - 1;
@@ -1070,7 +1072,7 @@ function openCard(p) {
 }
 // steps through the whole deck in corridor order, crossing into the next wing at the ends
 function stepCard(dir) { const n = PODS[cardPod.i + dir]; if (n) { openCard(n); target = clampX(n.cx); glitch(.18); } }
-function closeCard() { clearTimeout(cardT); cardT = 0; capGoal(cardPod, 0); closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
+function closeCard() { clearTimeout(cardT); cardT = 0; capGoal(cardPod, 0); robot?.release(); closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
 q('cX').onclick = closeCard;
 q('cPrev').onclick = () => stepCard(-1);
 q('cNext').onclick = () => stepCard(1);
@@ -1102,7 +1104,8 @@ let drag = null, moved = 0;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
 on(C, 'pointerdown', e => { if (!e.isPrimary || e.button > 0) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
 on(C, 'pointerup', () => { const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag');
-  if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]); });
+  if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
+  else if (click && robot) { const fx = laneX(d.x, d.y); if (robot.following) tapX = fx; else robot.goTo(fx); } });
 on(C, 'pointercancel', () => { drag = null; C.classList.remove('drag'); });
 on(C, 'pointerleave', e => { if (e.pointerType === 'mouse') ptrIn = false; });
 on(window, 'blur', () => { ptrIn = false; drag = null; });
@@ -1164,6 +1167,21 @@ function overlay() {
   }
 }
 
+/* ================= the maintenance unit (robot.js): follows the cursor, works on opened capsules, charges at the lobby dock ================= */
+const LANE = 2.4, DOCKX = MODS[0].x0 + 2.5;
+const robot = window.KoyoRobot ? KoyoRobot.create({ THREE, scene, U, chunks: { common, litChunk }, lane: LANE, dock: { x: DOCKX, z: .78 }, reduce: reduceM, base, glitch: a => glitch(a) }) : null;
+let tapX = null, uStLast = '';
+const RL = new THREE.Vector3(), PL = new THREE.Vector2();
+// x on the walking lane under a screen point
+function laneX(sx, sy) { PL.set(sx / innerWidth * 2 - 1, -(sy / innerHeight * 2 - 1)); ray.setFromCamera(PL, cam); const o = ray.ray.origin, d = ray.ray.direction; return o.x + d.x * (LANE - o.z) / (Math.abs(d.z) > 1e-4 ? d.z : -1e-4); }
+const gU = q('gUnit'), uSt = q('uSt');
+function unitBtns() { if (!robot) return; for (const b of gU.children) if (b.dataset.u !== 'find') b.setAttribute('aria-pressed', b.dataset.u === 'follow' ? robot.following : robot.mode === 'dock' || robot.mode === 'todock'); }
+if (!robot) q('gUnitG').remove();
+else gU.onclick = e => { const b = e.target.closest('button'); if (!b) return; const u = b.dataset.u;
+  if (u === 'follow') robot.follow(!robot.following); else if (u === 'dock') { robot.dock(); target = clampX(DOCKX + 3.5); } else target = clampX(robot.x);
+  unitBtns(); glitch(.2); };
+if (robot && cfg.robot && cfg.robot.glb) robot.loadModel(base + cfg.robot.glb, cfg.robot.map, cfg.robot).catch(e => console.warn('robot model:', e.message));
+
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
 let tw = null; const TWMIN = 24;
@@ -1202,8 +1220,15 @@ renderer.setAnimationLoop(() => {
   if (lampDisc.instanceColor) lampDisc.instanceColor.needsUpdate = true;
   const nl = VIS.lamps.slice().sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx));
   for (let j = 0; j < 8; j++) { const l = nl[j]; if (l) U.uL.value[j].set(l.x, l.y, l.z, l.k); else U.uL.value[j].set(0, -50, 0, 0); }
+  if (robot) {
+    const half = Math.tan(cam.fov * Math.PI / 360) * (cam.position.z - LANE) * cam.aspect;
+    const px = tapX != null ? tapX : ptrIn && !drag && entered ? laneX(ptrPos[0], ptrPos[1]) : null; tapX = null;
+    robot.update(dt, t, { cx, ptrX: px, half });
+    if (robot.status !== uStLast) { uStLast = robot.status; uSt.textContent = uStLast; unitBtns(); }
+  }
   // neons: awake capsules, vault rings, terminals, ledge strips
   const em = [];
+  if (robot && Math.abs(robot.x - cx) < 20) em.push([robot.x, 1.75, robot.z + .25, robot.light, ICE]);
   VIS.pods.forEach(p => { const c = CAPS.get(p.i), o = c ? Math.max(0, c.o) : 0, z = .6 + o * OUT;
     if (p.state === 2) em.push([p.cx, 1.8, z, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, z, .18, ICE]);
     if (c) em.push([p.cx, 1.9, z + .5, .55 * o + .5 * c.ice, ICE]); });   // an opened capsule spills cold light
