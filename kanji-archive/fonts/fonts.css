@@ -1,0 +1,6 @@
+/* Subsets of Noto Sans JP, Tektur, M PLUS 1 Code and Dela Gothic One (SIL Open Font License 1.1), bundled so the archive works offline */
+@font-face{font-family:"Noto Sans JP";font-weight:700;font-style:normal;font-display:swap;src:url(noto700.woff2) format("woff2")}
+@font-face{font-family:"Tektur";font-weight:800;font-style:normal;font-display:swap;src:url(tektur800.woff2) format("woff2")}
+@font-face{font-family:"M PLUS 1 Code";font-weight:400;font-style:normal;font-display:swap;src:url(mplus400.woff2) format("woff2")}
+@font-face{font-family:"M PLUS 1 Code";font-weight:600;font-style:normal;font-display:swap;src:url(mplus600.woff2) format("woff2")}
+@font-face{font-family:"Dela Gothic One";font-weight:400;font-style:normal;font-display:swap;src:url(dela.woff2) format("woff2")}
