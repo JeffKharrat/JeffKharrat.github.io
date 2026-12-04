@@ -1,6 +1,6 @@
 /* Kanji Archive: MAINT. UNIT 01, the maintenance robot of the cryo deck.
    A placeholder body (original, blocky, one skinned draw call) on a small standard skeleton, driven by procedural animation:
-   foot IK stepping, a speed-driven gait (walk, run, boost), secondary motion, arm IK when it works on a capsule.
+   foot IK stepping, a speed-driven gait (walk, run, sprint), secondary motion, arm IK when it works on a capsule.
    Every pose is computed on a canonical joint list in "character space" (Y up, +Z forward, metres, T-pose = identity),
    then written onto whichever skeleton is bound: the placeholder's, or an artist's .glb through a joint-name map.
    See ROBOT-RIG-SPEC.md for the joint list and the export settings. */
@@ -58,7 +58,7 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* ================= the placeholder body ================= */
 // Kōyō maintenance unit: bone-white shell plates on a dark frame, one wide visor slit, a battery spine with a status bar.
 // Hands are single blocks (no finger joints).
-const C = { shell: '#C9C7BF', shell2: '#A9A79F', frame: '#2B2B2E', joint: '#1C1F25', slate: '#4A4945', brand: '#D9362B', visor: '#E4F0EE', acid: '#D4FF2A', thrust: '#7FE9FF' };
+const C = { shell: '#C9C7BF', shell2: '#A9A79F', frame: '#2B2B2E', joint: '#1C1F25', slate: '#4A4945', brand: '#D9362B', visor: '#E4F0EE', acid: '#D4FF2A', dust: '#8E8C86' };
 function buildBody() {
   const parts = [], idx = Object.fromEntries(NAMES.map((n, i) => [n, i]));
   const put = (geo, joint, color, em = 0, grp = 0) => parts.push({ geo, j: idx[joint], c: new T.Color(color), em, grp });
@@ -82,7 +82,7 @@ function buildBody() {
   box('chest', .05, .07, .012, .11, 1.48, .127, C.brand);
   box('chest', .24, .3, .1, 0, 1.4, -.16, C.frame);
   box('chest', .02, .22, .012, .07, 1.4, -.212, C.acid, 1, 2);
-  for (const s of [-1, 1]) box('chest', .05, .07, .05, s * .08, 1.25, -.19, C.joint), box('chest', .04, .02, .03, s * .08, 1.21, -.19, C.thrust, 1, 3);
+  for (const s of [-1, 1]) box('chest', .05, .07, .05, s * .08, 1.25, -.19, C.joint), box('chest', .04, .02, .03, s * .08, 1.21, -.19, C.slate);
   for (const [j, y] of [['spine_02', 1.235], ['spine_01', 1.15]]) { cyl(j, .1, .11, .06, 0, y, 0, C.joint, 'y', 10); cyl(j, .115, .115, .015, 0, y + .035, 0, C.slate, 'y', 10); }
   cyl('spine_01', .08, .08, .1, 0, 1.07, 0, C.joint, 'y', 10);
   box('pelvis', .29, .13, .19, 0, .965, 0, C.frame);
@@ -111,7 +111,7 @@ function buildBody() {
     box('calf_' + L, .1, .03, .036, s * .1, .45, .056, C.brand);
     cyl('foot_' + L, .045, .045, .09, s * .1, .1, 0, C.frame, 'x', 8);
     box('foot_' + L, .11, .07, .18, s * .1, .04, .01, C.slate);
-    box('foot_' + L, .06, .02, .05, s * .1, .025, -.09, C.thrust, 1, 3);
+    box('foot_' + L, .06, .02, .05, s * .1, .025, -.09, C.brand);
     box('toe_' + L, .11, .045, .07, s * .1, .025, .135, C.shell2);
   }
   // merge into one non-indexed geometry with rigid skin weights
@@ -262,7 +262,7 @@ function create(o) {
 
   /* ---- state ---- */
   const pos = new T.Vector3(DOCK.x, 0, DOCK.z), vel = new T.Vector3(), goal = new T.Vector3(DOCK.x, 0, DOCK.z);
-  let yaw = 0, yawV = 0, mode = 'dock', follow = true, off = 0, offSet = false, phase = 0, speedS = 0, boostK = 0, runK = 0, tendP = null, tendK = 0, dockK = 1, holdT = 0;
+  let yaw = 0, yawV = 0, mode = 'dock', follow = true, off = 0, offSet = false, phase = 0, speedS = 0, sprintK = 0, skidK = 0, dustT = 0, runK = 0, tendP = null, tendK = 0, dockK = 1, holdT = 0;
   let accS = 0, accC = 0, bank = 0, wakeT = 0, t0 = 0, status = 'charging', look = new T.Vector3(0, 1.6, 6), lookW = new T.Vector3();
   const feet = ['l', 'r'].map((s, i) => ({ s, i, sg: s === 'l' ? 1 : -1, plant: new T.Vector3(DOCK.x + (s === 'l' ? .1 : -.1), 0, DOCK.z), yaw: 0, sw: null, lift: 0, pitch: 0 }));
   const arm = { l: { sw: 0, v: 0 }, r: { sw: 0, v: 0 } };
@@ -328,15 +328,15 @@ function create(o) {
     const moving = speedS > .05 || dist > (precise ? .04 : (vel.lengthSq() > .01 ? .25 : .75));
     let tvx = 0, tvz = 0;
     if (wakeT <= 0 && moving && dist > .015) {
-      const fast = far || boostK > .3, k = fast ? 3.2 : 1.9, top = fast ? 1e5 : (precise ? 4.2 : 4.6), sp = Math.min(top, dist * k, precise && !fast ? dist * 3 + .2 : 1e9);
+      const fast = far || sprintK > .3, k = fast ? 3.2 : 1.9, top = fast ? 1e5 : (precise ? 4.2 : 4.6), sp = Math.min(top, dist * k, precise && !fast ? dist * 3 + .2 : 1e9);
       tvx = dx / dist * sp; tvz = dz / dist * sp;
     }
-    const acc = far || boostK > .3 ? Math.max(60 + dist * 6, speedS * 12) : 7.5, ax = tvx - vel.x, az = tvz - vel.z, al = Math.hypot(ax, az), lim = acc * dt;
+    const acc = far || sprintK > .3 ? Math.max(60 + dist * 6, speedS * 12) : 7.5, ax = tvx - vel.x, az = tvz - vel.z, al = Math.hypot(ax, az), lim = acc * dt;
     const k2 = al > lim ? lim / al : 1; vel.x += ax * k2; vel.z += az * k2;
     pos.x += vel.x * dt; pos.z += vel.z * dt;
     if (precise && dist < .015 && vel.length() < .2) { vel.multiplyScalar(.5); }
     const speed = Math.hypot(vel.x, vel.z);
-    accS += ((speed - speedS) / Math.max(dt, 1e-3) - accS) * Math.min(1, dt * 6); speedS = speed; accC = clamp(accS, -6, 6) * (1 - boostK);
+    accS += ((speed - speedS) / Math.max(dt, 1e-3) - accS) * Math.min(1, dt * 6); speedS = speed; accC = clamp(accS, -6, 6) * (1 - sprintK);
     if (mode === 'todock' && dist < .03 && speed < .15) mode = 'dock';
     // ---- facing: travel direction when moving, else a resting heading
     let face;
@@ -344,18 +344,20 @@ function create(o) {
     else if (mode === 'tend' && tendP) face = Math.atan2(tendP.cx + .3 - pos.x, 1.75 - pos.z);
     else if (mode === 'dock' || mode === 'todock' && dist < .3) face = 0;
     else face = clamp((look.x - pos.x) * .35, -.7, .7);
-    const dy = wrapA(face - yaw), rate = (boostK > .3 ? 14 : 7) * dt;
+    const dy = wrapA(face - yaw), rate = (sprintK > .3 ? 14 : 7) * dt;
     const yawPrev = yaw; yaw += clamp(dy, -rate, rate); const turn = wrapA(yaw - yawPrev) / dt;
     bank += (clamp(-turn * speed * .05, -.35, .35) - bank) * Math.min(1, dt * 5);
     holder.position.copy(pos); holder.rotation.y = yaw;
-    // ---- gait weights from speed: walk -> run -> boost
+    // ---- gait weights from speed: walk -> run -> sprint
     runK += (sstep(clamp((speed - 2.2) / 1.6, 0, 1)) - runK) * Math.min(1, dt * 6);
-    boostK += ((speed > 7 ? 1 : speed < 5 ? 0 : boostK) - boostK) * Math.min(1, dt * (speed > 7 ? 8 : 3));
+    sprintK += ((speed > 7 ? 1 : speed < 5 ? 0 : sprintK) - sprintK) * Math.min(1, dt * (speed > 7 ? 8 : 3));
+    // skid: a hard stop out of a sprint plants the feet and leans back, kicking up dust
+    const brake = clamp((-accS - 12) / 40, 0, 1) * (speed > .8 && speed < 9 ? 1 : 0);
+    skidK = Math.max(skidK - dt * 2.2, brake * Math.max(sprintK, runK));
     tendK += ((mode === 'tend' && dist < .12 ? 1 : 0) - tendK) * Math.min(1, dt * 4);
     dockK += ((mode === 'dock' ? 1 : 0) - dockK) * Math.min(1, dt * (mode === 'dock' ? 1.5 : 6));
-    const st = mode === 'dock' ? 'charging' : wakeT > 0 ? 'waking' : boostK > .6 ? 'boost' : mode === 'tend' ? (tendK > .5 ? 'working' : 'to capsule') : mode === 'todock' ? 'returning'
+    const st = mode === 'dock' ? 'charging' : wakeT > 0 ? 'waking' : skidK > .3 ? 'skidding' : sprintK > .6 ? 'sprinting' : mode === 'tend' ? (tendK > .5 ? 'working' : 'to capsule') : mode === 'todock' ? 'returning'
       : speed > 2.4 ? 'running' : speed > .25 ? 'walking' : follow ? 'following' : 'standing by';
-    if (st === 'boost' && status !== 'boost' && !reduce) glitch(.25);
     status = st;
     // ---- look target (world): cursor on the lane, the capsule being worked, or the floor when charging
     if (mode === 'tend' && tendP) look.set(tendP.cx + .35, 1.3, 1.9);
@@ -366,10 +368,17 @@ function create(o) {
     // ---- glow
     const m = mats[0]; if (m) { const u = m.uniforms;
       u.uVisor.value = mix(1, .35 + .2 * Math.sin(t * 1.4), dockK) * (wakeT > 0 ? (Math.sin(t * 60) > 0 ? 1 : .2) : 1);
-      u.uStatus.value = mode === 'dock' ? .5 + .5 * Math.sin(t * 2.2) : .9; u.uThrust.value = boostK * (.8 + .2 * Math.sin(t * 40)); }
-    if (shadow) { shadow.position.set(pos.x, .012, pos.z); shadow.material.opacity = .55 - boostK * .25; }
-    if (streak) { streak.visible = boostK > .05 && !reduce; if (streak.visible) { streak.position.set(pos.x - Math.sign(vel.x) * (.3 + .9 * boostK), 1.15 + boostK * .15, pos.z - .15);
-      streak.scale.set(.4 + 2.2 * boostK * Math.min(1, speed / 30), .5, 1); streak.material.opacity = .32 * boostK; } }
+      u.uStatus.value = mode === 'dock' ? .5 + .5 * Math.sin(t * 2.2) : .9; }
+    if (shadow) { shadow.position.set(pos.x, .012, pos.z); shadow.material.opacity = .55; }
+    // motion smear: a few fading after-images trailing the body at sprint speed (one draw call, no extra skinning)
+    if (smear) { const on = sprintK > .05 && !reduce; smear.visible = on;
+      if (on) { const dir = Math.sign(vel.x) || 1, len = .5 + 2.6 * sprintK * Math.min(1, speed / 25);
+        smear.position.set(pos.x - dir * (len / 2 + .1), .95, pos.z - .05); smear.scale.set(len, 1.6, 1); smear.material.uniforms.uA.value = .28 * sprintK; smear.material.uniforms.uDir.value = dir; } }
+    // dust: kicked up by sprint foot strikes and skids
+    if (dust && !reduce) { dustT -= dt; const rate = sprintK * .5 + skidK * 1.4;
+      if (rate > .05 && dustT <= 0) { dustT = .03 / rate; const f = feet[(Math.random() * 2) | 0], fx = pos.x + f.sg * .1 * Math.cos(yaw);
+        puff(fx, pos.z + (Math.random() - .5) * .3, -vel.x * (.04 + skidK * .05), skidK); }
+      tickDust(dt); }
   }
 
   /* ---- the pose: procedural body, solved each frame ---- */
@@ -377,16 +386,16 @@ function create(o) {
   const POLE = new T.Vector3(), K = new T.Vector3(), Tg = new T.Vector3(), hip = new T.Vector3(), ank = new T.Vector3(), fwd = new T.Vector3();
   function home(f, out) { return out.set(f.sg * (LEN.hipW || .1), 0, .01).applyAxisAngle(UPV, yaw).add(pos); }
   function solve(dt, t, speed) {
-    const walkK = clamp(speed / 1.2, 0, 1) * (1 - boostK);
+    const walkK = clamp(speed / 1.2, 0, 1) * (1 - sprintK) * (1 - skidK);
     // gait clock: cadence grows with speed; a run spends more of the cycle in the air
     const cad = clamp(.85 + .38 * speed, .85, 2.7), swingF = mix(.4, .62, runK);
-    if (speed > .2 && boostK < .5) phase = (phase + cad * dt) % 1;
+    if (speed > .2) phase = (phase + mix(cad, 4.2, sprintK) * dt) % 1;
     const stance = (1 - swingF) / cad;
     // ---- feet: planted in the world, swung to a predicted landing spot, settle steps when standing
     let swinging = feet.some(f => f.sw);
     for (const f of feet) {
       const hm = home(f, v3.set(0, 0, 0)).clone();
-      if (boostK > .5) { f.plant.copy(hm); f.yaw = yaw; f.sw = null; continue; }
+      if (sprintK > .5 || skidK > .3) { f.plant.copy(hm); f.yaw = yaw; f.sw = null; f.cur = (f.cur || new T.Vector3()).copy(hm); f.curYaw = yaw; f.lift = 0; f.pitch = 0; continue; }
       const u = (phase - (f.i ? .5 : 0) + 1) % 1;
       if (speed > .2) {
         if (u < swingF && !f.sw) f.sw = { from: f.plant.clone(), fy: f.yaw, s: u / swingF, timed: false };
@@ -407,16 +416,17 @@ function create(o) {
     // ---- pelvis: lower with speed, bob twice per cycle, sway over the stance foot, crouch when charging
     const bob = walkK * (mix(.018, .05, runK) * Math.cos(phase * 4 * Math.PI) - mix(.01, .05, runK));
     const sway = walkK * (1 - runK) * .022 * Math.sin(phase * 2 * Math.PI);
-    pelvisC.set(sway, R.pelvis.y + bob - .035 * dockK - .02 * tendK + boostK * .12, -.02 * runK);
+    const sbob = sprintK * (.035 * Math.cos(phase * 4 * Math.PI) - .06) - skidK * .14;
+    pelvisC.set(sway, R.pelvis.y + bob * (1 - sprintK) + sbob - .035 * dockK - .02 * tendK, -.02 * runK - skidK * .08);
     if (wakeT > 0) pelvisC.y -= .03 * Math.sin(wakeT / .55 * Math.PI);
     // keep both feet in reach: drop the pelvis rather than overstretch
     const reach = (LEN.thigh + LEN.calf) * .985;
-    if (boostK < .5) for (const f of feet) { toChar(f.cur, ank); ank.y = LEN.ankle + f.lift;
+    if (sprintK < .5 && skidK < .3) for (const f of feet) { toChar(f.cur, ank); ank.y = LEN.ankle + f.lift;
       const hd2 = (ank.x - pelvisC.x - f.sg * LEN.hipW) ** 2 + (ank.z - pelvisC.z) ** 2;
       const top = ank.y + Math.sqrt(Math.max(reach * reach - hd2, .01)) - (R.thigh_l.y - R.pelvis.y);
       if (pelvisC.y > top) pelvisC.y = top; }
     // ---- spine: lean into speed and acceleration, twist against the hips, bank into turns
-    const lean = mix(.04, .3, runK) * walkK + clamp(accC * .02, -.12, .15) + boostK * .55 + dockK * .08 + tendK * .1;
+    const lean = mix(.04, .3, runK) * walkK + clamp(accC * .02, -.12, .15) + sprintK * .5 - skidK * .75 + dockK * .08 + tendK * .1;
     const twist = walkK * mix(.1, .16, runK) * Math.sin(phase * 2 * Math.PI);
     setW('root', new T.Quaternion());
     setW('pelvis', qe(lean * 12, twist * 40, bank * 30));
@@ -426,19 +436,19 @@ function create(o) {
     // ---- head: steadied, looks at the target with limits, nods when charging
     fk();
     lookW.copy(look); toChar(lookW, v3); v3.sub(PP.chest);
-    const lyaw = clamp(Math.atan2(v3.x, v3.z), -1.1, 1.1) * (1 - boostK * .7), lpit = clamp(-Math.atan2(v3.y - .3, Math.hypot(v3.x, v3.z)), -.5, .6);
+    const lyaw = clamp(Math.atan2(v3.x, v3.z), -1.1, 1.1) * (1 - sprintK * .7), lpit = clamp(-Math.atan2(v3.y - .3, Math.hypot(v3.x, v3.z)), -.5, .6);
     const hq = qe(lpit / D2R * .6 + dockK * 22 - lean * 20 + (wakeT > 0 ? -18 * Math.sin(wakeT / .55 * Math.PI) : 0), lyaw / D2R * .55, 0, 'YXZ');
     setW('neck', qe(lpit / D2R * .4 + dockK * 10 - lean * 12, lyaw / D2R * .45, 0, 'YXZ'));
     setW('head', hq.multiply(qe(0, 0, -bank * 10)));
-    // ---- arms: pendulums driven by the gait, pumped when running, swept back on boost; IK onto the capsule when working
+    // ---- arms: pendulums driven by the gait, pumped when running, pumped hard in a sprint; IK onto the capsule when working
     for (const s of ['l', 'r']) {
       const sg = s === 'l' ? 1 : -1, opp = feet[s === 'l' ? 1 : 0];
-      const target = walkK * mix(18, 45, runK) * Math.sin(phase * 2 * Math.PI + (s === 'l' ? .7 : -.3) * Math.PI) - accC * 1.5;
+      const target = (walkK * mix(18, 45, runK) + sprintK * 68) * Math.sin(phase * 2 * Math.PI + (s === 'l' ? .7 : -.3) * Math.PI) - accC * 1.5;
       const a = arm[s]; a.v += ((target - a.sw) * 90 - a.v * 14) * dt; a.sw += a.v * dt;
-      const down = mix(mix(74, 68, runK), 58, boostK) - dockK * 4, back = boostK * 55 + dockK * 8;
-      const elbow = mix(mix(14, 85, runK), 30, boostK) + dockK * 6 + 3 * Math.sin(t * 1.3 + sg);
-      setW('clavicle_' + s, childOf('chest', qe(0, 0, sg * (runK * -4 + boostK * 6))));
-      setW('upperarm_' + s, childOf('clavicle_' + s, qe(back - a.sw * (1 - boostK), sg * boostK * -8, -sg * down)));
+      const down = mix(mix(74, 68, runK), 70, sprintK) - dockK * 4 - skidK * 25, back = dockK * 8 - skidK * 30;
+      const elbow = mix(mix(14, 85, runK), 95, sprintK) + dockK * 6 + 3 * Math.sin(t * 1.3 + sg);
+      setW('clavicle_' + s, childOf('chest', qe(0, 0, sg * (runK * -4 - sprintK * 4))));
+      setW('upperarm_' + s, childOf('clavicle_' + s, qe(back - a.sw, 0, -sg * down)));
       setW('lowerarm_' + s, childOf('upperarm_' + s, qe(0, -sg * elbow, 0)));
       setW('hand_' + s, childOf('lowerarm_' + s, qe(0, 0, -sg * 6)));
     }
@@ -456,7 +466,7 @@ function create(o) {
         W['hand_' + s].slerp(childOf('lowerarm_' + s, qe(0, 0, s === 'l' ? -20 : 25)), tendK);
       }
     }
-    // ---- legs: two-bone IK onto the feet, knees toward the heading; tucked up under boost
+    // ---- legs: two-bone IK onto the feet, knees toward the heading; cycled in place in a sprint
     fk();
     for (const f of feet) {
       const s = f.s; hip.copy(PP['thigh_' + s]);
@@ -466,8 +476,14 @@ function create(o) {
       twoBone(hip, ank, LEN.thigh, LEN.calf, POLE.copy(fwd), K, Tg);
       const wt = aimDown(v2.copy(K).sub(hip), fwd, new T.Quaternion()), wc = aimDown(v2.copy(Tg).sub(K), fwd, new T.Quaternion());
       const wf = qYaw(fy).multiply(qe(f.pitch / D2R, 0, 0));
-      if (boostK > .001) { const tk = qe(-55, 0, f.sg * -4), tt = W.pelvis.clone().multiply(tk);
-        wt.slerp(tt, boostK); wc.slerp(tt.clone().multiply(qe(95 + f.i * 10, 0, 0)), boostK); wf.slerp(wc.clone().multiply(qe(-25, 0, 0)), boostK); }
+      // sprint: past a few metres a second the stride outruns real footsteps, so the legs cycle in place
+      // (high knee drive, heel kick) while the body skims along the ground; a skid braces both legs forward
+      const sk = Math.max(sprintK, skidK);
+      if (sk > .001) { const u = (phase - (f.i ? .5 : 0) + 1) % 1, a = u * Math.PI * 2;
+        let th = -55 * Math.sin(a) - 12, kn = 18 + 85 * (.5 + .5 * Math.sin(a - 2.2)), ft = -10 + 25 * Math.sin(a + .6);
+        if (skidK > 0) { th = mix(th, f.i ? -18 : -48, skidK); kn = mix(kn, f.i ? 55 : 22, skidK); ft = mix(ft, -12, skidK); }
+        const tt = W.pelvis.clone().multiply(qe(th, 0, f.sg * -3)), tc = tt.clone().multiply(qe(kn, 0, 0));
+        wt.slerp(tt, sk); wc.slerp(tc, sk); wf.slerp(tc.clone().multiply(qe(ft, 0, 0)), sk); }
       W['thigh_' + s].copy(wt); W['calf_' + s].copy(wc); W['foot_' + s].copy(wf);
       W['toe_' + s].copy(wf).multiply(qe(f.sw ? -f.pitch / D2R * .5 : 0, 0, 0));
     }
@@ -485,11 +501,33 @@ function create(o) {
     }
   }
 
-  /* ---- cheap extras: a contact shadow and a boost streak ---- */
+  /* ---- cheap extras: a contact shadow, a sprint smear, dust ---- */
   const shadow = new T.Mesh(new T.CircleGeometry(.42, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .5, depthWrite: false }));
   shadow.scale.set(1, 1, .7); shadow.renderOrder = 1; scene.add(shadow);
-  const streak = reduce ? null : new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: new T.Color(C.thrust), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
-  if (streak) { streak.visible = false; scene.add(streak); }
+  // smear: horizontal speed lines fading away from the body, broken into scan rows like the print pass
+  const smear = reduce ? null : new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uA: { value: 0 }, uDir: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uA, uDir; varying vec2 vUv;
+      float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
+      void main(){ float x = uDir > 0.0 ? vUv.x : 1.0 - vUv.x; float row = floor(vUv.y * 22.0);
+        float len = 0.35 + 0.65 * h(row), on = step(1.0 - len, x) * step(0.5, h(row + 7.0));
+        float a = on * x * x * uA * (1.0 - abs(vUv.y - 0.5) * 1.6);
+        gl_FragColor = vec4(vec3(0.72, 0.74, 0.72), a); }` }));
+  if (smear) { smear.visible = false; smear.renderOrder = 2; scene.add(smear); }
+  const ND = 90, dust = reduce ? null : (() => {
+    const g = new T.BufferGeometry(), p = new Float32Array(ND * 3).fill(-50), a = new Float32Array(ND);
+    g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('aA', new T.BufferAttribute(a, 1));
+    const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new T.Color(C.dust) } },
+      vertexShader: 'attribute float aA; varying float vA; void main(){ vA = aA; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = (14.0 + 30.0 * (1.0 - aA)) / -mv.z * 6.0; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 uC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d); if (r > 0.25) discard; gl_FragColor = vec4(uC, vA * 0.5 * (1.0 - r * 4.0)); }' }));
+    m.frustumCulled = false; scene.add(m); return { m, p, a, v: new Float32Array(ND * 3), life: new Float32Array(ND), n: 0 }; })();
+  function puff(x, z, vx, big) { if (!dust) return; const i = dust.n++ % ND;
+    dust.p[i * 3] = x; dust.p[i * 3 + 1] = .03; dust.p[i * 3 + 2] = z; dust.v[i * 3] = vx + (Math.random() - .5) * .6; dust.v[i * 3 + 1] = .25 + Math.random() * (.4 + big * .5); dust.v[i * 3 + 2] = (Math.random() - .3) * .5; dust.life[i] = .6 + big * .5; }
+  function tickDust(dt) { let any = false;
+    for (let i = 0; i < ND; i++) { if (dust.life[i] <= 0) { dust.a[i] = 0; continue; } any = true; dust.life[i] -= dt;
+      for (let k = 0; k < 3; k++) dust.p[i * 3 + k] += dust.v[i * 3 + k] * dt; dust.v[i * 3] *= Math.pow(.05, dt); dust.v[i * 3 + 1] -= .3 * dt; dust.a[i] = Math.max(0, Math.min(1, dust.life[i] / .6)); }
+    if (any || dust.m.visible) { dust.m.geometry.attributes.position.needsUpdate = true; dust.m.geometry.attributes.aA.needsUpdate = true; } }
 
   usePlaceholder();
   // settle the first pose
@@ -497,9 +535,9 @@ function create(o) {
 
   return {
     get x() { return pos.x; }, get z() { return pos.z; }, get mode() { return mode; }, get status() { return status; }, get following() { return follow; },
-    U, get light() { return boostK > .2 ? 1 : mode === 'dock' ? .35 : .5; },
+    U, get light() { return mode === 'dock' ? .35 : .5; },
     update, follow: cmdFollow, dock, goTo, tend, release, loadModel, useModel, holder,
-    dispose() { scene.remove(holder, shadow); if (streak) scene.remove(streak); mats.forEach(m => m.dispose()); }
+    dispose() { scene.remove(holder, shadow); if (smear) scene.remove(smear); if (dust) scene.remove(dust.m); mats.forEach(m => m.dispose()); }
   };
 }
 

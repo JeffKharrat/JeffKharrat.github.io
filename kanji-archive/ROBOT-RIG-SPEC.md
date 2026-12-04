@@ -109,7 +109,7 @@ Make a map from canonical name to your joint name. Anything you leave out is gue
 ```
 
 **Test it first on the bench:** open `robot-bench.html` (next to the archive), paste the map, click
-"Load .glb". It lists the joints it matched, then you can switch Idle / Walk / Run / Boost / Work
+"Load .glb". It lists the joints it matched, then you can switch Idle / Walk / Run / Sprint / Work
 capsule / Charge, view side, front or ¾, toggle the joints, and slow time to ×0.25.
 
 **Then turn it on in the archive:** put the file at `kanji-archive/robot/unit01.glb` and set, in
@@ -127,8 +127,10 @@ If a required joint is missing, the archive keeps the placeholder and logs which
   and swings to a landing spot predicted from velocity. Standing still, it takes small settle steps
   when a foot drifts or the body turns.
 - **Gait from speed:** walk below ~2 m/s, run above (longer flight phase, more lean, pumping arms),
-  boost above ~7 m/s (legs tucked, arms swept back, thrusters, speed streak), used when the view warps
-  along the deck. Cadence and stride grow with speed.
+  sprint above ~7 m/s, used when the view warps along the deck. It stays on the ground: the legs cycle
+  in place at a fast cadence (high knee drive, heel kick) with a strong forward lean and hard arm pumps,
+  plus a speed-line smear and dust. A hard stop turns into a skid: it leans back, braces both legs
+  forward and kicks up dust. Cadence and stride grow with speed.
 - **Body:** the pelvis bobs twice per cycle, sways over the stance foot, drops to keep both feet in reach.
   The spine leans into speed and acceleration, counter-twists the hips and banks into turns.
 - **Secondary:** arms are damped springs driven by the gait. The head is stabilised and looks at the
