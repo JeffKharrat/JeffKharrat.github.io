@@ -19,15 +19,11 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
   <div class="grp" id="kaExitG"><span><i>00</i>Anki</span><div class="row"><button id="kaExit">← Decks</button><button id="kaLoad" title="Load a kanji-state.json made by anki_export.py, or drop the file anywhere on the page">Load deck</button><button id="kaClear" title="Forget the loaded deck and show sample states">Sample</button></div></div>
   <div class="grp"><span><i>01</i>Wing</span><div class="row" id="gWing"></div></div>
   <div class="grp map"><span id="mapL"><i>02</i>Deck</span><div id="map" role="slider" aria-label="Position along the deck" tabindex="0"></div></div>
-  <div class="grp"><span><i>03</i>View</span><div class="row" id="gView">
-    <button data-v="art" aria-pressed="true">Concept</button><button data-v="mod" aria-pressed="false">Modules</button></div></div>
-  <div class="grp"><span><i>04</i>Render</span><div class="row" id="gFx">
-    <button data-f="1" aria-pressed="true">Print</button><button data-f="0" aria-pressed="false">Clean</button></div></div>
-  <div class="grp" id="gUnitG"><span><i>05</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
+  <div class="grp" id="gUnitG"><span><i>03</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
     <button data-u="follow" aria-pressed="true" title="The maintenance unit follows the cursor along the deck">Follow</button><button data-u="dock" aria-pressed="false" title="Send the unit back to its charging dock">Dock</button><button data-u="find" title="Move the view to the unit">Find</button></div></div>
 </div>
 <div id="term" hidden><div class="tp" role="dialog" aria-modal="true" aria-labelledby="tH">
-  <div class="th"><div class="id" id="tId">N5</div><div class="tt"><h2 id="tH"></h2><p id="tS"></p></div><div class="bc" aria-hidden="true"></div><button class="x" id="tX" aria-label="Close terminal">✕ Close</button></div>
+  <div class="th"><div class="id" id="tId">N5</div><div class="tt"><h2 id="tH"></h2><p id="tS"></p></div><div class="bc" aria-hidden="true"></div><button class="drl" id="tDrill" type="button" title="Fight the errata leaking from this wing: mouse only, meaning first">▶ Purge drill</button><button class="x" id="tX" aria-label="Close terminal">✕ Close</button></div>
   <div class="ts" id="tStats"></div>
   <div class="tq"><input id="tQ" type="search" placeholder="Search kanji, reading, meaning" aria-label="Search this wing" autocomplete="off" spellcheck="false"><div class="row" id="tF"></div><span class="n" id="tN"></span></div>
   <div class="tb"><div class="tg" id="tGrid"></div><aside class="td" id="tDet" aria-live="polite"></aside></div>
@@ -156,6 +152,8 @@ DATA.forEach((r, i) => {
   const integ = st === 2 ? 86 + Math.floor(rnd() * 14) : st === 3 ? 16 + Math.floor(rnd() * 40) : st === 1 ? 42 + Math.floor(rnd() * 36) : 0;
   const tarn = st === 3 ? 1 : st === 2 ? Math.max(0, (days - 12) / 50) : 0;
   PODS.push({ k: r[0], wi: r[1], d: r, state: st, days, integ, tarn, freq: r[8] || 9999, src: i }); });
+const CLR = window.KoyoPurge ? KoyoPurge.clears() : {};
+PODS.forEach(p => { p.cdays = (CLR[p.k] || []).length; });
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
 PODS.length = 0; byWing.forEach(l => l.forEach((p, j) => { p.i = PODS.length; p.num = String(j + 1).padStart(4, '0'); PODS.push(p); }));
 const MODS = []; let X = 0;
@@ -266,11 +264,11 @@ void main(){ vec4 t = texture2D(uDec, vUv); float th = b2(0.5 * gl_FragCoord.xy)
 const fsGlow = common + `uniform float uGlow; varying vec3 vW; varying vec3 vN; varying vec3 vC; varying vec3 vT; varying vec3 vWg; varying vec3 vAx;
 void main(){ vec3 c = isM(vC) ? vWg : isA(vC) ? vAx : vC; gl_FragColor = vec4(haze(c * uGlow, vW), 1.0); }`;
 const vsInst = `
-attribute float aCell; attribute float aState; attribute vec3 aCol; attribute float aId; attribute float aTarn; attribute float aIce;
-varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce;
-void main(){ vUv = uv; vCell = aCell; vState = aState; vCol = aCol; vId = aId; vTarn = aTarn; vIce = aIce;
+attribute float aCell; attribute float aState; attribute vec3 aCol; attribute float aId; attribute float aTarn; attribute float aIce; attribute float aCert;
+varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce; varying float vCert;
+void main(){ vUv = uv; vCell = aCell; vState = aState; vCol = aCol; vId = aId; vTarn = aTarn; vIce = aIce; vCert = aCert;
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const vary = `varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce;`;
+const vary = `varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce; varying float vCert;`;
 const atlasFn = `uniform sampler2D uAtlas; uniform vec2 uGrid;
 vec4 atlas(vec2 uv){ uv = clamp(uv, 0.01, 0.99); float cl = floor(vCell + 0.5); float row = floor((cl + 0.5) / uGrid.x); vec2 c = vec2(cl - row * uGrid.x, row);
   return texture2D(uAtlas, vec2((c.x + uv.x) / uGrid.x, 1.0 - (c.y + 1.0 - uv.y) / uGrid.y)); }`;
@@ -323,6 +321,12 @@ void main(){
     float fern = crack(vUv * vec2(1.6, 1.2), vId + 11.0) * 0.8 + crack(vUv * vec2(3.4, 2.8), vId + 23.0) * 0.5;
     vec3 ic = mix(vec3(0.44, 0.6, 0.68), vec3(0.86, 0.95, 1.0), fn);
     c = mix(c, ic, im * 0.82); c += vec3(0.55, 0.85, 1.0) * (fern * im * 0.45 + rim * 0.9) * (0.75 + 0.25 * sin(uTime * 3.0 + vUv.y * 9.0));
+  }
+  // certified in the purge drill (2 clears on different days): acid corner brackets and a seal mark at the foot of the glass
+  if (vCert > 0.5) {
+    float cb = step(ex, 0.13) * step(ey, 0.055) * (1.0 - step(0.035, ex) * step(0.016, ey));
+    float seal = 1.0 - smoothstep(0.035, 0.045, length((vUv - vec2(0.5, 0.075)) * vec2(1.0, 0.42)));
+    c = mix(c, vec3(0.83, 1.0, 0.16), max(cb, seal * 0.9));
   }
   if (abs(vId - uHover) < 0.5) { c += vec3(0.06); c = mix(c, vCol, edge); }
   if (abs(vId - uFocus) < 0.5) { float k = 0.5 + 0.5 * sin(uTime * 6.0); c = mix(c, vCol, edge * k + 0.15 * k); }
@@ -755,6 +759,7 @@ function drawSlot(s, p) {
   ps.fillStyle = '#ECEAE3'; ps.font = '800 24px Tektur'; ps.fillText(p.num, px0 + 64, py0 + 24);
   ps.fillStyle = p.state === 2 ? w.col : tarn ? RUST : '#8E8D86'; ps.font = '400 14px "M PLUS 1 Code"'; ps.fillText(STATE[p.state], px0 + 64, py0 + 48);
   barcode(ps, px0 + 172, py0 + 12, 74, 40, tarn ? '#5E4634' : '#5C5B56', p.i * 31 + 7);
+  if (p.cdays >= 2) { ps.fillStyle = '#D4FF2A'; ps.fillRect(px0 + 168, py0 + 40, 82, 20); ps.fillStyle = '#060606'; ps.font = '800 13px Tektur'; ps.fillText('CERTIFIED', px0 + 172, py0 + 51); }
   const col0 = s % AC, row = AR - 1 - Math.floor(s / AC);   // atlas rows count from the top in the shader, the GPU counts from the bottom
   renderer.copyTextureToTexture(V2a.set(col0 * CW, row * CH), gSlotT, gAtlas);
   renderer.copyTextureToTexture(V2a.set(col0 * PW, row * PH), pSlotT, pAtlas);
@@ -771,7 +776,7 @@ function assignSlots(vis) {
 }
 function quads(cap, fs, uni, opts = {}) {
   const geo = new THREE.InstancedBufferGeometry().copy(opts.geo || new THREE.PlaneGeometry(1, 1)); geo.instanceCount = cap;
-  for (const [k, n] of [['aCell', 1], ['aState', 1], ['aCol', 3], ['aId', 1], ['aTarn', 1], ['aIce', 1]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n));
+  for (const [k, n] of [['aCell', 1], ['aState', 1], ['aCol', 3], ['aId', 1], ['aTarn', 1], ['aIce', 1], ['aCert', 1]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n));
   const mat = new THREE.ShaderMaterial(Object.assign({ vertexShader: vsInst, fragmentShader: fs, uniforms: Object.assign({ uCam: U.uCam, uHaze: U.uHaze }, uni) }, opts.mat || {}));
   const im = new THREE.InstancedMesh(geo, mat, cap); im.count = 0; im.frustumCulled = false; scene.add(im); return im;
 }
@@ -891,7 +896,7 @@ function refresh(cx) {
     const wc = WC[p.wi], slot = podSlot.get(p.i) ?? 0;
     placePod(p, n);
     setA(IM.kitS, 'aTint', n, TINT[p.state]); setA(IM.kitG, 'aWing', n, p.state === 3 ? col(RUST) : wc); setA(IM.kitG, 'aAux', n, LIGHT[p.state] || wc);
-    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); }
+    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); g.aCert.setX(n, p.cdays >= 2 ? 1 : 0); }
     if (p.state === 2) { setI(decalMesh, nd, p.cx, .015, 1.55, QF, SC.set(1.9, 2.4, 1)); const g = decalMesh.geometry.attributes; g.aCol.setXYZ(nd, wc.r, wc.g, wc.b); nd++; }
   });
   IM.kitS.count = IM.kitG.count = glassMesh.count = plateMesh.count = pods.length; decalMesh.count = nd;
@@ -928,8 +933,6 @@ mapEl.addEventListener('keydown', e => {
   if (st) target = clampX(target + st); else if (k === 'Home') target = clampX(0); else if (k === 'End') target = clampX(LEN); else return;
   e.preventDefault(); e.stopPropagation(); });
 let fxOn = true;
-q('gFx').onclick = e => { const b = e.target.closest('button'); if (!b) return; fxOn = b.dataset.f === '1'; PU.uOn.value = fxOn ? 1 : 0;
-  for (const o of q('gFx').children) o.setAttribute('aria-pressed', o === b); glitch(.35); };
 /* telemetry readout: built once, text nodes updated only on change */
 const read = q('read');
 read.innerHTML = '<div><small>wing</small><b>N5</b></div><div><small>bay</small><b>000</b></div><div><small>x · m</small><b>0.0</b></div><div><small>signal</small><span class="sig">' + '<u></u>'.repeat(7) + '</span></div>';
@@ -946,8 +949,6 @@ function banner(wi) {
   q('banS').innerHTML = `wing 0${wi + 1} / 05 · <em>${list.length}</em> capsules · <em>${Math.round(aw / list.length * 100)}%</em> awake`;
   ban.classList.remove('go'); void ban.offsetWidth; ban.classList.add('go'); glitch(.7, 1);
 }
-q('gView').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
-  for (const o of root.querySelectorAll('#gView button')) o.setAttribute('aria-pressed', o === b); q('leg').style.display = view === 'mod' ? 'block' : 'none'; };
 const KIT = { lobby: ['MOD.LOBBY', 'workshop + robot dock', 12], gate: ['MOD.GATE', 'vault door + terminal', 6], pod: ['MOD.POD-3', '3 cryo capsules', BAY], service: ['MOD.SERVICE', 'coolant tanks', 4], end: ['MOD.END', 'sealed vault', 6] };
 const cnt = t => MODS.filter(m => m.type === t).length;
 q('leg').insertAdjacentHTML('beforeend', Object.entries(KIT).map(([t, [n, d, w]]) => `<div><b>${n}</b><span>${d} · ${w} m · ×${cnt(t)}</span></div>`).join('') +
@@ -991,7 +992,7 @@ function renderGrid() {
   const list = byWing[openWing].filter(p => (filt < 0 || p.state === filt) && (!q || p.k === q || [p.d[2], p.d[3], p.d[4], p.d[5]].join(' ').toLowerCase().includes(q)));
   tN.textContent = `${list.length} / ${byWing[openWing].length}`;
   const sel = tDet.dataset.id;
-  tGrid.innerHTML = list.length ? list.map(p => `<button class="cell s${p.state}" style="--sc:${sCol(p.state, openWing)}" data-id="${p.i}" aria-pressed="false" aria-label="${esc(p.k)} ${w.id}-${p.num} ${SNAME[p.state]}">
+  tGrid.innerHTML = list.length ? list.map(p => `<button class="cell s${p.state}${p.cdays >= 2 ? ' cert' : ''}" style="--sc:${sCol(p.state, openWing)}" data-id="${p.i}" aria-pressed="false" aria-label="${esc(p.k)} ${w.id}-${p.num} ${SNAME[p.state]}">
     <span class="kk">${esc(p.k)}</span><span class="ci">${w.id}-${p.num}</span><span class="bar"><u style="width:${p.integ}%"></u></span></button>`).join('') : '<div class="none">no capsule matches</div>';
   if (sel) tGrid.querySelector(`[data-id="${sel}"]`)?.setAttribute('aria-pressed', 'true');
 }
@@ -1003,7 +1004,8 @@ function openTerm(wi, sel) {
   q('tS').textContent = `wing terminal · cryo deck 01 · ${list.length} capsules · ${n(3)} need tending`;
   const met = list.filter(p => p.state), avg = Math.round(met.reduce((s, p) => s + p.integ, 0) / Math.max(1, met.length));
   q('tStats').innerHTML = [2, 1, 0, 3].map(s => `<div><b style="color:${sCol(s, wi)}">${n(s)}</b><span>${STATE[s]} ${SDESC[s]}</span><i><u style="width:${pct(n(s))}%;background:${sCol(s, wi)}"></u></i></div>`).join('') +
-    `<div><b>${avg}%</b><span>mean integrity</span><i><u style="width:${avg}%;background:${w.col}"></u></i></div>`;
+    `<div><b>${avg}%</b><span>mean integrity</span><i><u style="width:${avg}%;background:${w.col}"></u></i></div>` +
+    `<div class="cert"><b>${list.filter(p => p.cdays >= 2).length}</b><span>certified in the purge drill</span><i><u style="width:${pct(list.filter(p => p.cdays >= 2).length)}%;background:var(--acid)"></u></i></div>`;
   const first = sel || list.find(p => p.state === 3) || list[0]; tDet.dataset.id = first.i;
   renderGrid(); openD(term); showDet(first); q('tX').focus({ preventScroll: true });
   tGrid.querySelector(`[data-id="${first.i}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -1031,7 +1033,7 @@ function detailHTML(p, full) {
   const exs = `<div><p class="kd-sec">WORDS</p><table class="tbl ex"><tbody>${ex.map(e => `<tr class="${e[3] ? '' : 'rare'}"><td>${esc(e[0])}</td><td class="r">${esc(e[1])}</td><td>${esc(e[2])}${e[3] ? '' : '<span class="tag">rare</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   const facts = `<div class="facts"><span><b>${esc(d[6])}</b> strokes</span><span>radical <b class="kj">${KANGXI(d[10])}</b> #${esc(d[10])}</span><span>JLPT <b>${esc(d[12] || '—')}</b>${d[12] ? ' est.' : ''}${d[11] ? ' · old ' + esc(d[11]) + '級' : ''}</span></div>`;
   const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${SDESC[p.state]}</span>
-    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span></div>`;
+    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.cdays >= 2 ? 'cert' : ''}">purge drill ${p.cdays >= 2 ? '◆ certified' : p.cdays + '/2 days'}</span></div>`;
   const meta = `<div class="meta"><span>frequency ${d[8] ? '#' + esc(d[8]) + ' in newspapers' : 'outside top 2,500'}</span><span>jōyō ${d[15] ? 'added ' + esc(d[15]) : 'core list'}</span>
     <span>school grade ${esc(d[7] === 'secondary' ? 'secondary' : d[7])}</span><span>table no. ${esc(d[16])}</span></div>`;
   const top = `<div class="kd-top"><div class="kd-vis"><div class="dk">${esc(p.k)}</div><div class="so" data-i="${p.i}"></div></div>
@@ -1088,7 +1090,7 @@ backdrop(term, closeTerm);
 
 /* ================= input ================= */
 let mx = 0, my = 0, smx = 0, smy = 0, curWing = -1, hoverTerm = -1;
-on(window, 'wheel', e => { if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+on(window, 'wheel', e => { if (drilling) { e.preventDefault(); return; } if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   // the wheel can only run a short way ahead of the camera, so a hard flick never builds up a long, fast glide
   const lead = e.shiftKey ? TWMIN - 1 : 16, nt = target + d * (e.deltaMode ? 16 : 1) * (e.shiftKey ? .08 : .015);
   target = clampX(Math.max(cx - lead, Math.min(cx + lead, nt))); }, { passive: false });
@@ -1102,7 +1104,7 @@ function pick(x, y) {
 }
 let drag = null, moved = 0;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
-on(C, 'pointerdown', e => { if (!e.isPrimary || e.button > 0) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
+on(C, 'pointerdown', e => { if (drilling || !e.isPrimary || e.button > 0) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
 on(C, 'pointerup', () => { const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag');
   if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
   else if (click && robot) { const fx = laneX(d.x, d.y); if (robot.following) tapX = fx; else robot.goTo(fx); } });
@@ -1115,6 +1117,7 @@ on(window, 'pointermove', e => {
   if (drag) { moved = Math.max(moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y)); if (moved > 6) C.classList.add('drag'); target = clampX(drag.t - (e.clientX - drag.x) * (12 / innerWidth)); }
 });
 on(window, 'keydown', e => {
+  if (drilling) { if (e.key === 'Escape') endDrill(); return; }
   if (isOpen(card)) { if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
   if (isOpen(term)) { if (e.key === 'Tab') trap(e, term); if (e.key === 'Escape') { if (e.target === tQ && tQ.value) return; closeTerm(); } return; }
   if (e.key === 'Escape') { exitArchive(); return; }
@@ -1129,7 +1132,7 @@ on(window, 'keydown', e => {
 let fxR = 1;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); sizeRT(); cam.aspect = w / h; cam.fov = w / h < 1 ? 60 : 38; cam.updateProjectionMatrix();
   fxR = Math.min(devicePixelRatio || 1, 2); FX.width = Math.round(w * fxR); FX.height = Math.round(h * fxR); fx.setTransform(fxR, 0, 0, fxR, 0, 0); lastOv = ''; }
-on(window, 'resize', resize); resize();
+on(window, 'resize', () => { resize(); purge?.resize(); }); resize();
 const reduce = reduceM;
 
 /* ================= overlay ================= */
@@ -1151,7 +1154,7 @@ function label(x, y, text, c, anchor, hi) {
 }
 function overlay() {
   const w = innerWidth, h = innerHeight, narrow = w < 760; fx.clearRect(0, 0, w, h);
-  if (isOpen(term) || isOpen(card)) return;
+  if (drilling || isOpen(term) || isOpen(card)) return;
   if (view === 'mod') {
     fx.setLineDash([5, 4]);
     VIS.mods.forEach(m => { const [x0, y0, v0] = proj(m.x0, H, .6), [x1, y1, v1] = proj(m.x0 + m.w, 0, .6); if (!v0 && !v1) return;
@@ -1182,6 +1185,29 @@ else gU.onclick = e => { const b = e.target.closest('button'); if (!b) return; c
   unitBtns(); glitch(.2); };
 if (robot && cfg.robot && cfg.robot.glb) robot.loadModel(base + cfg.robot.glb, cfg.robot.map, cfg.robot).catch(e => console.warn('robot model:', e.message));
 
+/* ================= purge drill (purge.js): launched from a wing terminal, fought in that wing's corridor with the unit ================= */
+let drilling = null;
+const purge = window.KoyoPurge ? KoyoPurge.create({ root, base, reduce: reduceM, proj, robot, cx: () => cx,
+  pods: () => VIS.pods, wingKanji: wi => byWing[wi].map(p => p.k), wingCol: wi => WINGS[wi].col, wingName: wi => WINGS[wi].id + ' · ' + WINGS[wi].jp,
+  glitch: a => glitch(a), flashPod: i => { U.uFocus.value = i; focusT = 1.6; },
+  onClear: (k, days) => { const p = PODS.find(x => x.k === k); if (!p) return; const was = p.cdays >= 2; p.cdays = days;
+    if (!was && days >= 2) { const s = podSlot.get(p.i); if (s != null) drawSlot(s, p); winX = -1e9; } },
+  onEnd: () => endDrill() }) : null;
+if (!purge) q('tDrill').remove();
+function startDrill(wi) {
+  if (!purge) return; const tm = TERMS.find(o => o.wi === wi); closeTerm();
+  drilling = { wi, x: clampX(tm.x + 7.6), follow: robot ? robot.following : false };
+  target = drilling.x; root.classList.add('drill'); tip.style.display = 'none'; glitch(.5);
+  if (robot) { robot.follow(false); robot.goTo(drilling.x - 3.6); }
+  purge.start(wi);
+}
+function endDrill() {
+  if (!drilling) return; purge.stop(); root.classList.remove('drill'); lastOv = '';
+  if (robot && drilling.follow) robot.follow(true);
+  const wi = drilling.wi; drilling = null; openTerm(wi);
+}
+q('tDrill').onclick = () => startDrill(openWing);
+
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
 let tw = null; const TWMIN = 24;
@@ -1195,6 +1221,7 @@ renderer.setAnimationLoop(() => {
     if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); sizeRT(); } tune = 0; }
   // long trips (wing buttons, map, locate) are timed ease-in-out moves that arrive in under a second at any distance;
   // short ones (wheel, drag, arrows) follow closely with a gentle speed cap, so input is tracked without a whip
+  if (drilling) target = drilling.x;
   const gap = target - cx, px = cx;
   if (tw && target !== tw.b) { if (Math.abs(gap) <= TWMIN) tw = null; else tw.b = target; }
   if (!tw && !reduce && Math.abs(gap) > TWMIN) { const d = Math.abs(gap); tw = { a: cx, b: target, t: 0, d: Math.min(.8, .3 + Math.sqrt(d) * .03) }; if (d > 150) glitch(.5); }
@@ -1222,7 +1249,7 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 8; j++) { const l = nl[j]; if (l) U.uL.value[j].set(l.x, l.y, l.z, l.k); else U.uL.value[j].set(0, -50, 0, 0); }
   if (robot) {
     const half = Math.tan(cam.fov * Math.PI / 360) * (cam.position.z - LANE) * cam.aspect;
-    const px = tapX != null ? tapX : ptrIn && !drag && entered ? laneX(ptrPos[0], ptrPos[1]) : null; tapX = null;
+    const px = drilling ? null : tapX != null ? tapX : ptrIn && !drag && entered ? laneX(ptrPos[0], ptrPos[1]) : null; tapX = null;
     robot.update(dt, t, { cx, ptrX: px, half });
     if (robot.status !== uStLast) { uStLast = robot.status; uSt.textContent = uStLast; unitBtns(); }
   }
@@ -1241,7 +1268,7 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 16; j++) { const e = em[j]; if (e) { U.uN.value[j].set(e[0], e[1], e[2], e[3]); U.uNC.value[j].copy(e[4]); } else U.uN.value[j].set(0, -50, 0, 0); }
   for (let i = 0; i < NM; i++) { if (!reduce) { mp[i * 3 + 1] += mv[i] * dt; if (mp[i * 3 + 1] > 5.5) mp[i * 3 + 1] = 0; } if (mp[i * 3] < cx - 20) mp[i * 3] += 40; else if (mp[i * 3] > cx + 20) mp[i * 3] -= 40; } mg.attributes.position.needsUpdate = true;
   let hid = -1; hoverTerm = -1;
-  if (ptrIn && !drag && !isOpen(term) && !isOpen(card)) {
+  if (ptrIn && !drag && !drilling && !isOpen(term) && !isOpen(card)) {
     ray.setFromCamera(ptr, cam);
     const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
     if (th) hoverTerm = TERMS.findIndex(o => o.hit === th.object);
@@ -1267,6 +1294,7 @@ renderer.setAnimationLoop(() => {
   setRd(0, WINGS[wi].id); setRd(1, String(m.i).padStart(3, '0')); setRd(2, cx.toFixed(1));
   if ((sigT -= dt) <= 0) { sigT = .12; sigU.forEach((u, i) => { u.style.height = (25 + 75 * Math.abs(Math.sin(t * (1.3 + i * .37) + i * 2.1)) * (reduce ? .6 : 1)).toFixed(0) + '%'; }); }
   draw();
+  if (purge && purge.active) purge.update(dt, t);
   const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${innerWidth},${isOpen(term) || isOpen(card)}`;
   if (ok !== lastOv) { lastOv = ok; overlay(); }
   // first frame: same pose as the picture behind Anki's deck list, so the switch to live 3D is invisible
