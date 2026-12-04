@@ -264,11 +264,11 @@ void main(){ vec4 t = texture2D(uDec, vUv); float th = b2(0.5 * gl_FragCoord.xy)
 const fsGlow = common + `uniform float uGlow; varying vec3 vW; varying vec3 vN; varying vec3 vC; varying vec3 vT; varying vec3 vWg; varying vec3 vAx;
 void main(){ vec3 c = isM(vC) ? vWg : isA(vC) ? vAx : vC; gl_FragColor = vec4(haze(c * uGlow, vW), 1.0); }`;
 const vsInst = `
-attribute float aCell; attribute float aState; attribute vec3 aCol; attribute float aId; attribute float aTarn;
-varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW;
-void main(){ vUv = uv; vCell = aCell; vState = aState; vCol = aCol; vId = aId; vTarn = aTarn;
+attribute float aCell; attribute float aState; attribute vec3 aCol; attribute float aId; attribute float aTarn; attribute float aIce;
+varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce;
+void main(){ vUv = uv; vCell = aCell; vState = aState; vCol = aCol; vId = aId; vTarn = aTarn; vIce = aIce;
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const vary = `varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW;`;
+const vary = `varying vec2 vUv; varying float vCell; varying float vState; varying vec3 vCol; varying float vId; varying float vTarn; varying vec3 vW; varying float vIce;`;
 const atlasFn = `uniform sampler2D uAtlas; uniform vec2 uGrid;
 vec4 atlas(vec2 uv){ uv = clamp(uv, 0.01, 0.99); float cl = floor(vCell + 0.5); float row = floor((cl + 0.5) / uGrid.x); vec2 c = vec2(cl - row * uGrid.x, row);
   return texture2D(uAtlas, vec2((c.x + uv.x) / uGrid.x, 1.0 - (c.y + 1.0 - uv.y) / uGrid.y)); }`;
@@ -313,6 +313,15 @@ void main(){
   c = mix(c, c * vec3(0.8, 0.72, 0.6), clamp(vTarn, 0.0, 1.0) * 0.5 * step(vState, 2.5));
   c *= 0.93 + 0.07 * step(1.5, mod(gl_FragCoord.y, 3.0));
   float edge = 1.0 - smoothstep(0.0, 0.02, min(ex, ey * 0.45));
+  // reseal frost: crystals creep in from the seal edges and the base, feathered by noise, then thaw back out
+  if (vIce > 0.003) {
+    float fn = vn(vUv * vec2(7.0, 15.0) + vId) * 0.6 + vn(vUv * vec2(26.0, 58.0) - vId) * 0.4;
+    float grow = vIce * 1.45 - min(ex * 2.6, ey * 1.15 + (1.0 - vUv.y) * 0.25) * 2.1 - fn * 0.55;
+    float im = smoothstep(0.0, 0.12, grow), rim = smoothstep(0.0, 0.05, grow) - smoothstep(0.05, 0.16, grow);
+    float fern = crack(vUv * vec2(1.6, 1.2), vId + 11.0) * 0.8 + crack(vUv * vec2(3.4, 2.8), vId + 23.0) * 0.5;
+    vec3 ic = mix(vec3(0.44, 0.6, 0.68), vec3(0.86, 0.95, 1.0), fn);
+    c = mix(c, ic, im * 0.82); c += vec3(0.55, 0.85, 1.0) * (fern * im * 0.45 + rim * 0.9) * (0.75 + 0.25 * sin(uTime * 3.0 + vUv.y * 9.0));
+  }
   if (abs(vId - uHover) < 0.5) { c += vec3(0.06); c = mix(c, vCol, edge); }
   if (abs(vId - uFocus) < 0.5) { float k = 0.5 + 0.5 * sin(uTime * 6.0); c = mix(c, vCol, edge * k + 0.15 * k); }
   gl_FragColor = vec4(haze(c, vW), 1.0);
@@ -760,7 +769,7 @@ function assignSlots(vis) {
 }
 function quads(cap, fs, uni, opts = {}) {
   const geo = new THREE.InstancedBufferGeometry().copy(opts.geo || new THREE.PlaneGeometry(1, 1)); geo.instanceCount = cap;
-  for (const [k, n] of [['aCell', 1], ['aState', 1], ['aCol', 3], ['aId', 1], ['aTarn', 1]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n));
+  for (const [k, n] of [['aCell', 1], ['aState', 1], ['aCol', 3], ['aId', 1], ['aTarn', 1], ['aIce', 1]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n));
   const mat = new THREE.ShaderMaterial(Object.assign({ vertexShader: vsInst, fragmentShader: fs, uniforms: Object.assign({ uCam: U.uCam, uHaze: U.uHaze }, uni) }, opts.mat || {}));
   const im = new THREE.InstancedMesh(geo, mat, cap); im.count = 0; im.frustumCulled = false; scene.add(im); return im;
 }
@@ -770,6 +779,90 @@ const plateMesh = quads(80, fsPlate, { uAtlas: { value: pAtlas }, uGrid: { value
 const decalMesh = quads(80, fsDecal, {}, { mat: { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } });
 const lampDisc = new THREE.InstancedMesh(new THREE.CircleGeometry(.3, 20), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 30); lampDisc.count = 0; lampDisc.frustumCulled = false;
 lampDisc.setColorAt(0, col('#000')); scene.add(lampDisc);
+
+/* ================= capsule unseal / reseal ================= */
+// a capsule opened for reading unseals (cold vents from the seams, the glass thaws) and glides out of its bay on a spring;
+// on close it glides home, clunks shut and frost blooms over the glass before it slowly thaws again
+const CAPS = new Map(), OUT = 1.4;
+function capGoal(p, g) {
+  if (!p) return; let c = CAPS.get(p.i);
+  if (!c) { if (!g) return; c = { o: 0, v: 0, goal: 0, hold: 0, ice: 0, mode: 0, sealed: true }; CAPS.set(p.i, c); }
+  if (c.goal === g) return; c.goal = g;
+  if (g && c.sealed) { c.sealed = false; c.hold = reduceM ? 0 : .2; c.ice = Math.max(c.ice, .95); c.mode = 0; burst(p, 1); }
+}
+function placePod(p, n) {
+  const c = CAPS.get(p.i), o = c ? c.o : 0, sh = c && c.hold > 0 ? Math.sin(c.hold * 110) * .014 : 0, x = p.cx + sh, z = o * OUT, y = Math.max(0, Math.min(1, o)) * .05;
+  setI(IM.kitS, n, x, y, z); setI(IM.kitG, n, x, y, z);
+  setI(glassMesh, n, x, PODY + 1.36 + y, .07 + z, Q, SC.set(.52, 2.22, .16)); setI(plateMesh, n, x, .25 + y, .386 + z, Q, SC.set(.64, .16, 1));
+  glassMesh.geometry.attributes.aIce.setX(n, c ? c.ice : 0);
+}
+/* cold mist and ice glitter */
+const NF = 520, fP = new Float32Array(NF * 3), fV = new Float32Array(NF * 3), fA = new Float32Array(NF), fZ = new Float32Array(NF), fK = new Float32Array(NF),
+  fLf = new Float32Array(NF), fMx = new Float32Array(NF).fill(1), fS0 = new Float32Array(NF); let fHead = 0, fLive = 0;
+for (let i = 0; i < NF; i++) { fP[i * 3 + 1] = -50; fLf[i] = 9; }
+const fGeo = new THREE.BufferGeometry();
+fGeo.setAttribute('position', new THREE.BufferAttribute(fP, 3)); fGeo.setAttribute('aA', new THREE.BufferAttribute(fA, 1));
+fGeo.setAttribute('aSz', new THREE.BufferAttribute(fZ, 1)); fGeo.setAttribute('aK', new THREE.BufferAttribute(fK, 1));
+const FU = { uPx: { value: 400 } };
+const frostPts = new THREE.Points(fGeo, new THREE.ShaderMaterial({ uniforms: FU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute float aA; attribute float aSz; attribute float aK; uniform float uPx; varying float vA; varying float vK;
+void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(aSz * uPx / max(0.2, -mv.z), 512.0); vA = aA; vK = aK; }`,
+  fragmentShader: `varying float vA; varying float vK;
+void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; if (r > 1.0 || vA < 0.002) discard;
+  float a; vec3 c;
+  if (vK > 0.5) { float x = max(0.0, 1.0 - abs(d.x) * 16.0) * max(0.0, 1.0 - abs(d.y) * 2.2) + max(0.0, 1.0 - abs(d.y) * 16.0) * max(0.0, 1.0 - abs(d.x) * 2.2);
+    a = (x + (1.0 - smoothstep(0.0, 0.3, r))) * vA; c = vec3(0.85, 0.97, 1.0); }
+  else { float m = 1.0 - r * r; a = m * m * vA; c = vec3(0.62, 0.8, 0.88); }
+  gl_FragColor = vec4(c * a, 1.0); }` }));
+frostPts.frustumCulled = false; frostPts.renderOrder = 5; scene.add(frostPts);
+const rr2 = (a, b) => a + Math.random() * (b - a);
+function puff(x, y, z, vx, vy, vz, life, size, k = 0) {
+  const i = fHead; fHead = (fHead + 1) % NF;
+  fP[i * 3] = x; fP[i * 3 + 1] = y; fP[i * 3 + 2] = z; fV[i * 3] = vx; fV[i * 3 + 1] = vy; fV[i * 3 + 2] = vz;
+  fLf[i] = 0; fMx[i] = life; fS0[i] = size; fK[i] = k; fLive = 4;
+}
+// open: the seal ring vents all round and a cold fog rolls out across the floor; close: the top vents purge, the base exhales, the glass glitters as it ices
+function burst(p, open) {
+  if (reduceM) return; const x0 = p.cx, y0 = PODY + 1.36, z0 = .14;
+  for (let k = 0; k < (open ? 90 : 46); k++) {
+    const e = Math.random() * 4, side = e < 2 ? -1 : 1;   // left, bottom, top, right edge of the seal
+    let x, y, vx, vy; if (e < 1 || e >= 3) { x = side * .56; y = rr2(-1.3, 1.3); vx = side * rr2(.4, 1.3); vy = rr2(-.15, .25); } else { x = rr2(-.55, .55); y = side * 1.33; vx = rr2(-.25, .25); vy = side * rr2(.3, 1); }
+    if (!open && Math.random() < .5) continue;
+    puff(x0 + x, y0 + y, z0 + rr2(0, .08), vx, vy, rr2(.3, 1.1), rr2(1.1, 2.4), rr2(.32, .7));
+  }
+  if (!open) for (let k = 0; k < 20; k++) puff(x0 + rr2(-.3, .3), PODY + 2.95, .12, rr2(-.3, .3), rr2(1.1, 2.1), rr2(.1, .6), rr2(1.2, 2), rr2(.25, .45));
+  for (let k = 0; k < (open ? 26 : 16); k++) puff(x0 + rr2(-.6, .6), .1, rr2(.35, .75), rr2(-1, 1), rr2(0, .08), rr2(.35, 1.2), rr2(2, 3.4), rr2(.7, 1.3));
+  for (let k = 0; k < (open ? 36 : 54); k++) puff(x0 + rr2(-.5, .5), y0 + rr2(-1.1, 1.1), .26 + rr2(0, .1), rr2(-.2, .2), rr2(-.1, .25), rr2(.05, .4), rr2(.6, 1.6), rr2(.035, .07), 1);
+}
+function updFrost(dt, t) {
+  if (fLive <= 0) return; let any = false;
+  for (let i = 0; i < NF; i++) {
+    if (fLf[i] >= fMx[i]) { if (fA[i]) { fA[i] = 0; any = true; } continue; }
+    any = true; const l = (fLf[i] += dt), u = l / fMx[i], j = i * 3, glit = fK[i] > .5, drag = Math.pow(glit ? .5 : .22, dt);
+    fV[j] *= drag; fV[j + 2] *= drag; fV[j + 1] = fV[j + 1] * drag - (glit ? .05 : .32) * dt;   // cold mist is heavy: it sinks and spreads along the deck
+    fP[j] += fV[j] * dt; fP[j + 1] += fV[j + 1] * dt; fP[j + 2] += fV[j + 2] * dt;
+    if (fP[j + 1] < .06) { fP[j + 1] = .06; fV[j + 1] = 0; fV[j] *= 1.02; }
+    if (glit) { fA[i] = (1 - u) * (.35 + .65 * Math.max(0, Math.sin(l * 26 + i))) * .9; fZ[i] = fS0[i]; }
+    else { fA[i] = Math.min(1, u / .12) * Math.pow(1 - u, 1.5) * .26; fZ[i] = fS0[i] * (1 + l * 1.3); }
+  }
+  if (!any) fLive--;
+  for (const k of ['position', 'aA', 'aSz', 'aK']) fGeo.attributes[k].needsUpdate = true;
+}
+function updCaps(dt) {
+  if (!CAPS.size) return;
+  for (const [i, c] of CAPS) {
+    if (c.hold > 0) c.hold -= dt;
+    else if (reduceM) { c.o = c.goal; c.v = 0; }
+    else { const a = (c.goal ? 62 : 80) * (c.goal - c.o) - (c.goal ? 10.5 : 13) * c.v; c.v += a * dt; c.o += c.v * dt; }
+    if (!c.goal && !c.sealed && c.o < .015) { c.sealed = true; c.o = 0; c.v = 0; c.mode = 1; burst(PODS[i], 0); glitch(.14); }
+    if (c.mode === 1) { c.ice = Math.min(1, c.ice + dt * 2.4); if (c.ice >= 1) c.mode = 2; }
+    else c.ice = Math.max(0, c.ice - dt * (c.mode === 2 ? .32 : .9));
+  }
+  VIS.pods.forEach((p, n) => { if (CAPS.has(p.i)) placePod(p, n); });
+  for (const im of [IM.kitS, IM.kitG, glassMesh, plateMesh]) im.instanceMatrix.needsUpdate = true;
+  glassMesh.geometry.attributes.aIce.needsUpdate = true;
+  for (const [i, c] of CAPS) if (!c.goal && c.sealed && c.mode !== 1 && c.ice <= 0) CAPS.delete(i);
+}
 
 /* ================= the window: refill instances near the camera ================= */
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QF = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), QD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2), V = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), ONE = new THREE.Vector3(1, 1, 1);
@@ -794,9 +887,8 @@ function refresh(cx) {
   let nd = 0;
   pods.forEach((p, n) => {
     const wc = WC[p.wi], slot = podSlot.get(p.i) ?? 0;
-    setI(IM.kitS, n, p.cx, 0, 0); setI(IM.kitG, n, p.cx, 0, 0);
+    placePod(p, n);
     setA(IM.kitS, 'aTint', n, TINT[p.state]); setA(IM.kitG, 'aWing', n, p.state === 3 ? col(RUST) : wc); setA(IM.kitG, 'aAux', n, LIGHT[p.state] || wc);
-    setI(glassMesh, n, p.cx, PODY + 1.36, .07, Q, SC.set(.52, 2.22, .16)); setI(plateMesh, n, p.cx, .25, .386, Q, SC.set(.64, .16, 1));
     for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); }
     if (p.state === 2) { setI(decalMesh, nd, p.cx, .015, 1.55, QF, SC.set(1.9, 2.4, 1)); const g = decalMesh.geometry.attributes; g.aCol.setXYZ(nd, wc.r, wc.g, wc.b); nd++; }
   });
@@ -961,17 +1053,24 @@ function showDet(p) {
 const locate = p => { target = clampX(p.cx); U.uFocus.value = p.i; focusT = 7; glitch(.5); };
 /* capsule card */
 const card = q('card'), cBody = q('cBody'); let cardPod = null, cardFrom = null;
+let cardT = 0;
+// stand the camera where the foreground pillar does not hide the capsule
+const viewX = p => { const m = MODS[p.mod], px = m.x0 + m.w - 1; return m.fg && Math.abs(p.cx - px) < 1.3 ? p.cx - 1.6 : p.cx; };
 function openCard(p) {
-  const was = isOpen(card); if (!was) cardFrom = document.activeElement;
+  const was = isOpen(card) || cardT; if (!was) cardFrom = document.activeElement;
+  if (cardPod && cardPod !== p) capGoal(cardPod, 0); capGoal(p, 1);
   cardPod = p; card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
   q('cId').textContent = WINGS[p.wi].id; q('cT').innerHTML = `<b>${WINGS[p.wi].id}-${p.num}</b><span>${STATE[p.state]}</span><span>${SDESC[p.state]}</span>`;
   cBody.innerHTML = detailHTML(p, true); hookDetail(cBody, p); U.uFocus.value = p.i; focusT = 3;
   q('cPrev').disabled = p.i === 0; q('cNext').disabled = p.i === PODS.length - 1;
-  if (!was) { openD(card); q('cX').focus({ preventScroll: true }); } else card.querySelector('.cp').scrollTop = 0;
+  if (was) { card.querySelector('.cp').scrollTop = 0; return; }
+  // let the capsule unseal and glide out first when it is on screen, then the card
+  const show = () => { cardT = 0; openD(card); q('cX').focus({ preventScroll: true }); };
+  if (reduceM || Math.abs(p.cx - cx) > 6) show(); else { target = clampX(viewX(p)); cardT = setTimeout(show, 520); }
 }
 // steps through the whole deck in corridor order, crossing into the next wing at the ends
 function stepCard(dir) { const n = PODS[cardPod.i + dir]; if (n) { openCard(n); target = clampX(n.cx); glitch(.18); } }
-function closeCard() { closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
+function closeCard() { clearTimeout(cardT); cardT = 0; capGoal(cardPod, 0); closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
 q('cX').onclick = closeCard;
 q('cPrev').onclick = () => stepCard(-1);
 q('cNext').onclick = () => stepCard(1);
@@ -1090,6 +1189,7 @@ renderer.setAnimationLoop(() => {
   U.uCam.value.copy(cam.position); U.uTime.value = t; PU.uTime.value = t;
   glT *= Math.pow(.004, dt); flT *= Math.pow(.02, dt); PU.uGl.value = glT; PU.uFlash.value = flT;
   if (focusT > 0) { focusT -= dt; if (focusT <= 0) U.uFocus.value = -1; }
+  updCaps(dt); FU.uPx.value = DB.y / (2 * Math.tan(cam.fov * Math.PI / 360)); updFrost(dt, t);
   // ceiling lamps: rare, some flicker
   VIS.lamps.forEach(l => { let k2 = l.m.lamp.on ? 1 : 0; if (l.m.lamp.flick && !reduce) k2 *= (Math.sin(t * 23 + l.m.i) > -.2 && Math.sin(t * 3.1 + l.m.i * 2) > -.6) ? 1 : .06; l.k = k2;
     lampDisc.setColorAt(l.n, LC.copy(ON).multiplyScalar(.08 + .92 * k2)); });
@@ -1098,7 +1198,9 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 8; j++) { const l = nl[j]; if (l) U.uL.value[j].set(l.x, l.y, l.z, l.k); else U.uL.value[j].set(0, -50, 0, 0); }
   // neons: awake capsules, vault rings, terminals, ledge strips
   const em = [];
-  VIS.pods.forEach(p => { if (p.state === 2) em.push([p.cx, 1.8, .6, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, .6, .18, ICE]); });
+  VIS.pods.forEach(p => { const c = CAPS.get(p.i), o = c ? Math.max(0, c.o) : 0, z = .6 + o * OUT;
+    if (p.state === 2) em.push([p.cx, 1.8, z, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, z, .18, ICE]);
+    if (c) em.push([p.cx, 1.9, z + .5, .55 * o + .5 * c.ice, ICE]); });   // an opened capsule spills cold light
   GATES.forEach(g => { if (Math.abs(g.x - cx) < 20) em.push([g.x, 2.1, .4, 1.15, WC[g.wi]]); });
   TERMS.forEach(tm => { if (Math.abs(tm.x - cx) < 20) em.push([tm.x, 1.3, tm.z + .3, .7, WC[tm.wi]]); });
   VIS.mods.forEach(m => { if (m.strip || m.type === 'gate') em.push([m.x0 + m.w / 2, 4.1, .4, .35, ICE]); if (m.type === 'lobby') LOBBY_EM.forEach(e => em.push(e));
