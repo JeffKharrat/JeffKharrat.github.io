@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kanji Archive</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="archive.css">
+<style>
+html,body{margin:0;height:100%;background:#060606}
+#drop{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(6,6,6,.82);color:#ECEAE3;font:600 15px/1.6 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-align:center;pointer-events:none}
+#drop.on{display:grid}
+#drop b{display:block;font:800 40px/1.1 Tektur,sans-serif;color:#D4FF2A;margin-bottom:10px}
+#note{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:51;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:#060606;border:1px solid #ECEAE3;color:#ECEAE3;font:400 13px/1.5 "M PLUS 1 Code",monospace;display:none}
+#note.on{display:block}#note.bad{border-color:#FF2E6E;color:#FF2E6E}
+</style>
+</head>
+<body>
+<div id="ka-root"></div>
+<div id="drop" aria-hidden="true"><div><b>+ DROP DECK +</b>kanji-state.json from anki_export.py</div></div>
+<div id="note" role="status"></div>
+<input id="pick" type="file" accept=".json,application/json" hidden>
+<script src="three.min.js"></script>
+<script src="koyo-tex.js"></script>
+<script src="archive.js"></script>
+<script>
+(() => {
+/* Anki bridge: reads a snapshot written by anki_export.py and turns it into capsule states.
+   States are computed here, against today's date, so a snapshot stays accurate as days pass. */
+const KEY = 'ka.anki.v1', DAY = 864e5;
+const AWAKE2 = 10, AWAKE1 = 21, OVERDUE = 7;      // awake: 2+ words at 10+ d, or 1 word at 21+ d; tarnished: 7+ d overdue or lapsed
+const isKanji = c => /[㐀-䶿一-鿿豈-﫿]/.test(c);
+// FSRS forgetting curve (power law, decay -0.5). With S = interval, recall is 90% on the due date.
+const recall = (t, S) => Math.pow(1 + 19 / 81 * Math.max(0, t) / Math.max(S, .5), -.5);
+
+function compute(snap, now = Date.now()) {
+  const by = {};
+  for (const c of snap.cards) {
+    const [expr, type, ivl, lapses, last, maxIvl] = c;   // type: 0 new, 1 learning, 2 review, 3 relearning; last: unix s of last review or 0
+    const seen = new Set();
+    for (const ch of expr) if (isKanji(ch) && !seen.has(ch)) { seen.add(ch); (by[ch] || (by[ch] = [])).push(c); }
+  }
+  const out = {};
+  for (const k in by) {
+    let studied = 0, newest = -1, rsum = 0, nowN = 0, nowLong = 0, wasN = 0, wasLong = 0, stale = 0;
+    const words = [];
+    for (const [expr, type, ivl, lapses, last, maxIvl] of by[k]) {
+      const since = last ? Math.floor((now - last * 1000) / DAY) : -1;
+      const over = type === 2 && last ? since - ivl : 0;
+      words.push([expr, ivl, type, over, lapses]);
+      if (type === 0 || !last) continue;
+      studied++; if (newest < 0 || since < newest) newest = since;
+      rsum += recall(since, type === 2 ? ivl : 1);
+      if (maxIvl >= AWAKE2) { wasN++; if (maxIvl >= AWAKE1) wasLong++; }
+      if (type === 2 && ivl >= AWAKE2) {
+        if (over >= OVERDUE) stale++;
+        else { nowN++; if (ivl >= AWAKE1) nowLong++; }
+      }
+    }
+    const was = wasN >= 2 || wasLong >= 1, awake = nowN >= 2 || nowLong >= 1;
+    let s = studied ? 1 : 0;
+    if (was && (!awake || stale)) s = 3; else if (awake) s = 2;
+    const integ = studied ? Math.round(rsum / studied * 100) : 0;
+    words.sort((a, b) => b[1] - a[1]);
+    out[k] = { s, d: newest, i: integ, t: s === 3 ? 1 : s === 2 ? Math.max(0, Math.min(1, (newest - 12) / 50)) : 0, w: words.slice(0, 12) };
+  }
+  return out;
+}
+
+function valid(snap) {
+  return snap && typeof snap === 'object' && /^kanji-archive-anki\/1$/.test(snap.format || '') && Array.isArray(snap.cards);
+}
+const store = {
+  get() { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  clear() { try { localStorage.removeItem(KEY); } catch (e) {} } };
+
+const note = document.getElementById('note'); let noteT = 0;
+function say(t, bad) { note.textContent = t; note.className = 'on' + (bad ? ' bad' : ''); clearTimeout(noteT); noteT = setTimeout(() => note.className = '', bad ? 7000 : 4500); }
+
+const root = document.getElementById('ka-root'), pick = document.getElementById('pick');
+let api = null, snap = null;
+function run() {
+  if (api) api.stop();
+  const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
+  api = KanjiArchive.start(root, { base: '', live, onImport: () => pick.click(), onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
+}
+function take(text, from) {
+  let s; try { s = JSON.parse(text); } catch (e) { say('That file is not JSON. Use the kanji-state.json written by anki_export.py.', true); return; }
+  if (!valid(s)) { say('That JSON is not a deck snapshot from anki_export.py.', true); return; }
+  snap = s; const kept = store.set(s); run();
+  const n = Object.keys(compute(s)).length;
+  say(`Loaded ${s.deck} · ${s.cards.length} cards · ${n} kanji touched · exported ${(s.exported || '').slice(0, 16).replace('T', ' ')}` + (kept ? '' : ' · this browser will forget it on reload'));
+}
+pick.onchange = () => { const f = pick.files[0]; pick.value = ''; if (f) f.text().then(t => take(t)); };
+
+// drop the file anywhere
+const drop = document.getElementById('drop'); let depth = 0;
+const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragenter', e => { if (!hasFile(e)) return; e.preventDefault(); depth++; drop.classList.add('on'); });
+addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
+addEventListener('dragleave', e => { if (!hasFile(e)) return; if (--depth <= 0) { depth = 0; drop.classList.remove('on'); } });
+addEventListener('drop', e => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => take(t)); });
+
+// a snapshot published next to the page (GitHub site) wins over the one this browser remembers when it is newer
+// the snapshot published next to the page is the default; one dropped in this browser wins only when it is newer
+snap = store.get(); if (snap && !valid(snap)) snap = null;
+const when = s => Date.parse(s && s.exported) || 0;
+// on the GitHub site the Anki add-on keeps kanji-state.json current, so look again now and then
+const latest = () => fetch('kanji-state.json?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+Promise.race([latest(), new Promise(r => setTimeout(() => r(null), 4000))])
+  .then(s => { if (valid(s) && when(s) > when(snap)) snap = s; run(); });
+let checking = false;
+function recheck() {
+  if (checking || document.hidden) return; checking = true;
+  latest().then(s => { checking = false; if (!valid(s) || when(s) <= when(snap)) return;
+    snap = s; store.set(s); run(); say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
+}
+document.addEventListener('visibilitychange', recheck);
+setInterval(recheck, 5 * 6e4);
+window.KanjiArchiveAnki = { compute };
+})();
+</script>
+</body>
+</html>

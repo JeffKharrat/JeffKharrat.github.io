@@ -7,6 +7,7 @@ Character rigging and technical animation. Static site served by GitHub Pages.
 - Phones and small tablets (under 64rem) get their own layout, at the end of the stylesheet: the stage opens the home page in the flow instead of being pinned (pinned, it covered the panels under it), its four layers are switched by the buttons under it and play on their own until one is tapped, and the main navigation is a tab bar at the bottom. The wide layout is not affected.
 - `media/`: clips, images and CV files.
 - `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`: the tab and home-screen icon, the Yeff sigil. If you change them, raise the `?v=` number on the icon links in `index.html` so browsers fetch the new files.
+- `kanji-archive/`: the Kanji Archive, a three.js corridor of the 2,136 jōyō kanji coloured by my Anki deck. `kanji-state.json` is pushed there by the Kanji Archive Anki add-on (Tools › Kanji Archive) after each sync, review session and when Anki closes; the page picks up a newer one on load, every 5 minutes and when its tab comes back into view.
 
 ## License
 
