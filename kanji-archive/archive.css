@@ -347,9 +347,9 @@
 #ka-root .pdp .pdk{color:var(--wc);letter-spacing:.14em;font-size:11px;margin:0}
 #ka-root .pdp ul{margin:0 0 18px;padding-left:18px;display:grid;gap:6px;color:var(--ink)}
 #ka-root .pdp .row{gap:10px}
-#ka-root .go{background:var(--wc);color:var(--black);border-color:var(--wc);font:800 14px var(--disp);padding:0 22px;min-height:46px;margin:0}
-#ka-root .go:hover{background:var(--ink);border-color:var(--ink);color:var(--black)}
-#ka-root .go.alt{background:transparent;color:var(--ink);border-color:var(--line2)}
+#ka-root .pdgo{background:var(--wc);color:var(--black);border-color:var(--wc);font:800 14px var(--disp);padding:0 22px;min-height:46px;margin:0}
+#ka-root .pdgo:hover{background:var(--ink);border-color:var(--ink);color:var(--black)}
+#ka-root .pdgo.alt{background:transparent;color:var(--ink);border-color:var(--line2)}
 #ka-root .res{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin:12px 0 18px}
 #ka-root .res div{border:1px solid var(--line);padding:6px 8px;display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ink)}
 #ka-root .res .kj{font-size:28px;line-height:1}

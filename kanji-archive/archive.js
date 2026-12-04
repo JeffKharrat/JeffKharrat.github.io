@@ -91,13 +91,13 @@ return api;
 function build() {
 progress(1, 'deck online');
 setTimeout(() => { loadEl.classList.add('out'); setTimeout(() => loadEl.remove(), 600); }, 260);
-const maxDpr = Math.min(devicePixelRatio, cfg.maxDpr || 2); let dpr = maxDpr, ema = 16, tune = 0;
+const maxDpr = Math.min(devicePixelRatio, cfg.maxDpr || 2); let dpr = Math.min(maxDpr, 1.5), ema = 16, tune = 0;   // start at 1.5x at most; earns more only with headroom
 const reduceM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(dpr);
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#060606');
 const cam = new THREE.PerspectiveCamera(38, 1, .1, 120);
 /* post: print pass (ordered dither, chromatic offset, scan, grain) + glitch slices for transitions */
-const rt = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 4 : 0, depthBuffer: true });
+const rt = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 2 : 0, depthBuffer: true });
 const PU = { tD: { value: rt.texture }, uTime: { value: 0 }, uPx: { value: 1 }, uGl: { value: 0 }, uOn: { value: 1 }, uFlash: { value: 0 }, uFront: { value: new THREE.Color('#D4FF2A') } };
 const postMat = new THREE.ShaderMaterial({ uniforms: PU, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
@@ -1216,8 +1216,8 @@ renderer.setAnimationLoop(() => {
   if (!alive) return;
   const raw = clock.getDelta(), dt = Math.min(raw, .05), t = clock.elapsedTime;
   // keep the frame rate: drop the render resolution when frames get slow, raise it again when there is headroom
-  ema += (raw * 1000 - ema) * .05; tune += raw;
-  if (tune > 2) { const nd = ema > 24 && dpr > .75 ? dpr - .25 : ema < 13 && dpr < maxDpr && t > 8 ? dpr + .25 : dpr;
+  ema += (Math.min(raw, .1) * 1000 - ema) * .08; tune += raw;
+  if (tune > 1) { const nd = ema > 19 && dpr > .6 ? Math.max(.6, dpr - .25) : ema < 11.5 && dpr < maxDpr && t > 8 ? Math.min(maxDpr, dpr + .25) : dpr;
     if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); sizeRT(); } tune = 0; }
   // long trips (wing buttons, map, locate) are timed ease-in-out moves that arrive in under a second at any distance;
   // short ones (wheel, drag, arrows) follow closely with a gentle speed cap, so input is tracked without a whip

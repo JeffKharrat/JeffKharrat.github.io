@@ -36,9 +36,9 @@ const MARKUP = `<canvas id="pd" aria-label="Purge drill"></canvas><div id="pdo">
 <li>A wrong pick tells you what you clicked (<span class="kj">本</span> = book) and splits, speeds up or angers the creature.</li>
 <li><b>Loose lamps</b>: drag the pool of light onto the capsule that shows the same kanji. <b>Mould blooms</b> block the corridor until cleared.</li>
 <li>Clears less than 2 seconds apart build a combo. Every miss comes back inside the corridor whale at the end.</li></ul>
-<button class="go" id="pdGo" type="button">Start drill</button></div></div>
+<button class="pdgo" id="pdGo" type="button">Start drill</button></div></div>
 <div class="pds" id="pdE" hidden><div class="pdp"><p class="pdk" id="pdEK"></p><h2 id="pdET"></h2><p id="pdES"></p><div class="res" id="pdR"></div>
-<div class="row"><button class="go" id="pdA" type="button">Run it again</button><button class="go alt" id="pdB" type="button">Back to the corridor</button></div></div></div>
+<div class="row"><button class="pdgo" id="pdA" type="button">Run it again</button><button class="pdgo alt" id="pdB" type="button">Back to the corridor</button></div></div></div>
 </div>`;
 
 function create(o) {
@@ -56,8 +56,8 @@ function create(o) {
     const p = base + 'drill/';
     let done = 0; const tick = n => { done++; q('pdLS').textContent = `loading sprites and choices… ${Math.round(done / n * 100)}%`; };
     loading = (async () => {
-      const [db, a1, a5] = await Promise.all([fetch(p + 'choices-drill.json').then(r => r.json()), fetch(p + 's1/atlas.json').then(r => r.json()), fetch(p + 's5/atlas5.json').then(r => r.json())]);
-      DB = db.kanji; A1 = a1.sheets; A5 = a5;
+      if (!DB) { const [db, a1, a5] = await Promise.all([fetch(p + 'choices-drill.json').then(r => r.json()), fetch(p + 's1/atlas.json').then(r => r.json()), fetch(p + 's5/atlas5.json').then(r => r.json())]);
+        DB = db.kanji; A1 = a1.sheets; A5 = a5; }
       const list = [...Object.keys(A1).map(k => [k, p + 's1/' + A1[k].file]), ...Object.keys(A5).map(k => [k, p + 's5/' + k + '.webp'])];
       await Promise.all(list.map(([k, src]) => img(src).then(i => { IMG[k] = i; tick(list.length); })));
     })();
@@ -171,7 +171,8 @@ function create(o) {
     ctx.save(); ctx.globalAlpha = e.fade != null ? Math.max(0, e.fade) : 1;
     if (e.fade != null) { ctx.translate((Math.random() - .5) * 8 * (1 - e.fade), 0); }
     if (e.flip) { ctx.translate(g.sx * 2, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(im, g.src[0], g.src[1], g.w, g.h, dx, dy, dw, dh); ctx.restore();
+    const qs = im.naturalWidth / (e.b === 1 ? 2048 : A5[e.type].cols * A5[e.type].frame[0]);   // sheets ship downscaled
+    ctx.drawImage(im, g.src[0] * qs, g.src[1] * qs, g.w * qs, g.h * qs, dx, dy, dw, dh); ctx.restore();
     if (e.fade != null && e.fade < .05) return;
     const lit = e.type !== 'chochin' || e.row !== 'dark';
     g.plates.forEach((p, i) => {
@@ -412,7 +413,7 @@ function create(o) {
   }
 
   /* ---------- lifecycle ---------- */
-  function resize() { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  function resize() { dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   async function start(wi) {
     wing = wi; active = true; host.hidden = false; resize(); S = null; holo = []; fogT = 0; closeOv();
     host.style.setProperty('--wc', o.wingCol(wi));
@@ -424,7 +425,7 @@ function create(o) {
     q('pdL').hidden = true; q('pdIK').textContent = '+ ' + o.wingName(wi) + ' · ' + o.wingKanji(wi).length + ' capsules +'; q('pdI').hidden = false; q('pdGo').focus({ preventScroll: true });
   }
   function begin() { for (const id of ['pdI', 'pdE']) q(id).hidden = true; reset(); o.glitch(.4); }
-  function stop() { active = false; host.hidden = true; closeOv(); drag = null; holo = []; S = null; }
+  function stop() { active = false; host.hidden = true; closeOv(); drag = null; holo = []; S = null; IMG = {}; loading = null; }   // drop decoded sprites between drills
   q('pdGo').onclick = begin; q('pdA').onclick = begin;
   q('pdB').onclick = () => o.onEnd(); q('pdX').onclick = () => o.onEnd();
   setInterval(() => { if (active && S) q('pdS').textContent = `${S.wave < 3 ? 'WAVE ' + (S.wave + 1) + '/3' : 'BOSS'} · SCORE ${S.score} · COMBO ×${S.combo} · ESCAPED ${S.bleed}`; }, 200);
