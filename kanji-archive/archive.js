@@ -1088,7 +1088,7 @@ backdrop(term, closeTerm);
 let mx = 0, my = 0, smx = 0, smy = 0, curWing = -1, hoverTerm = -1;
 on(window, 'wheel', e => { if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   // the wheel can only run a short way ahead of the camera, so a hard flick never builds up a long, fast glide
-  const lead = e.shiftKey ? 40 : 14, nt = target + d * (e.deltaMode ? 16 : 1) * (e.shiftKey ? .08 : .015);
+  const lead = e.shiftKey ? TWMIN - 1 : 16, nt = target + d * (e.deltaMode ? 16 : 1) * (e.shiftKey ? .08 : .015);
   target = clampX(Math.max(cx - lead, Math.min(cx + lead, nt))); }, { passive: false });
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), PK = new THREE.Vector2(); let ptrIn = false, ptrPos = [0, 0];
 // what is under a screen point: a wing terminal first, else a capsule
@@ -1166,6 +1166,7 @@ function overlay() {
 
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
+let tw = null; const TWMIN = 24;
 let vel = 0, lean = 0, tipFor = -2, zone = '', sigT = 0, mkLast = '', ariaLast = '';
 renderer.setAnimationLoop(() => {
   if (!alive) return;
@@ -1174,9 +1175,14 @@ renderer.setAnimationLoop(() => {
   ema += (raw * 1000 - ema) * .05; tune += raw;
   if (tune > 2) { const nd = ema > 24 && dpr > .75 ? dpr - .25 : ema < 13 && dpr < maxDpr && t > 8 ? dpr + .25 : dpr;
     if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); sizeRT(); } tune = 0; }
-  // eased follow with a speed cap: calm when scrolling, quick only for long jumps (wing buttons, map, locate)
-  const gap = target - cx, far = Math.abs(gap) > 60, px = cx;
-  if (reduce) cx = target; else { const st = gap * (1 - Math.pow(far ? .0004 : .02, dt)), cap = (far ? 600 : 16) * dt; cx += Math.max(-cap, Math.min(cap, st)); }
+  // long trips (wing buttons, map, locate) are timed ease-in-out moves that arrive in under a second at any distance;
+  // short ones (wheel, drag, arrows) follow closely with a gentle speed cap, so input is tracked without a whip
+  const gap = target - cx, px = cx;
+  if (tw && target !== tw.b) { if (Math.abs(gap) <= TWMIN) tw = null; else tw.b = target; }
+  if (!tw && !reduce && Math.abs(gap) > TWMIN) { const d = Math.abs(gap); tw = { a: cx, b: target, t: 0, d: Math.min(.8, .3 + Math.sqrt(d) * .03) }; if (d > 150) glitch(.5); }
+  if (reduce) cx = target;
+  else if (tw) { tw.t += dt; const u = Math.min(1, tw.t / tw.d), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2; cx = tw.a + (tw.b - tw.a) * e; if (u >= 1) tw = null; }
+  else { const st = gap * (1 - Math.pow(.0006, dt)), cap = 40 * dt; cx += Math.max(-cap, Math.min(cap, st)); }
   if (Math.abs(cx - winX) > 1.5) refresh(cx);
   // frame-rate independent parallax, plus a little lean and lens stretch when the deck moves fast
   const ks = 1 - Math.pow(.006, dt);
