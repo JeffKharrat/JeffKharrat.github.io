@@ -8,11 +8,26 @@
 <link rel="stylesheet" href="archive.css">
 <style>
 html,body{margin:0;height:100%;background:#060606}
-#drop{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(6,6,6,.82);color:#ECEAE3;font:600 15px/1.6 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-align:center;pointer-events:none}
+#drop{position:fixed;inset:0;z-index:2147483600;display:none;place-items:center;background:rgba(6,6,6,.82);color:#ECEAE3;font:600 15px/1.6 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-align:center;pointer-events:none}
 #drop.on{display:grid}
 #drop b{display:block;font:800 40px/1.1 Tektur,sans-serif;color:#D4FF2A;margin-bottom:10px}
-#note{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:51;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:#060606;border:1px solid #ECEAE3;color:#ECEAE3;font:400 13px/1.5 "M PLUS 1 Code",monospace;display:none}
+#note{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483602;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:#060606;border:1px solid #ECEAE3;color:#ECEAE3;font:400 13px/1.5 "M PLUS 1 Code",monospace;display:none}
 #note.on{display:block}#note.bad{border-color:#FF2E6E;color:#FF2E6E}
+#sv{position:fixed;inset:0;z-index:2147483601;display:none;place-items:center;background:rgba(6,6,6,.7);font:400 13px/1.55 "M PLUS 1 Code",monospace;color:#ECEAE3}
+#sv.on{display:grid}
+#sv .p{width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#060606;border:1px solid #ECEAE3;padding:18px 20px 20px;box-sizing:border-box}
+#sv .k{margin:0;color:#D4FF2A;font-size:11px;letter-spacing:.14em}
+#sv h2{margin:4px 0 10px;font:800 24px/1.1 Tektur,sans-serif;letter-spacing:.02em}
+#sv h3{margin:16px 0 6px;font:600 11px/1 "M PLUS 1 Code",monospace;letter-spacing:.14em;color:#8E8D86;text-transform:uppercase}
+#sv p{margin:0 0 8px;color:#B9B7AF}#sv b{color:#ECEAE3;font-weight:600}
+#sv .r{display:flex;flex-wrap:wrap;gap:8px}
+#sv button{font:600 12px/1 "M PLUS 1 Code",monospace;letter-spacing:.06em;text-transform:uppercase;padding:9px 12px;background:#060606;color:#ECEAE3;border:1px solid #5C5B56;cursor:pointer}
+#sv button:hover,#sv button:focus-visible{border-color:#D4FF2A;color:#D4FF2A;outline:none}
+#sv button.a{background:#D4FF2A;color:#060606;border-color:#D4FF2A}#sv button.a:hover{background:#ECEAE3;border-color:#ECEAE3;color:#060606}
+#sv input{flex:1 1 220px;min-width:0;font:400 12px/1 "M PLUS 1 Code",monospace;padding:9px 10px;background:#111;color:#ECEAE3;border:1px solid #5C5B56}
+#sv input:focus{outline:none;border-color:#D4FF2A}
+#sv .st{margin-top:8px;font-size:12px;color:#8E8D86}#sv .st.ok{color:#D4FF2A}#sv .st.bad{color:#FF2E6E}
+#sv .x{float:right;padding:6px 9px}
 </style>
 </head>
 <body>
@@ -20,6 +35,21 @@ html,body{margin:0;height:100%;background:#060606}
 <div id="drop" aria-hidden="true"><div><b>+ DROP DECK +</b>kanji-state.json from anki_export.py</div></div>
 <div id="note" role="status"></div>
 <input id="pick" type="file" accept=".json,application/json" hidden>
+<input id="pickSave" type="file" accept=".json,application/json" hidden>
+<div id="sv" role="dialog" aria-modal="true" aria-labelledby="svH"><div class="p">
+<button class="x" id="svX" type="button" aria-label="Close">✕</button>
+<p class="k">+ SAVE +</p><h2 id="svH">Drill progress</h2>
+<p id="svSum"></p>
+<h3>GitHub sync</h3>
+<p>Keeps your clears in <b>kanji-archive/errata-save.json</b> in the site's repo, so every browser that opens the site gets them. Without a token, this browser still reads that file; it just can't add to it.</p>
+<div id="svOff"><p>Paste a fine-grained GitHub token with <b>Contents: read and write</b> on this repo only. The one your Anki add-on uses works. It stays in this browser.</p>
+<div class="r"><input id="svTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="a" id="svOn" type="button">Connect</button></div></div>
+<div id="svOnB" class="r"><button class="a" id="svNow" type="button">Sync now</button><button id="svOut" type="button">Disconnect this browser</button></div>
+<div class="st" id="svSt" role="status"></div>
+<h3>File</h3>
+<p>A backup you keep yourself. Importing merges: it adds clears and never removes any.</p>
+<div class="r"><button id="svExp" type="button">Export save</button><button id="svImp" type="button">Import save</button></div>
+</div></div>
 <script src="three.min.js"></script>
 <script src="koyo-tex.js"></script>
 <script src="robot.js"></script>
@@ -88,7 +118,7 @@ let api = null, snap = null;
 function run() {
   if (api) api.stop();
   const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
-  api = KanjiArchive.start(root, { base: '', live, robot: ROBOT, onImport: () => pick.click(), onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
+  api = KanjiArchive.start(root, { base: '', live, robot: ROBOT, onImport: () => pick.click(), onSave: openSave, onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
 }
 function take(text, from) {
   let s; try { s = JSON.parse(text); } catch (e) { say('That file is not JSON. Use the kanji-state.json written by anki_export.py.', true); return; }
@@ -107,14 +137,109 @@ addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
 addEventListener('dragleave', e => { if (!hasFile(e)) return; if (--depth <= 0) { depth = 0; drop.classList.remove('on'); } });
 addEventListener('drop', e => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => take(t)); });
 
+/* Drill save. Progress is the purge drill's clears: { kanji: ['2026-12-4', ...] }, two different days = certified.
+   This browser keeps them in localStorage (purge.js). They are also kept in errata-save.json next to the page:
+   every browser reads it, and a browser holding a GitHub token adds its clears to it. Merging is a union of dates,
+   so syncing in any order never loses a clear. */
+const Save = (() => {
+  const TOK = 'ka.save.gh.v1', FILE = 'errata-save.json', FORMAT = 'kanji-archive-save/1';
+  const REPO = 'JeffKharrat/JeffKharrat.github.io', PATH = 'kanji-archive/' + FILE, BRANCH = 'main';
+  const P = window.KoyoPurge;
+  const tok = { get() { try { return localStorage.getItem(TOK) || ''; } catch (e) { return ''; } },
+    set(v) { try { v ? localStorage.setItem(TOK, v) : localStorage.removeItem(TOK); return true; } catch (e) { return false; } } };
+  const clears = () => P ? P.clears() : {};
+  const pack = () => ({ format: FORMAT, updated: new Date().toISOString(), clears: clears() });
+  const merge = o => (P && o && o.format === FORMAT) ? P.mergeClears(o.clears) : 0;
+  const key = c => JSON.stringify(Object.keys(c).sort().map(k => [k, c[k].slice().sort()]));
+  const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+  const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  const gh = (method, body) => fetch(`https://api.github.com/repos/${REPO}/contents/${PATH}` + (method === 'GET' ? '?ref=' + BRANCH + '&t=' + Date.now() : ''), {
+    method, cache: 'no-store', headers: { Authorization: 'Bearer ' + tok.get(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    body: body ? JSON.stringify(body) : undefined });
+  let state = '', busy = null, again = false, lastPushed = '';
+  function status(t, cls) { state = t; const e = document.getElementById('svSt'); if (e) { e.textContent = t; e.className = 'st' + (cls ? ' ' + cls : ''); } }
+  // read the published copy (no token needed); with a token, read the repo itself, which is fresher than the Pages copy
+  async function pull() {
+    if (tok.get()) { try { const r = await gh('GET'); if (r.ok) { const j = await r.json(); return merge(JSON.parse(unb64(j.content))); } } catch (e) {} }
+    try { const r = await fetch(FILE + '?t=' + Date.now(), { cache: 'no-store' }); return r.ok ? merge(await r.json()) : 0; } catch (e) { return 0; }
+  }
+  // write this browser's clears into the repo: read, merge, write with the sha; a race with another browser retries
+  async function pushOnce() {
+    let sha, added = 0;
+    const r = await gh('GET');
+    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token (' + r.status + '). It needs Contents: read and write on ' + REPO + '.');
+    if (r.ok) { const j = await r.json(); sha = j.sha; try { added = merge(JSON.parse(unb64(j.content))); } catch (e) {} }
+    else if (r.status !== 404) throw new Error('GitHub answered ' + r.status + '.');
+    const c = clears(), k = key(c);
+    if (sha && k === lastPushed && !added) return added;
+    if (!Object.keys(c).length && !sha) return added;
+    const w = await gh('PUT', { message: 'Kanji Archive: drill save', content: b64(JSON.stringify(pack(), null, 1) + '\n'), branch: BRANCH, ...(sha ? { sha } : {}) });
+    if (w.status === 409 || w.status === 422) { const e = new Error('conflict'); e.retry = true; throw e; }
+    if (!w.ok) throw new Error('GitHub refused the save (' + w.status + ').');
+    lastPushed = k; return added;
+  }
+  async function push(manual) {
+    if (!tok.get()) { if (manual) status('No token in this browser.', 'bad'); return; }
+    if (busy) { again = true; return busy; }
+    status('Syncing…');
+    busy = (async () => {
+      let added = 0;
+      for (let i = 0; i < 3; i++) { try { added = await pushOnce(); status('Synced · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 'ok'); break; }
+        catch (e) { if (!e.retry || i === 2) { status(e.message === 'Failed to fetch' ? 'Could not reach GitHub from here.' : e.message, 'bad'); break; } } }
+      busy = null; summary();
+      if (added) { api?.certs?.(); say(`Save synced · ${added} clear${added > 1 ? 's' : ''} from another browser`); }
+      if (again) { again = false; push(); }
+    })();
+    return busy;
+  }
+  const drilling = () => root.classList.contains('drill');
+  let tmr = 0; const soon = () => { clearTimeout(tmr); tmr = setTimeout(() => push(), 1500); };
+  addEventListener('errata:end', soon);
+  addEventListener('errata:clear', () => { if (!tok.get()) return; clearTimeout(tmr); tmr = setTimeout(() => { if (!drilling()) push(); }, 20000); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull().then(n => { if (n) { api?.certs?.(); say(`Save synced · ${n} new clear${n > 1 ? 's' : ''}`); } }); });
+
+  // the panel
+  const sv = document.getElementById('sv'), pickSave = document.getElementById('pickSave'), $ = id => document.getElementById(id);
+  function summary() {
+    const c = clears(), ks = Object.keys(c), cert = ks.filter(k => c[k].length >= 2).length, days = new Set(ks.flatMap(k => c[k])).size;
+    $('svSum').innerHTML = ks.length ? `<b>${ks.length}</b> kanji cleared · <b>${cert}</b> certified · drilled on <b>${days}</b> day${days === 1 ? '' : 's'}.` : 'No clears yet. Clear a kanji in a purge drill on two different days to certify it.';
+    const on = !!tok.get(); $('svOff').hidden = on; $('svOnB').hidden = !on;
+    if (!state) status(on ? 'Connected. Syncs after each drill.' : 'Not connected in this browser.', on ? '' : '');
+  }
+  function open() { summary(); sv.classList.add('on'); (tok.get() ? $('svNow') : $('svTok')).focus(); }
+  function close() { sv.classList.remove('on'); }
+  // keep the corridor from reacting to typing and scrolling in the panel
+  ['keydown', 'wheel', 'pointerdown'].forEach(t => sv.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape') close(); }));
+  sv.addEventListener('click', e => { if (e.target === sv) close(); });
+  addEventListener('keydown', e => { if (!sv.classList.contains('on') || sv.contains(e.target)) return; e.stopPropagation(); if (e.key === 'Escape') close(); }, true);
+  $('svX').onclick = close;
+  $('svOn').onclick = () => { const v = $('svTok').value.trim(); if (!/^(github_pat_|ghp_)\w{20,}$/.test(v)) { status('That does not look like a GitHub token.', 'bad'); return; }
+    if (!tok.set(v)) { status('This browser blocks storage, so it cannot keep a token.', 'bad'); return; }
+    $('svTok').value = ''; state = ''; summary(); $('svNow').focus(); push(true); };
+  $('svNow').onclick = () => push(true);
+  $('svOut').onclick = () => { tok.set(''); state = ''; summary(); status('Token removed from this browser. The save in the repo is untouched.'); };
+  $('svExp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(pack(), null, 1)], { type: 'application/json' }));
+    a.download = 'kanji-archive-save-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  $('svImp').onclick = () => pickSave.click();
+  pickSave.onchange = () => { const f = pickSave.files[0]; pickSave.value = ''; if (!f) return;
+    f.text().then(t => { let o; try { o = JSON.parse(t); } catch (e) { o = null; }
+      if (!o || o.format !== FORMAT) { status('That file is not a Kanji Archive save.', 'bad'); return; }
+      const n = merge(o); summary(); status(n ? `Imported ${n} new clear${n > 1 ? 's' : ''}.` : 'Nothing new in that file.', 'ok');
+      if (n) { api?.certs?.(); push(); } }); };
+  return { pull, push, open };
+})();
+function openSave() { Save.open(); }
+
 // a snapshot published next to the page (GitHub site) wins over the one this browser remembers when it is newer
 // the snapshot published next to the page is the default; one dropped in this browser wins only when it is newer
 snap = store.get(); if (snap && !valid(snap)) snap = null;
 const when = s => Date.parse(s && s.exported) || 0;
 // on the GitHub site the Anki add-on keeps kanji-state.json current, so look again now and then
 const latest = () => fetch('kanji-state.json?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
-Promise.race([latest(), new Promise(r => setTimeout(() => r(null), 4000))])
-  .then(s => { if (valid(s) && when(s) > when(snap)) snap = s; run(); });
+const timeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+// the drill save published next to the page is merged in before the corridor starts, so certified capsules show at once
+Promise.all([timeout(latest(), 4000), timeout(Save.pull(), 4000)])
+  .then(([s]) => { if (valid(s) && when(s) > when(snap)) snap = s; run(); Save.push(); });
 let checking = false;
 function recheck() {
   if (checking || document.hidden) return; checking = true;

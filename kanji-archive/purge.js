@@ -308,7 +308,7 @@ function create(o) {
   function score(e, k, pts = 100) {
     S.combo = S.t - S.lastClear < 2 ? S.combo + 1 : 1; S.lastClear = S.t; S.best = Math.max(S.best, S.combo); S.score += pts * S.combo;
     if (k) { if (S.res[k] === 'miss' && S.boss) S.res[k] = 'late'; else if (!S.res[k]) S.res[k] = 'ok';
-      const st = store.get(), d = today(); st[k] = st[k] || []; if (!st[k].includes(d)) st[k].push(d); store.set(st); o.onClear(k, st[k].length); }
+      const st = store.get(), d = today(); st[k] = st[k] || []; if (!st[k].includes(d)) st[k].push(d); store.set(st); o.onClear(k, st[k].length); dispatchEvent(new CustomEvent('errata:clear', { detail: { k, days: st[k].length } })); }
     fl(e, S.combo > 1 ? 'COMBO ×' + S.combo : '+ REINDEXED +', COL.acid, .9);
   }
   function kill(e) {
@@ -427,11 +427,16 @@ function create(o) {
   function begin() { for (const id of ['pdI', 'pdE']) q(id).hidden = true; reset(); o.glitch(.4); }
   function stop() { active = false; host.hidden = true; closeOv(); drag = null; holo = []; S = null; IMG = {}; loading = null; }   // drop decoded sprites between drills
   q('pdGo').onclick = begin; q('pdA').onclick = begin;
-  q('pdB').onclick = () => o.onEnd(); q('pdX').onclick = () => o.onEnd();
+  const end = () => { dispatchEvent(new CustomEvent('errata:end')); o.onEnd(); }; q('pdB').onclick = end; q('pdX').onclick = end;
   setInterval(() => { if (active && S) q('pdS').textContent = `${S.wave < 3 ? 'WAVE ' + (S.wave + 1) + '/3' : 'BOSS'} · SCORE ${S.score} · COMBO ×${S.combo} · ESCAPED ${S.bleed}`; }, 200);
 
   return window.KoyoPurge.last = { start, stop, update, resize, get active() { return active; }, get busy() { return !!(S && !S.over); },
     certDays: k => (store.get()[k] || []).length, debug: () => ({ S, OV, holo, spawn, DB, geom, setHolo, ask }) };
 }
-window.KoyoPurge = { create, clears: () => store.get() };
+// merge another save into this browser's: the union of clear dates per kanji, so merging never loses a clear
+function mergeClears(other) { if (!other || typeof other !== 'object') return 0; const st = store.get(); let added = 0;
+  for (const k in other) { if (!Array.isArray(other[k])) continue; const a = st[k] || (st[k] = []);
+    for (const d of other[k]) if (typeof d === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(d) && !a.includes(d)) { a.push(d); added++; } }
+  if (added) store.set(st); return added; }
+window.KoyoPurge = { create, clears: () => store.get(), mergeClears };
 })();

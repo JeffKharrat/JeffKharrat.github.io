@@ -16,7 +16,7 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
 <div id="tip"></div>
 <div id="ban" aria-hidden="true"><div class="bx"><div class="bi" id="banI"></div><div class="bt"><b id="banJ"></b><span id="banS"></span></div></div><div class="bs"></div></div>
 <div class="ctl">
-  <div class="grp" id="kaExitG"><span><i>00</i>Anki</span><div class="row"><button id="kaExit">← Decks</button><button id="kaLoad" title="Load a kanji-state.json made by anki_export.py, or drop the file anywhere on the page">Load deck</button><button id="kaClear" title="Forget the loaded deck and show sample states">Sample</button></div></div>
+  <div class="grp" id="kaExitG"><span><i>00</i>Anki</span><div class="row"><button id="kaExit">← Decks</button><button id="kaLoad" title="Load a kanji-state.json made by anki_export.py, or drop the file anywhere on the page">Load deck</button><button id="kaClear" title="Forget the loaded deck and show sample states">Sample</button><button id="kaSave" title="Your purge drill progress: export, import, or keep it synced to GitHub">Save</button></div></div>
   <div class="grp"><span><i>01</i>Wing</span><div class="row" id="gWing"></div></div>
   <div class="grp map"><span id="mapL"><i>02</i>Deck</span><div id="map" role="slider" aria-label="Position along the deck" tabindex="0"></div></div>
   <div class="grp" id="gUnitG"><span><i>03</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
@@ -42,6 +42,7 @@ root.id = 'ka-root'; root.innerHTML = MARKUP;
   if (!cfg.onExit) q0('kaExit').remove();
   if (!cfg.onImport) q0('kaLoad').remove(); else { q0('kaLoad').textContent = hasLive ? 'Reload · ' + (cfg.live.date || 'deck') : 'Load deck'; q0('kaLoad').onclick = () => cfg.onImport(); }
   if (!cfg.onClear || !hasLive) q0('kaClear').remove(); else q0('kaClear').onclick = () => cfg.onClear();
+  if (!cfg.onSave) q0('kaSave').remove(); else q0('kaSave').onclick = () => cfg.onSave();
   if (!g.querySelector('button')) g.remove();
   function q0(id) { return root.querySelector('#' + id); } }
 const api = { stop, snapshot: () => null };
@@ -1194,6 +1195,8 @@ const purge = window.KoyoPurge ? KoyoPurge.create({ root, base, reduce: reduceM,
     if (!was && days >= 2) { const s = podSlot.get(p.i); if (s != null) drawSlot(s, p); winX = -1e9; } },
   onEnd: () => endDrill() }) : null;
 if (!purge) q('tDrill').remove();
+// a save merged from another browser: recount certification without restarting the corridor
+api.certs = () => { if (!window.KoyoPurge) return; const c = KoyoPurge.clears(); PODS.forEach(p => { const d = (c[p.k] || []).length; if (d === p.cdays) return; p.cdays = d; const sl = podSlot.get(p.i); if (sl != null) drawSlot(sl, p); }); winX = -1e9; };
 function startDrill(wi) {
   if (!purge) return; const tm = TERMS.find(o => o.wi === wi); closeTerm();
   drilling = { wi, x: clampX(tm.x + 7.6), follow: robot ? robot.following : false };
