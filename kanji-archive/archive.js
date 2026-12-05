@@ -154,7 +154,7 @@ DATA.forEach((r, i) => {
   const tarn = st === 3 ? 1 : st === 2 ? Math.max(0, (days - 12) / 50) : 0;
   PODS.push({ k: r[0], wi: r[1], d: r, state: st, days, integ, tarn, freq: r[8] || 9999, src: i }); });
 // purge drill progress: ul = unlocked (the player confirmed they know it), clean = clean days since the last miss
-const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false }; p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.state === 0; };
+const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false, weak: false }; p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.state === 0; p.weak = st.weak; };
 PODS.forEach(drillOf);
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
 PODS.length = 0; byWing.forEach(l => l.forEach((p, j) => { p.i = PODS.length; p.num = String(j + 1).padStart(4, '0'); PODS.push(p); }));
@@ -1007,7 +1007,7 @@ function openTerm(wi, sel) {
   const met = list.filter(p => p.state), avg = Math.round(met.reduce((s, p) => s + p.integ, 0) / Math.max(1, met.length));
   q('tStats').innerHTML = [2, 1, 0, 3].map(s => `<div><b style="color:${sCol(s, wi)}">${n(s)}</b><span>${STATE[s]} ${SDESC[s]}</span><i><u style="width:${pct(n(s))}%;background:${sCol(s, wi)}"></u></i></div>`).join('') +
     `<div><b>${avg}%</b><span>mean integrity</span><i><u style="width:${avg}%;background:${w.col}"></u></i></div>` +
-    `<div class="cert"><b>${list.filter(p => p.ul).length}</b><span>unlocked in the purge drill${list.some(p => p.ready) ? ' · ' + list.filter(p => p.ready).length + ' ready' : ''}</span><i><u style="width:${pct(list.filter(p => p.ul).length)}%;background:var(--acid)"></u></i></div>`;
+    `<div class="cert"><b>${list.filter(p => p.ul).length}</b><span>unlocked in the purge drill · ${list.filter(p => p.ready).length} ready · ${list.filter(p => p.weak).length} need work${window.KoyoPurge && KoyoPurge.streak() ? ' · streak ' + KoyoPurge.streak() + ' d' : ''}</span><i><u style="width:${pct(list.filter(p => p.ul).length)}%;background:var(--acid)"></u></i></div>`;
   const first = sel || list.find(p => p.state === 3) || list[0]; tDet.dataset.id = first.i;
   renderGrid(); openD(term); showDet(first); q('tX').focus({ preventScroll: true });
   tGrid.querySelector(`[data-id="${first.i}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -1035,7 +1035,7 @@ function detailHTML(p, full) {
   const exs = `<div><p class="kd-sec">WORDS</p><table class="tbl ex"><tbody>${ex.map(e => `<tr class="${e[3] ? '' : 'rare'}"><td>${esc(e[0])}</td><td class="r">${esc(e[1])}</td><td>${esc(e[2])}${e[3] ? '' : '<span class="tag">rare</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   const facts = `<div class="facts"><span><b>${esc(d[6])}</b> strokes</span><span>radical <b class="kj">${KANGXI(d[10])}</b> #${esc(d[10])}</span><span>JLPT <b>${esc(d[12] || '—')}</b>${d[12] ? ' est.' : ''}${d[11] ? ' · old ' + esc(d[11]) + '級' : ''}</span></div>`;
   const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${SDESC[p.state]}</span>
-    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.ul || p.ready ? 'cert' : ''}">purge drill ${p.ul ? '◆ unlocked' : p.ready ? 'ready to unlock' : p.state ? 'clean ' + p.clean + ' day' + (p.clean === 1 ? '' : 's') : 'clean ' + Math.min(p.clean, 2) + '/2 days'}</span></div>`;
+    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.ul || p.ready ? 'cert' : ''}">purge drill ${p.ul ? (p.weak ? '◆ unlocked · needs work' : '◆ unlocked') : p.ready ? 'ready to unlock' : p.weak ? 'needs work' : p.state ? 'clean ' + p.clean + ' day' + (p.clean === 1 ? '' : 's') : 'clean ' + Math.min(p.clean, 2) + '/2 days'}</span></div>`;
   const meta = `<div class="meta"><span>frequency ${d[8] ? '#' + esc(d[8]) + ' in newspapers' : 'outside top 2,500'}</span><span>jōyō ${d[15] ? 'added ' + esc(d[15]) : 'core list'}</span>
     <span>school grade ${esc(d[7] === 'secondary' ? 'secondary' : d[7])}</span><span>table no. ${esc(d[16])}</span></div>`;
   const top = `<div class="kd-top"><div class="kd-vis"><div class="dk">${esc(p.k)}</div><div class="so" data-i="${p.i}"></div></div>
