@@ -28,8 +28,16 @@ const dn = d => { const [y, m, dd] = d.split('-').map(Number); return y * 1e4 + 
 const NEED = 2;
 function status(k, c = store.get(), m = missStore.get(), u = unlockStore.get()) {
   const last = Math.max(0, ...(m[k] || []).map(dn)), clean = (c[k] || []).filter(d => dn(d) > last).length;
-  return { clean, missed: last > 0, unlocked: !!u[k], ready: !u[k] && clean >= NEED };
+  return { clean, missed: last > 0, weak: last > 0 && clean === 0, unlocked: !!u[k], ready: !u[k] && clean >= NEED };
 }
+// consecutive days with any drill result, ending today (or yesterday, so the streak survives until today's drill)
+function streak() { const days = new Set([...Object.values(store.get()), ...Object.values(missStore.get())].flat()); let n = 0;
+  const d = new Date(); if (!days.has(dkey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
+const dkey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const SCOPES = { mix: ['Mix', 'needs-work kanji first, then the rest'], dormant: ['Dormant', 'kanji you don\'t study in Anki: find the ones you already know'],
+  weak: ['Needs work', 'kanji you missed and haven\'t answered cleanly since'], review: ['Review', 'stasis and tarnished kanji from your deck'] };
+const scopeStore = { get() { try { return localStorage.getItem('errata.scope') || 'mix'; } catch (e) { return 'mix'; } }, set(v) { try { localStorage.setItem('errata.scope', v); } catch (e) {} } };
 const addDay = (st, k) => { const a = st.get(), d = today(); a[k] = a[k] || []; if (a[k].includes(d)) return false; a[k].push(d); st.set(a); return true; };
 function unlock(k) { const u = unlockStore.get(); if (u[k]) return; u[k] = today(); unlockStore.set(u); dispatchEvent(new CustomEvent('errata:unlock', { detail: { k } })); }
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
@@ -46,7 +54,9 @@ const MARKUP = `<canvas id="pd" aria-label="Purge drill"></canvas><div id="pdo">
 <li>A wrong pick tells you what you clicked (<span class="kj">本</span> = book) and splits, speeds up or angers the creature.</li>
 <li><b>Loose lamps</b>: drag the pool of light onto the capsule that shows the same kanji. <b>Mould blooms</b> block the corridor until cleared.</li>
 <li>Clears less than 2 seconds apart build a combo. Every miss comes back inside the corridor whale at the end.</li>
+<li>Kanji you miss come back first in your next drills and fill the whale's windows until you answer them cleanly.</li>
 <li>A kanji answered with no mistake counts as a <b>clean</b> day. Two clean days on a kanji you don't study in Anki, with no miss in between, and the report offers to <b>unlock</b> it.</li></ul>
+<p class="pdk2">Drill on <span id="pdStk"></span></p><div class="pdsc" id="pdSc" role="group" aria-label="Which kanji to drill"></div>
 <button class="pdgo" id="pdGo" type="button">Start drill</button></div></div>
 <div class="pds" id="pdE" hidden><div class="pdp"><p class="pdk" id="pdEK"></p><h2 id="pdET"></h2><p id="pdES"></p><div class="pdu" id="pdU" hidden></div><div class="res" id="pdR"></div>
 <div class="row"><button class="pdgo" id="pdA" type="button">Run it again</button><button class="pdgo alt" id="pdB" type="button">Back to the corridor</button></div></div></div>
@@ -58,7 +68,7 @@ function create(o) {
   const q = id => host.querySelector('#' + id);
   const cv = q('pd'), ctx = cv.getContext('2d'), wl = q('pdW');
   let DB = null, A1 = null, A5 = null, IMG = {}, loading = null, dpr = 1, W = 0, H = 0;
-  let S = null, wing = 0, active = false, OV = null, drag = null, fogT = 0, holo = [], hoverHolo = -1;
+  let scope = scopeStore.get(), S = null, wing = 0, active = false, OV = null, drag = null, fogT = 0, holo = [], hoverHolo = -1;
 
   /* ---------- assets, loaded the first time a drill starts ---------- */
   const img = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
@@ -94,10 +104,9 @@ function create(o) {
 
   /* ---------- run setup ---------- */
   function buildRun() {
-    const u = unlockStore.get(), all = o.wingKanji(wing).filter(k => DB[k]);
-    const certified = k => !!u[k];
-    // kanji not yet certified first, so repeated drills work through the wing
-    const pool = [...shuffle(all.filter(k => !certified(k))), ...shuffle(all.filter(certified))], used = new Set();
+    const all = o.wingKanji(wing).filter(k => DB[k]), { focus, rest } = scopePool(all, scope);
+    // the chosen focus first (weak ones at its head), then the rest of the wing so a small focus still fills the waves
+    const pool = [...focus, ...rest], used = new Set();
     const take = (test = () => true) => { const k = pool.find(k => !used.has(k) && test(k)) || pool.find(k => !used.has(k)) || pool[0]; used.add(k); return k; };
     const looks = k => [...DB[k][6]].filter(c => DB[c]).length >= 2, both = k => DB[k][4] && DB[k][5], any = k => DB[k][4] || DB[k][5];
     const parts = k => DB[k][7].length === 2 && [...DB[k][7]].every(c => DB[c]);
@@ -107,6 +116,27 @@ function create(o) {
       [w(0, 'naga', both), w(2.5, 'daruma'), w(5, 'shiori'), w(7.5, 'jabara', any), w(10.5, 'haku'), w(12.5, 'chochin')],
       [w(0, 'hoshi'), w(1.5, 'tengai', looks), w(5.5, 'shainsho'), w(8.5, 'haha', parts), w(11.5, 'shimi')]];
     return { waves, pool, used, take };
+  }
+  function scopePool(all, sc) {
+    const c = store.get(), m = missStore.get(), u = unlockStore.get(), st = {}; all.forEach(k => st[k] = status(k, c, m, u));
+    const state = k => o.stateOf ? o.stateOf(k) : 0, weak = k => st[k].weak;
+    const pick = test => { const a = all.filter(test); return [...shuffle(a.filter(weak)), ...shuffle(a.filter(k => !weak(k)))]; };
+    let focus;
+    if (sc === 'dormant') focus = pick(k => state(k) === 0 && !u[k]);
+    else if (sc === 'weak') focus = shuffle(all.filter(weak));
+    else if (sc === 'review') { const t = all.filter(k => state(k) === 3), s1 = all.filter(k => state(k) === 1); focus = [...shuffle(t.filter(weak)), ...shuffle(t.filter(k => !weak(k))), ...shuffle(s1.filter(weak)), ...shuffle(s1.filter(k => !weak(k)))]; }
+    else focus = [...shuffle(all.filter(weak)).slice(0, 8)];
+    const inF = new Set(focus), others = all.filter(k => !inF.has(k));
+    const rest = [...shuffle(others.filter(k => !u[k])), ...shuffle(others.filter(k => u[k]))];
+    return { focus, rest, st };
+  }
+  function scopeCounts(wi) { const all = o.wingKanji(wi).filter(k => DB[k]), r = {};
+    for (const sc in SCOPES) r[sc] = sc === 'mix' ? all.length : scopePool(all, sc).focus.length; return r; }
+  function intro(wi) {
+    const n = scopeCounts(wi); if (!n[scope] && scope !== 'mix') scope = 'mix';
+    q('pdSc').innerHTML = Object.entries(SCOPES).map(([k, [lb, ds]]) => `<button type="button" data-s="${k}" aria-pressed="${k === scope}" ${n[k] ? '' : 'disabled'}><b>${lb}</b><em>${n[k]}</em><span>${ds}</span></button>`).join('');
+    q('pdSc').querySelectorAll('button').forEach(b => b.onclick = () => { scope = b.dataset.s; scopeStore.set(scope); intro(wi); });
+    const sk = streak(); q('pdStk').textContent = sk ? `drill streak · ${sk} day${sk > 1 ? 's' : ''}` : 'no drill streak yet';
   }
   function reset() {
     const run = buildRun();
@@ -133,6 +163,10 @@ function create(o) {
   }
   function spawnBoss() {
     const fill = S.run.take, ks = [...new Set(S.missed)].slice(0, 7);
+    // pad the windows with kanji still marked needs-work from earlier drills before random ones
+    const c = store.get(), m = missStore.get(), u = unlockStore.get();
+    const old = shuffle(o.wingKanji(wing).filter(k => DB[k] && !ks.includes(k) && status(k, c, m, u).weak));
+    while (ks.length < 4 && old.length) ks.push(old.pop());
     while (ks.length < 4) ks.push(fill());
     const e = spawn('kujira', null, undefined, { wins: ks.map(k => ({ k, done: false })) });
     ks.forEach(k => { if (!S.res[k] && !S.order.includes(k)) S.order.push(k); });
@@ -434,7 +468,7 @@ function create(o) {
     q('pdL').hidden = false; q('pdLT').textContent = 'Waking the errata';
     try { await load(); } catch (err) { q('pdLT').textContent = 'Could not load the drill'; q('pdLS').textContent = err.message; return; }
     if (!active) return;
-    q('pdL').hidden = true; q('pdIK').textContent = '+ ' + o.wingName(wi) + ' · ' + o.wingKanji(wi).length + ' capsules +'; q('pdI').hidden = false; q('pdGo').focus({ preventScroll: true });
+    q('pdL').hidden = true; q('pdIK').textContent = '+ ' + o.wingName(wi) + ' · ' + o.wingKanji(wi).length + ' capsules +'; intro(wi); q('pdI').hidden = false; q('pdGo').focus({ preventScroll: true });
   }
   function begin() { for (const id of ['pdI', 'pdE']) q(id).hidden = true; reset(); o.glitch(.4); }
   // the end-of-drill report: what happened to each kanji today, and which dormant ones look known
@@ -473,6 +507,6 @@ function mergeSave(o) { if (!o) return 0; let n = mergeDays(store, o.clears) + m
     for (const k in o.unlocked) if (isDay(o.unlocked[k]) && (!u[k] || dn(o.unlocked[k]) < dn(u[k]))) { if (!u[k]) n++; u[k] = o.unlocked[k]; a++; }
     if (a) unlockStore.set(u); }
   return n; }
-window.KoyoPurge = { create, clears: () => store.get(), misses: () => missStore.get(), unlocked: () => unlockStore.get(), status: k => status(k), unlock, mergeSave,
+window.KoyoPurge = { create, streak, clears: () => store.get(), misses: () => missStore.get(), unlocked: () => unlockStore.get(), status: k => status(k), unlock, mergeSave,
   mergeClears: c => mergeSave({ clears: c }) };
 })();
