@@ -354,9 +354,24 @@
 #ka-root .res div{border:1px solid var(--line);padding:6px 8px;display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ink)}
 #ka-root .res .kj{font-size:28px;line-height:1}
 #ka-root .res b.ok{color:var(--acid);font-weight:600}#ka-root .res b.no{color:var(--hot);font-weight:600}#ka-root .res em{font-style:normal;color:var(--ink2)}
+#ka-root .res b.mid{color:var(--ink2);font-weight:600}
+#ka-root .res div.rdy{border-color:var(--acid)}
+#ka-root .res .pdun{margin-left:auto;flex:none;padding:6px 9px;font:700 11px/1 "M PLUS 1 Code",monospace;letter-spacing:.06em;text-transform:uppercase;background:var(--acid);color:var(--black);border:1px solid var(--acid);cursor:pointer}
+#ka-root .res .pdun:hover{background:var(--paper);border-color:var(--paper)}
+#ka-root .pdu{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:12px 0 0;padding:10px 12px;border:1px solid var(--acid);background:rgba(212,255,42,.06)}
+#ka-root .pdu p{margin:0;flex:1 1 260px;color:var(--ink)}#ka-root .pdu p b{color:var(--acid)}
+#ka-root .pdu .pdgo{margin:0}
 #ka-root .th .drl{align-self:center;margin:0 0 0 18px;background:var(--wc);color:var(--black);border-color:var(--black);font-weight:800}
 #ka-root .th .drl:hover{background:var(--black);color:var(--wc)}
 #ka-root .ts .cert b{color:var(--acid)}
 #ka-root .cell.cert::before{content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;background:var(--acid);transform:rotate(45deg)}
 #ka-root .stat .cert{color:var(--acid)}
 @media (max-width:760px){#ka-root .pdh{left:12px;right:12px;bottom:12px}#ka-root .th .drl{margin-left:8px;padding:0 9px}}
+
+#ka-root .pdp .pdk2{margin:4px 0 8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}#ka-root .pdp .pdk2 span{color:var(--acid);float:right}
+#ka-root .pdsc{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin:0 0 16px}
+#ka-root .pdsc button{display:grid;grid-template-columns:1fr auto;gap:4px 8px;text-align:left;padding:9px 10px;background:transparent;border:1px solid var(--line2);color:var(--ink);cursor:pointer;font:inherit}
+#ka-root .pdsc button b{font:700 13px/1.1 var(--disp);letter-spacing:.04em;text-transform:uppercase}#ka-root .pdsc button em{font-style:normal;color:var(--wc);font-weight:700}
+#ka-root .pdsc button span{grid-column:1/-1;font-size:11px;line-height:1.35;color:var(--ink2);text-transform:none;letter-spacing:0}
+#ka-root .pdsc button[aria-pressed=true]{border-color:var(--wc);background:color-mix(in srgb,var(--wc) 14%,transparent)}
+#ka-root .pdsc button:disabled{opacity:.35;cursor:default}
