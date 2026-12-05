@@ -153,8 +153,9 @@ DATA.forEach((r, i) => {
   const integ = st === 2 ? 86 + Math.floor(rnd() * 14) : st === 3 ? 16 + Math.floor(rnd() * 40) : st === 1 ? 42 + Math.floor(rnd() * 36) : 0;
   const tarn = st === 3 ? 1 : st === 2 ? Math.max(0, (days - 12) / 50) : 0;
   PODS.push({ k: r[0], wi: r[1], d: r, state: st, days, integ, tarn, freq: r[8] || 9999, src: i }); });
-const CLR = window.KoyoPurge ? KoyoPurge.clears() : {};
-PODS.forEach(p => { p.cdays = (CLR[p.k] || []).length; });
+// purge drill progress: ul = unlocked (the player confirmed they know it), clean = clean days since the last miss
+const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false }; p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.state === 0; };
+PODS.forEach(drillOf);
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
 PODS.length = 0; byWing.forEach(l => l.forEach((p, j) => { p.i = PODS.length; p.num = String(j + 1).padStart(4, '0'); PODS.push(p); }));
 const MODS = []; let X = 0;
@@ -760,7 +761,7 @@ function drawSlot(s, p) {
   ps.fillStyle = '#ECEAE3'; ps.font = '800 24px Tektur'; ps.fillText(p.num, px0 + 64, py0 + 24);
   ps.fillStyle = p.state === 2 ? w.col : tarn ? RUST : '#8E8D86'; ps.font = '400 14px "M PLUS 1 Code"'; ps.fillText(STATE[p.state], px0 + 64, py0 + 48);
   barcode(ps, px0 + 172, py0 + 12, 74, 40, tarn ? '#5E4634' : '#5C5B56', p.i * 31 + 7);
-  if (p.cdays >= 2) { ps.fillStyle = '#D4FF2A'; ps.fillRect(px0 + 168, py0 + 40, 82, 20); ps.fillStyle = '#060606'; ps.font = '800 13px Tektur'; ps.fillText('CERTIFIED', px0 + 172, py0 + 51); }
+  if (p.ul) { ps.fillStyle = '#D4FF2A'; ps.fillRect(px0 + 168, py0 + 40, 82, 20); ps.fillStyle = '#060606'; ps.font = '800 13px Tektur'; ps.fillText('UNLOCKED', px0 + 174, py0 + 51); }
   const col0 = s % AC, row = AR - 1 - Math.floor(s / AC);   // atlas rows count from the top in the shader, the GPU counts from the bottom
   renderer.copyTextureToTexture(V2a.set(col0 * CW, row * CH), gSlotT, gAtlas);
   renderer.copyTextureToTexture(V2a.set(col0 * PW, row * PH), pSlotT, pAtlas);
@@ -897,7 +898,7 @@ function refresh(cx) {
     const wc = WC[p.wi], slot = podSlot.get(p.i) ?? 0;
     placePod(p, n);
     setA(IM.kitS, 'aTint', n, TINT[p.state]); setA(IM.kitG, 'aWing', n, p.state === 3 ? col(RUST) : wc); setA(IM.kitG, 'aAux', n, LIGHT[p.state] || wc);
-    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); g.aCert.setX(n, p.cdays >= 2 ? 1 : 0); }
+    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); g.aCert.setX(n, p.ul ? 1 : 0); }
     if (p.state === 2) { setI(decalMesh, nd, p.cx, .015, 1.55, QF, SC.set(1.9, 2.4, 1)); const g = decalMesh.geometry.attributes; g.aCol.setXYZ(nd, wc.r, wc.g, wc.b); nd++; }
   });
   IM.kitS.count = IM.kitG.count = glassMesh.count = plateMesh.count = pods.length; decalMesh.count = nd;
@@ -993,7 +994,7 @@ function renderGrid() {
   const list = byWing[openWing].filter(p => (filt < 0 || p.state === filt) && (!q || p.k === q || [p.d[2], p.d[3], p.d[4], p.d[5]].join(' ').toLowerCase().includes(q)));
   tN.textContent = `${list.length} / ${byWing[openWing].length}`;
   const sel = tDet.dataset.id;
-  tGrid.innerHTML = list.length ? list.map(p => `<button class="cell s${p.state}${p.cdays >= 2 ? ' cert' : ''}" style="--sc:${sCol(p.state, openWing)}" data-id="${p.i}" aria-pressed="false" aria-label="${esc(p.k)} ${w.id}-${p.num} ${SNAME[p.state]}">
+  tGrid.innerHTML = list.length ? list.map(p => `<button class="cell s${p.state}${p.ul ? ' cert' : ''}" style="--sc:${sCol(p.state, openWing)}" data-id="${p.i}" aria-pressed="false" aria-label="${esc(p.k)} ${w.id}-${p.num} ${SNAME[p.state]}">
     <span class="kk">${esc(p.k)}</span><span class="ci">${w.id}-${p.num}</span><span class="bar"><u style="width:${p.integ}%"></u></span></button>`).join('') : '<div class="none">no capsule matches</div>';
   if (sel) tGrid.querySelector(`[data-id="${sel}"]`)?.setAttribute('aria-pressed', 'true');
 }
@@ -1006,7 +1007,7 @@ function openTerm(wi, sel) {
   const met = list.filter(p => p.state), avg = Math.round(met.reduce((s, p) => s + p.integ, 0) / Math.max(1, met.length));
   q('tStats').innerHTML = [2, 1, 0, 3].map(s => `<div><b style="color:${sCol(s, wi)}">${n(s)}</b><span>${STATE[s]} ${SDESC[s]}</span><i><u style="width:${pct(n(s))}%;background:${sCol(s, wi)}"></u></i></div>`).join('') +
     `<div><b>${avg}%</b><span>mean integrity</span><i><u style="width:${avg}%;background:${w.col}"></u></i></div>` +
-    `<div class="cert"><b>${list.filter(p => p.cdays >= 2).length}</b><span>certified in the purge drill</span><i><u style="width:${pct(list.filter(p => p.cdays >= 2).length)}%;background:var(--acid)"></u></i></div>`;
+    `<div class="cert"><b>${list.filter(p => p.ul).length}</b><span>unlocked in the purge drill${list.some(p => p.ready) ? ' · ' + list.filter(p => p.ready).length + ' ready' : ''}</span><i><u style="width:${pct(list.filter(p => p.ul).length)}%;background:var(--acid)"></u></i></div>`;
   const first = sel || list.find(p => p.state === 3) || list[0]; tDet.dataset.id = first.i;
   renderGrid(); openD(term); showDet(first); q('tX').focus({ preventScroll: true });
   tGrid.querySelector(`[data-id="${first.i}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -1034,7 +1035,7 @@ function detailHTML(p, full) {
   const exs = `<div><p class="kd-sec">WORDS</p><table class="tbl ex"><tbody>${ex.map(e => `<tr class="${e[3] ? '' : 'rare'}"><td>${esc(e[0])}</td><td class="r">${esc(e[1])}</td><td>${esc(e[2])}${e[3] ? '' : '<span class="tag">rare</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   const facts = `<div class="facts"><span><b>${esc(d[6])}</b> strokes</span><span>radical <b class="kj">${KANGXI(d[10])}</b> #${esc(d[10])}</span><span>JLPT <b>${esc(d[12] || '—')}</b>${d[12] ? ' est.' : ''}${d[11] ? ' · old ' + esc(d[11]) + '級' : ''}</span></div>`;
   const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${SDESC[p.state]}</span>
-    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.cdays >= 2 ? 'cert' : ''}">purge drill ${p.cdays >= 2 ? '◆ certified' : p.cdays + '/2 days'}</span></div>`;
+    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.ul || p.ready ? 'cert' : ''}">purge drill ${p.ul ? '◆ unlocked' : p.ready ? 'ready to unlock' : p.state ? 'clean ' + p.clean + ' day' + (p.clean === 1 ? '' : 's') : 'clean ' + Math.min(p.clean, 2) + '/2 days'}</span></div>`;
   const meta = `<div class="meta"><span>frequency ${d[8] ? '#' + esc(d[8]) + ' in newspapers' : 'outside top 2,500'}</span><span>jōyō ${d[15] ? 'added ' + esc(d[15]) : 'core list'}</span>
     <span>school grade ${esc(d[7] === 'secondary' ? 'secondary' : d[7])}</span><span>table no. ${esc(d[16])}</span></div>`;
   const top = `<div class="kd-top"><div class="kd-vis"><div class="dk">${esc(p.k)}</div><div class="so" data-i="${p.i}"></div></div>
@@ -1191,12 +1192,13 @@ let drilling = null;
 const purge = window.KoyoPurge ? KoyoPurge.create({ root, base, reduce: reduceM, proj, robot, cx: () => cx,
   pods: () => VIS.pods, wingKanji: wi => byWing[wi].map(p => p.k), wingCol: wi => WINGS[wi].col, wingName: wi => WINGS[wi].id + ' · ' + WINGS[wi].jp,
   glitch: a => glitch(a), flashPod: i => { U.uFocus.value = i; focusT = 1.6; },
-  onClear: (k, days) => { const p = PODS.find(x => x.k === k); if (!p) return; const was = p.cdays >= 2; p.cdays = days;
-    if (!was && days >= 2) { const s = podSlot.get(p.i); if (s != null) drawSlot(s, p); winX = -1e9; } },
+  onClear: k => refreshDrill(k), stateOf: k => { const p = PODS.find(x => x.k === k); return p ? p.state : 0; },
   onEnd: () => endDrill() }) : null;
 if (!purge) q('tDrill').remove();
 // a save merged from another browser: recount certification without restarting the corridor
-api.certs = () => { if (!window.KoyoPurge) return; const c = KoyoPurge.clears(); PODS.forEach(p => { const d = (c[p.k] || []).length; if (d === p.cdays) return; p.cdays = d; const sl = podSlot.get(p.i); if (sl != null) drawSlot(sl, p); }); winX = -1e9; };
+function refreshDrill(k) { for (const p of k ? PODS.filter(x => x.k === k) : PODS) { const was = p.ul; drillOf(p); if (was !== p.ul) { const sl = podSlot.get(p.i); if (sl != null) drawSlot(sl, p); } } winX = -1e9; }
+api.certs = () => refreshDrill();
+on(window, 'errata:unlock', e => refreshDrill(e.detail.k));
 function startDrill(wi) {
   if (!purge) return; const tm = TERMS.find(o => o.wi === wi); closeTerm();
   drilling = { wi, x: clampX(tm.x + 7.6), follow: robot ? robot.following : false };

@@ -18,10 +18,20 @@ const NAME = { shimi: '紙魚 paper mite', mame: '豆 pip mite', naga: '長 ribb
   reibai: '冷媒 coolant jelly', jabara: '蛇腹 bellows duct', tengai: '天蓋 loose lamp', shainsho: '社員証 badge ghost', daruma: '達磨 target daruma',
   chochin: '提灯 dead lantern', hoshi: '胞子 mould bloom', kujira: '回廊鯨 corridor whale' };
 const WINCOL = [COL.hot, COL.acid, COL.cyan, COL.violet, COL.paper, COL.hot, COL.cyan];
-const KEY = 'errata.clears';
-const store = {
-  get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } },
-  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} } };
+/* Progress, per kanji. clears: days it was answered cleanly (no wrong pick, no escape, no hint). misses: days it was
+   missed. unlocked: the day the player confirmed they know it. A kanji's streak is its clean days after its last miss;
+   2 clean days on a dormant kanji make it ready to unlock. Everything is dates, so saves merge as unions. */
+const box = key => ({ get() { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } },
+  set(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} } });
+const store = box('errata.clears'), missStore = box('errata.misses'), unlockStore = box('errata.unlocked');
+const dn = d => { const [y, m, dd] = d.split('-').map(Number); return y * 1e4 + m * 100 + dd; };
+const NEED = 2;
+function status(k, c = store.get(), m = missStore.get(), u = unlockStore.get()) {
+  const last = Math.max(0, ...(m[k] || []).map(dn)), clean = (c[k] || []).filter(d => dn(d) > last).length;
+  return { clean, missed: last > 0, unlocked: !!u[k], ready: !u[k] && clean >= NEED };
+}
+const addDay = (st, k) => { const a = st.get(), d = today(); a[k] = a[k] || []; if (a[k].includes(d)) return false; a[k].push(d); st.set(a); return true; };
+function unlock(k) { const u = unlockStore.get(); if (u[k]) return; u[k] = today(); unlockStore.set(u); dispatchEvent(new CustomEvent('errata:unlock', { detail: { k } })); }
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -35,9 +45,10 @@ const MARKUP = `<canvas id="pd" aria-label="Purge drill"></canvas><div id="pdo">
 <ul><li><b>Click</b> a creature, then pick its <b>English meaning</b>. Time slows while you choose. Ribbon mites and bellows ducts also ask for a reading.</li>
 <li>A wrong pick tells you what you clicked (<span class="kj">本</span> = book) and splits, speeds up or angers the creature.</li>
 <li><b>Loose lamps</b>: drag the pool of light onto the capsule that shows the same kanji. <b>Mould blooms</b> block the corridor until cleared.</li>
-<li>Clears less than 2 seconds apart build a combo. Every miss comes back inside the corridor whale at the end.</li></ul>
+<li>Clears less than 2 seconds apart build a combo. Every miss comes back inside the corridor whale at the end.</li>
+<li>A kanji answered with no mistake counts as a <b>clean</b> day. Two clean days on a kanji you don't study in Anki, with no miss in between, and the report offers to <b>unlock</b> it.</li></ul>
 <button class="pdgo" id="pdGo" type="button">Start drill</button></div></div>
-<div class="pds" id="pdE" hidden><div class="pdp"><p class="pdk" id="pdEK"></p><h2 id="pdET"></h2><p id="pdES"></p><div class="res" id="pdR"></div>
+<div class="pds" id="pdE" hidden><div class="pdp"><p class="pdk" id="pdEK"></p><h2 id="pdET"></h2><p id="pdES"></p><div class="pdu" id="pdU" hidden></div><div class="res" id="pdR"></div>
 <div class="row"><button class="pdgo" id="pdA" type="button">Run it again</button><button class="pdgo alt" id="pdB" type="button">Back to the corridor</button></div></div></div>
 </div>`;
 
@@ -83,8 +94,8 @@ function create(o) {
 
   /* ---------- run setup ---------- */
   function buildRun() {
-    const st = store.get(), all = o.wingKanji(wing).filter(k => DB[k]);
-    const certified = k => (st[k] || []).length >= 2;
+    const u = unlockStore.get(), all = o.wingKanji(wing).filter(k => DB[k]);
+    const certified = k => !!u[k];
     // kanji not yet certified first, so repeated drills work through the wing
     const pool = [...shuffle(all.filter(k => !certified(k))), ...shuffle(all.filter(certified))], used = new Set();
     const take = (test = () => true) => { const k = pool.find(k => !used.has(k) && test(k)) || pool.find(k => !used.has(k)) || pool[0]; used.add(k); return k; };
@@ -282,6 +293,7 @@ function create(o) {
     if (T === 'haku') return openWheel(e, { prompt: 'quick: meaning', ...Qc(e, 'm', () => meaningOpts(k)), step: 'final', timer: 4000 });
     if (T === 'shainsho') { setRow(e, 'bow'); return openWheel(e, { prompt: 'it offers its badge · meaning', ...Qc(e, 'm', () => meaningOpts(k, 2)), step: 'final' }); }
     const st = store.get(), teach = T === 'shiori' && !(st[k] && st[k].length);
+    if (teach) e.hinted = true;
     openWheel(e, { prompt: teach ? 'new card · meaning' : T === 'daruma' ? 'paint the eye · meaning' : 'meaning', ...Qc(e, 'm', () => meaningOpts(k)), step: 'final', teach });
   }
   function right(e, step) {
@@ -304,11 +316,12 @@ function create(o) {
     if (T === 'reibai') { e.v *= 1.4; fl(e, 'FROST SPRAY · FASTER', COL.hot); return; }
     e.v *= 1.35; fl(e, T === 'shainsho' ? 'IT BOWS AGAIN, CLOSER' : 'FASTER', COL.hot);
   }
-  function markMiss(k) { if (!k) return; if (S.res[k] !== 'ok') S.res[k] = 'miss'; if (!S.missed.includes(k)) S.missed.push(k); }
+  function markMiss(k) { if (!k) return; S.res[k] = 'miss'; if (!S.missed.includes(k)) S.missed.push(k); if (addDay(missStore, k)) o.onClear(k); }
   function score(e, k, pts = 100) {
     S.combo = S.t - S.lastClear < 2 ? S.combo + 1 : 1; S.lastClear = S.t; S.best = Math.max(S.best, S.combo); S.score += pts * S.combo;
-    if (k) { if (S.res[k] === 'miss' && S.boss) S.res[k] = 'late'; else if (!S.res[k]) S.res[k] = 'ok';
-      const st = store.get(), d = today(); st[k] = st[k] || []; if (!st[k].includes(d)) st[k].push(d); store.set(st); o.onClear(k, st[k].length); dispatchEvent(new CustomEvent('errata:clear', { detail: { k, days: st[k].length } })); }
+    if (k) { if (S.res[k] === 'miss' || S.res[k] === 'late') S.res[k] = 'late'; else if (e.hinted || S.res[k] === 'hint') S.res[k] = 'hint'; else S.res[k] = 'ok';
+      if (S.res[k] === 'ok' && addDay(store, k)) o.onClear(k);
+      dispatchEvent(new CustomEvent('errata:clear', { detail: { k } })); }
     fl(e, S.combo > 1 ? 'COMBO ×' + S.combo : '+ REINDEXED +', COL.acid, .9);
   }
   function kill(e) {
@@ -403,12 +416,11 @@ function create(o) {
   }
   function finish(ok) {
     if (S.over) return; S.over = true; closeOv(); drag = null; holo = [];
-    const st = store.get(), w = o.wingName(wing);
+    const w = o.wingName(wing);
     q('pdEK').textContent = '+ PURGE DRILL + ' + w + ' +';
     q('pdET').textContent = ok ? (S.missed.length ? 'Drill complete' : 'Section swept') : 'The whale reached the unit';
-    q('pdES').textContent = `Score ${S.score} · best combo ×${S.best} · ${S.bleed} escaped. A kanji is certified after clears on 2 different days.`;
-    q('pdR').innerHTML = S.order.filter(k => S.res[k]).map(k => { const r = S.res[k], days = (st[k] || []).length;
-      return `<div><span class="kj">${esc(k)}</span><span>${esc(DB[k] ? DB[k][0] : '')}<br><b class="${r === 'miss' ? 'no' : 'ok'}">${r === 'miss' ? 'escaped' : r === 'late' ? 'caught in the whale' : 're-indexed'}</b><em> · ${days >= 2 ? 'certified' : days + '/2 days'}</em></span></div>`; }).join('');
+    q('pdES').textContent = `Score ${S.score} · best combo ×${S.best} · ${S.bleed} escaped. A kanji you don't study in Anki can be unlocked once you answer it cleanly on ${NEED} different days. Any miss starts it over.`;
+    report();
     setTimeout(() => { if (active) { q('pdE').hidden = false; q('pdA').focus({ preventScroll: true }); } }, 900);
   }
 
@@ -425,18 +437,42 @@ function create(o) {
     q('pdL').hidden = true; q('pdIK').textContent = '+ ' + o.wingName(wi) + ' · ' + o.wingKanji(wi).length + ' capsules +'; q('pdI').hidden = false; q('pdGo').focus({ preventScroll: true });
   }
   function begin() { for (const id of ['pdI', 'pdE']) q(id).hidden = true; reset(); o.glitch(.4); }
+  // the end-of-drill report: what happened to each kanji today, and which dormant ones look known
+  const RES = { ok: ['clean', 'ok'], hint: ['seen with a hint · not counted', 'mid'], late: ['needs work · caught late', 'no'], miss: ['needs work · escaped', 'no'] };
+  function report() {
+    const ks = S.order.filter(k => S.res[k]), c = store.get(), m = missStore.get(), u = unlockStore.get();
+    const dormant = k => (o.stateOf ? o.stateOf(k) : 0) === 0;
+    const rank = k => { const st = status(k, c, m, u); return st.ready && dormant(k) ? 0 : S.res[k] === 'ok' ? 2 : S.res[k] === 'hint' ? 3 : 1; };
+    ks.sort((a, b) => rank(a) - rank(b));
+    const ready = ks.filter(k => dormant(k) && status(k, c, m, u).ready);
+    q('pdU').innerHTML = ready.length ? `<p><b>${ready.length}</b> kanji you don't study in Anki ${ready.length > 1 ? 'look' : 'looks'} known: clean on ${NEED} days with no miss since. Unlock ${ready.length > 1 ? 'them' : 'it'}?</p><button class="pdgo" id="pdUA" type="button">Unlock ${ready.length > 1 ? 'all ' + ready.length : esc(ready[0])}</button>` : '';
+    q('pdU').hidden = !ready.length;
+    if (ready.length) q('pdUA').onclick = () => { ready.forEach(unlock); report(); };
+    q('pdR').innerHTML = ks.map(k => { const r = RES[S.res[k]], st = status(k, c, m, u), dor = dormant(k);
+      const tail = st.unlocked ? (S.res[k] === 'ok' ? '◆ unlocked' : '◆ unlocked · worth a review') : !dor ? 'in your Anki deck' : st.ready ? '' : S.res[k] === 'ok' ? `clean ${st.clean}/${NEED} days` : st.clean ? `clean ${st.clean}/${NEED} days` : 'streak starts over';
+      const btn = dor && st.ready ? `<button class="pdun" type="button" data-k="${esc(k)}">Unlock</button>` : '';
+      return `<div class="${btn ? 'rdy' : ''}"><span class="kj">${esc(k)}</span><span>${esc(DB[k] ? DB[k][0] : '')}<br><b class="${r[1]}">${r[0]}</b>${tail ? `<em> · ${tail}</em>` : ''}</span>${btn}</div>`; }).join('');
+    q('pdR').querySelectorAll('.pdun').forEach(b => b.onclick = () => { unlock(b.dataset.k); report(); });
+  }
   function stop() { active = false; host.hidden = true; closeOv(); drag = null; holo = []; S = null; IMG = {}; loading = null; }   // drop decoded sprites between drills
   q('pdGo').onclick = begin; q('pdA').onclick = begin;
   const end = () => { dispatchEvent(new CustomEvent('errata:end')); o.onEnd(); }; q('pdB').onclick = end; q('pdX').onclick = end;
   setInterval(() => { if (active && S) q('pdS').textContent = `${S.wave < 3 ? 'WAVE ' + (S.wave + 1) + '/3' : 'BOSS'} · SCORE ${S.score} · COMBO ×${S.combo} · ESCAPED ${S.bleed}`; }, 200);
 
   return window.KoyoPurge.last = { start, stop, update, resize, get active() { return active; }, get busy() { return !!(S && !S.over); },
-    certDays: k => (store.get()[k] || []).length, debug: () => ({ S, OV, holo, spawn, DB, geom, setHolo, ask }) };
+    status: k => status(k), debug: () => ({ S, OV, holo, spawn, DB, geom, setHolo, ask }) };
 }
-// merge another save into this browser's: the union of clear dates per kanji, so merging never loses a clear
-function mergeClears(other) { if (!other || typeof other !== 'object') return 0; const st = store.get(); let added = 0;
+// merge another save into this browser's: unions of dates per kanji, so merging in any order never loses anything
+const isDay = d => typeof d === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(d);
+function mergeDays(bx, other) { if (!other || typeof other !== 'object') return 0; const st = bx.get(); let added = 0;
   for (const k in other) { if (!Array.isArray(other[k])) continue; const a = st[k] || (st[k] = []);
-    for (const d of other[k]) if (typeof d === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(d) && !a.includes(d)) { a.push(d); added++; } }
-  if (added) store.set(st); return added; }
-window.KoyoPurge = { create, clears: () => store.get(), mergeClears };
+    for (const d of other[k]) if (isDay(d) && !a.includes(d)) { a.push(d); added++; } }
+  if (added) bx.set(st); return added; }
+function mergeSave(o) { if (!o) return 0; let n = mergeDays(store, o.clears) + mergeDays(missStore, o.misses);
+  if (o.unlocked && typeof o.unlocked === 'object') { const u = unlockStore.get(); let a = 0;
+    for (const k in o.unlocked) if (isDay(o.unlocked[k]) && (!u[k] || dn(o.unlocked[k]) < dn(u[k]))) { if (!u[k]) n++; u[k] = o.unlocked[k]; a++; }
+    if (a) unlockStore.set(u); }
+  return n; }
+window.KoyoPurge = { create, clears: () => store.get(), misses: () => missStore.get(), unlocked: () => unlockStore.get(), status: k => status(k), unlock, mergeSave,
+  mergeClears: c => mergeSave({ clears: c }) };
 })();

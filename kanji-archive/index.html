@@ -41,13 +41,13 @@ html,body{margin:0;height:100%;background:#060606}
 <p class="k">+ SAVE +</p><h2 id="svH">Drill progress</h2>
 <p id="svSum"></p>
 <h3>GitHub sync</h3>
-<p>Keeps your clears in <b>kanji-archive/errata-save.json</b> in the site's repo, so every browser that opens the site gets them. Without a token, this browser still reads that file; it just can't add to it.</p>
+<p>Keeps your drill results and unlocks in <b>kanji-archive/errata-save.json</b> in the site's repo, so every browser that opens the site gets them. Without a token, this browser still reads that file; it just can't add to it.</p>
 <div id="svOff"><p>Paste a fine-grained GitHub token with <b>Contents: read and write</b> on this repo only. The one your Anki add-on uses works. It stays in this browser.</p>
 <div class="r"><input id="svTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="a" id="svOn" type="button">Connect</button></div></div>
 <div id="svOnB" class="r"><button class="a" id="svNow" type="button">Sync now</button><button id="svOut" type="button">Disconnect this browser</button></div>
 <div class="st" id="svSt" role="status"></div>
 <h3>File</h3>
-<p>A backup you keep yourself. Importing merges: it adds clears and never removes any.</p>
+<p>A backup you keep yourself. Importing merges: it adds results and unlocks and never removes any.</p>
 <div class="r"><button id="svExp" type="button">Export save</button><button id="svImp" type="button">Import save</button></div>
 </div></div>
 <script src="three.min.js"></script>
@@ -148,9 +148,12 @@ const Save = (() => {
   const tok = { get() { try { return localStorage.getItem(TOK) || ''; } catch (e) { return ''; } },
     set(v) { try { v ? localStorage.setItem(TOK, v) : localStorage.removeItem(TOK); return true; } catch (e) { return false; } } };
   const clears = () => P ? P.clears() : {};
-  const pack = () => ({ format: FORMAT, updated: new Date().toISOString(), clears: clears() });
-  const merge = o => (P && o && o.format === FORMAT) ? P.mergeClears(o.clears) : 0;
-  const key = c => JSON.stringify(Object.keys(c).sort().map(k => [k, c[k].slice().sort()]));
+  // clears: clean days per kanji · misses: missed days · unlocked: day each kanji was unlocked
+  const all = () => P ? { clears: P.clears(), misses: P.misses(), unlocked: P.unlocked() } : { clears: {}, misses: {}, unlocked: {} };
+  const pack = () => ({ format: FORMAT, updated: new Date().toISOString(), ...all() });
+  const merge = o => (P && o && o.format === FORMAT) ? P.mergeSave(o) : 0;
+  const sorted = c => Object.keys(c).sort().map(k => [k, Array.isArray(c[k]) ? c[k].slice().sort() : c[k]]);
+  const key = a => JSON.stringify([sorted(a.clears), sorted(a.misses), sorted(a.unlocked)]);
   const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
   const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
   const gh = (method, body) => fetch(`https://api.github.com/repos/${REPO}/contents/${PATH}` + (method === 'GET' ? '?ref=' + BRANCH + '&t=' + Date.now() : ''), {
@@ -170,9 +173,9 @@ const Save = (() => {
     if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token (' + r.status + '). It needs Contents: read and write on ' + REPO + '.');
     if (r.ok) { const j = await r.json(); sha = j.sha; try { added = merge(JSON.parse(unb64(j.content))); } catch (e) {} }
     else if (r.status !== 404) throw new Error('GitHub answered ' + r.status + '.');
-    const c = clears(), k = key(c);
+    const a = all(), k = key(a);
     if (sha && k === lastPushed && !added) return added;
-    if (!Object.keys(c).length && !sha) return added;
+    if (!Object.keys(a.clears).length && !Object.keys(a.misses).length && !sha) return added;
     const w = await gh('PUT', { message: 'Kanji Archive: drill save', content: b64(JSON.stringify(pack(), null, 1) + '\n'), branch: BRANCH, ...(sha ? { sha } : {}) });
     if (w.status === 409 || w.status === 422) { const e = new Error('conflict'); e.retry = true; throw e; }
     if (!w.ok) throw new Error('GitHub refused the save (' + w.status + ').');
@@ -187,22 +190,23 @@ const Save = (() => {
       for (let i = 0; i < 3; i++) { try { added = await pushOnce(); status('Synced · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 'ok'); break; }
         catch (e) { if (!e.retry || i === 2) { status(e.message === 'Failed to fetch' ? 'Could not reach GitHub from here.' : e.message, 'bad'); break; } } }
       busy = null; summary();
-      if (added) { api?.certs?.(); say(`Save synced · ${added} clear${added > 1 ? 's' : ''} from another browser`); }
+      if (added) { api?.certs?.(); say(`Save synced · ${added} new result${added > 1 ? 's' : ''} from another browser`); }
       if (again) { again = false; push(); }
     })();
     return busy;
   }
   const drilling = () => root.classList.contains('drill');
   let tmr = 0; const soon = () => { clearTimeout(tmr); tmr = setTimeout(() => push(), 1500); };
-  addEventListener('errata:end', soon);
+  addEventListener('errata:end', soon); addEventListener('errata:unlock', soon);
   addEventListener('errata:clear', () => { if (!tok.get()) return; clearTimeout(tmr); tmr = setTimeout(() => { if (!drilling()) push(); }, 20000); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull().then(n => { if (n) { api?.certs?.(); say(`Save synced · ${n} new clear${n > 1 ? 's' : ''}`); } }); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull().then(n => { if (n) { api?.certs?.(); say(`Save synced · ${n} new result${n > 1 ? 's' : ''}`); } }); });
 
   // the panel
   const sv = document.getElementById('sv'), pickSave = document.getElementById('pickSave'), $ = id => document.getElementById(id);
   function summary() {
-    const c = clears(), ks = Object.keys(c), cert = ks.filter(k => c[k].length >= 2).length, days = new Set(ks.flatMap(k => c[k])).size;
-    $('svSum').innerHTML = ks.length ? `<b>${ks.length}</b> kanji cleared · <b>${cert}</b> certified · drilled on <b>${days}</b> day${days === 1 ? '' : 's'}.` : 'No clears yet. Clear a kanji in a purge drill on two different days to certify it.';
+    const a = all(), ks = Object.keys(a.clears), ul = Object.keys(a.unlocked).length, need = Object.keys(a.misses).filter(k => !a.unlocked[k]).length;
+    const days = new Set([...ks.flatMap(k => a.clears[k]), ...Object.values(a.misses).flat()]).size;
+    $('svSum').innerHTML = ks.length || need ? `<b>${ks.length}</b> kanji answered cleanly · <b>${ul}</b> unlocked · <b>${need}</b> missed at least once · drilled on <b>${days}</b> day${days === 1 ? '' : 's'}.` : 'Nothing yet. A kanji answered cleanly on two different days in a purge drill can be unlocked.';
     const on = !!tok.get(); $('svOff').hidden = on; $('svOnB').hidden = !on;
     if (!state) status(on ? 'Connected. Syncs after each drill.' : 'Not connected in this browser.', on ? '' : '');
   }
@@ -224,7 +228,7 @@ const Save = (() => {
   pickSave.onchange = () => { const f = pickSave.files[0]; pickSave.value = ''; if (!f) return;
     f.text().then(t => { let o; try { o = JSON.parse(t); } catch (e) { o = null; }
       if (!o || o.format !== FORMAT) { status('That file is not a Kanji Archive save.', 'bad'); return; }
-      const n = merge(o); summary(); status(n ? `Imported ${n} new clear${n > 1 ? 's' : ''}.` : 'Nothing new in that file.', 'ok');
+      const n = merge(o); summary(); status(n ? `Imported ${n} new result${n > 1 ? 's' : ''}.` : 'Nothing new in that file.', 'ok');
       if (n) { api?.certs?.(); push(); } }); };
   return { pull, push, open };
 })();
