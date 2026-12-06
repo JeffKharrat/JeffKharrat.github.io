@@ -111,7 +111,7 @@ function build(root, base, onClose) {
     if ('IntersectionObserver' in window) new IntersectionObserver(e => card.vis = e[0].isIntersecting, { root: onClose ? root : null }).observe(s);
     cards.push(card);
   });
-  wrap.appendChild(el('p', 'kb-foot', 'Sprites are baked from 3D models with the corridor\'s lights. The kanji on each one here is only an example: in a drill it carries one of yours.'));
+  wrap.appendChild(el('p', 'kb-foot', 'Paper mites are drawn in 2D; the archive errata are rendered from 3D models with the corridor\'s lights. The kanji on each one here is only an example: in a drill it carries one of yours.'));
   return cards;
 }
 
