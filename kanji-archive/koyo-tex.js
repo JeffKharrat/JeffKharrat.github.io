@@ -3,7 +3,7 @@
    KoyoTex.build() -> { canvas, R: { name: [x, y, w, h] } }   (pixel rects; the caller turns them into UVs) */
 (function () {
 'use strict';
-const INK = '#060606', PAPER = '#ECEAE3', BRAND = '#FF7A1A', BRAND2 = '#9E4410', SAFE = '#D9362B', ACID = '#D4FF2A', GREY = '#8E8D86', STEEL = '#9A988F';
+const INK = '#060606', PAPER = '#ECEAE3', BRAND = '#D4FF2A', BRAND2 = '#4F6410', SAFE = '#D9362B', ACID = '#D4FF2A', GREY = '#8E8D86', STEEL = '#9A988F';
 const JP = '"Noto Sans JP", sans-serif', MONO = '"M PLUS 1 Code", "Noto Sans JP", monospace', DISP = 'Tektur, "Noto Sans JP", sans-serif';
 const R = {
   logoWide: [0, 0, 2048, 256],
@@ -104,8 +104,8 @@ function build() {
   /* ---------- posters ---------- */
   clip(R.pMemory, (w, h) => {           // propaganda: sunburst + mark
     c.fillStyle = BRAND; c.fillRect(0, 0, w, h);
-    c.save(); c.translate(w / 2, 300); c.fillStyle = '#E8661A'; for (let i = 0; i < 24; i++) { c.rotate(Math.PI / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(-40, -700); c.lineTo(40, -700); c.fill(); } c.restore();
-    c.fillStyle = PAPER; c.beginPath(); c.arc(w / 2, 300, 150, 0, 7); c.fill(); emblem(w / 2, 300, 112, INK, PAPER, false, BRAND);
+    c.save(); c.translate(w / 2, 300); c.fillStyle = '#B9E01C'; for (let i = 0; i < 24; i++) { c.rotate(Math.PI / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(-40, -700); c.lineTo(40, -700); c.fill(); } c.restore();
+    c.fillStyle = PAPER; c.beginPath(); c.arc(w / 2, 300, 150, 0, 7); c.fill(); emblem(w / 2, 300, 112, INK, PAPER, false, INK);
     c.fillStyle = INK; c.fillRect(0, 500, w, h - 500);
     txt('記憶は', 32, 590, PAPER, `700 76px ${JP}`); txt('基盤である', 32, 676, PAPER, `700 76px ${JP}`);
     txt('MEMORY IS INFRASTRUCTURE.', 34, 718, BRAND, `800 30px ${DISP}`);
@@ -115,7 +115,7 @@ function build() {
   });
   clip(R.pCryo, (w, h) => {             // safety: cryogenic zone
     c.fillStyle = PAPER; c.fillRect(0, 0, w, h); c.fillStyle = BRAND; c.fillRect(0, 0, w, 120);
-    txt('注意', 28, 92, PAPER, `700 80px ${JP}`); txt('CAUTION', 220, 74, PAPER, `800 44px ${DISP}`); txt('CRYOGENIC ZONE · −196°C', 222, 104, '#FFE6D2', `600 18px ${MONO}`);
+    txt('注意', 28, 92, INK, `700 80px ${JP}`); txt('CAUTION', 220, 74, INK, `800 44px ${DISP}`); txt('CRYOGENIC ZONE · −196°C', 222, 104, '#2A2926', `600 18px ${MONO}`);
     c.save(); c.translate(w / 2, 330); c.fillStyle = INK; c.beginPath(); c.moveTo(0, -170); c.lineTo(180, 150); c.lineTo(-180, 150); c.closePath(); c.fill();
     c.fillStyle = PAPER; c.beginPath(); c.moveTo(0, -126); c.lineTo(142, 124); c.lineTo(-142, 124); c.closePath(); c.fill();
     c.strokeStyle = INK; c.lineWidth = 12; c.lineCap = 'square'; for (let i = 0; i < 3; i++) { c.save(); c.translate(0, 40); c.rotate(i * Math.PI / 3); c.beginPath(); c.moveTo(0, -70); c.lineTo(0, 70);
@@ -142,11 +142,11 @@ function build() {
     weather(w, h, .8);
   });
   clip(R.pForever, (w, h) => {          // illustration: receding arches, one-point perspective
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2A1608'); g.addColorStop(1, '#0B0805'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#161C06'); g.addColorStop(1, '#070805'); c.fillStyle = g; c.fillRect(0, 0, w, h);
     const vx = w / 2, vy = 300;
     for (let i = 0; i <= 14; i++) { const s = Math.pow(.78, i), aw = 420 * s, ah = 560 * s, y0 = vy + 260 * s;
-      c.fillStyle = i % 2 ? '#8A3C10' : BRAND; c.beginPath(); c.moveTo(vx - aw / 2, y0); c.lineTo(vx - aw / 2, y0 - ah + aw / 2); c.arc(vx, y0 - ah + aw / 2, aw / 2, Math.PI, 0); c.lineTo(vx + aw / 2, y0); c.closePath(); c.fill();
-      c.fillStyle = '#120A06'; const iw = aw * .84; c.beginPath(); c.moveTo(vx - iw / 2, y0); c.lineTo(vx - iw / 2, y0 - ah * .92 + iw / 2); c.arc(vx, y0 - ah * .92 + iw / 2, iw / 2, Math.PI, 0); c.lineTo(vx + iw / 2, y0); c.closePath(); c.fill(); }
+      c.fillStyle = i % 2 ? '#5E7A12' : BRAND; c.beginPath(); c.moveTo(vx - aw / 2, y0); c.lineTo(vx - aw / 2, y0 - ah + aw / 2); c.arc(vx, y0 - ah + aw / 2, aw / 2, Math.PI, 0); c.lineTo(vx + aw / 2, y0); c.closePath(); c.fill();
+      c.fillStyle = '#0A0C05'; const iw = aw * .84; c.beginPath(); c.moveTo(vx - iw / 2, y0); c.lineTo(vx - iw / 2, y0 - ah * .92 + iw / 2); c.arc(vx, y0 - ah * .92 + iw / 2, iw / 2, Math.PI, 0); c.lineTo(vx + iw / 2, y0); c.closePath(); c.fill(); }
     c.fillStyle = PAPER; c.beginPath(); c.arc(vx, vy + 40, 18, 0, 7); c.fill();
     c.strokeStyle = 'rgba(236,234,227,.35)'; c.lineWidth = 1.5; for (let i = -6; i <= 6; i++) { c.beginPath(); c.moveTo(vx, vy + 260 * Math.pow(.78, 14)); c.lineTo(vx + i * 80, h); c.stroke(); }
     dots(0, 520, w, 120, 'rgba(6,6,6,.55)', 1, 9, 12);
@@ -183,7 +183,7 @@ function build() {
   clip(R.notice, (w, h) => {
     c.fillStyle = PAPER; c.fillRect(0, 0, w, h); c.fillStyle = INK; c.fillRect(0, 0, w, 44); txt('業務連絡 · NOTICE 2141-0311', 14, 31, PAPER, `800 22px ${DISP}`);
     ['Archive Deck 01 is decommissioned.', 'All personnel relocate to Deck 07.', 'Capsules remain in stasis. Do not', 'wake any glyph without clearance.', 'One maintenance unit stays behind.'].forEach((t, i) => txt(t, 16, 76 + i * 26, '#1A1918', `600 17px ${MONO}`));
-    emblem(w - 54, 200, 36, INK, PAPER, true, BRAND); c.fillStyle = BRAND; c.globalAlpha = .75; c.beginPath(); c.arc(w - 130, 206, 30, 0, 7); c.fill(); c.globalAlpha = 1; txt('済', w - 130, 218, PAPER, `700 34px ${JP}`, 'center');
+    emblem(w - 54, 200, 36, INK, PAPER, true, INK); c.fillStyle = BRAND2; c.globalAlpha = .75; c.beginPath(); c.arc(w - 130, 206, 30, 0, 7); c.fill(); c.globalAlpha = 1; txt('済', w - 130, 218, PAPER, `700 34px ${JP}`, 'center');
     weather(w, h, .9);
   });
   /* ---------- small decals (alpha) ---------- */
@@ -209,7 +209,7 @@ function build() {
   clip(R.ln2, (w, h) => { c.fillStyle = '#2A6E8F'; c.fillRect(0, 10, w, h - 20); txt('LN₂ 液体窒素', 16, 64, PAPER, `800 32px ${DISP}`); txt('−196°C · DO NOT VENT', 18, 98, '#CFE6EE', `600 16px ${MONO}`); });
   clip(R.gauge, (w, h) => { c.fillStyle = '#1A1918'; c.beginPath(); c.arc(w / 2, h / 2, 120, 0, 7); c.fill(); c.fillStyle = PAPER; c.beginPath(); c.arc(w / 2, h / 2, 104, 0, 7); c.fill();
     c.strokeStyle = INK; c.lineWidth = 3; for (let i = 0; i <= 10; i++) { const a = Math.PI * .75 + i * Math.PI * 1.5 / 10; c.beginPath(); c.moveTo(w / 2 + Math.cos(a) * 80, h / 2 + Math.sin(a) * 80); c.lineTo(w / 2 + Math.cos(a) * 98, h / 2 + Math.sin(a) * 98); c.stroke(); }
-    c.strokeStyle = BRAND; c.lineWidth = 12; c.beginPath(); c.arc(w / 2, h / 2, 90, Math.PI * 1.95, Math.PI * 2.25); c.stroke();
+    c.strokeStyle = BRAND2; c.lineWidth = 12; c.beginPath(); c.arc(w / 2, h / 2, 90, Math.PI * 1.95, Math.PI * 2.25); c.stroke();
     c.strokeStyle = INK; c.lineWidth = 6; c.beginPath(); c.moveTo(w / 2, h / 2); c.lineTo(w / 2 + Math.cos(2.2) * 84, h / 2 + Math.sin(2.2) * 84); c.stroke(); txt('kPa', w / 2, h / 2 + 52, INK, `800 20px ${DISP}`, 'center'); });
   clip(R.digits, (w, h) => { for (let i = 0; i < 10; i++) txt(String(i), i * 64 + 32, 104, PAPER, `800 84px ${DISP}`, 'center'); spray(w, h, .4); });
   clip(R.bay, (w, h) => { txt('BAY', 6, 104, PAPER, `800 84px ${DISP}`); spray(w, h, .4); });

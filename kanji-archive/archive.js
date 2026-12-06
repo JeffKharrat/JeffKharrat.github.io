@@ -144,7 +144,7 @@ const glitch = (a = .6, f = 0) => { if (reduceM) return; glT = Math.max(glT, a);
 const P = { bone: '#C9C7BF', light: '#ADABA4', mid: '#585752', slate: '#3B3A37', dark: '#262523', deep: '#121211', black: '#080808', steel: '#8E8C86', ice: '#E4F0EE', frost: '#A3B9BE', rubber: '#1C1F25', rust: '#6E4A30', rustL: '#8C5F3C' };
 const WING = '#FF00FF', AUX = '#00FFFF';          // sentinel vertex colours, replaced per instance
 const col = h => new THREE.Color(h);
-const BRAND = '#C85A16', BRAND2 = '#8A3E10';
+const BRAND = '#A9CC1E', BRAND2 = '#5A7012';
 
 /* ================= data: pods, modules ================= */
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -403,7 +403,7 @@ function shell(S, G, a, w, r, opt = {}) {
   box(S, a, b, 4.34, H, -1.2, -.25, P.bone);
   box(S, a, b, 4.2, 4.34, -.5, .28, P.light);
   if (opt.strip) box(G, a + .1, b - .1, 4.17, 4.19, .12, .22, P.ice);
-  // フルティガ livery: a signal-orange band with an ink keyline along the upper wall
+  // フルティガ livery: an acid band with an ink keyline along the upper wall
   box(S, a, b, 4.44, 4.58, -.25, -.235, BRAND); box(S, a, b, 4.6, 4.625, -.25, -.235, P.black);
   // ceiling cable tray on hangers, conduit pair along the top of the wall
   box(S, a, b, 5.86, 5.89, 2.2, 3.0, P.dark); box(S, a, b, 5.89, 5.97, 2.2, 2.23, P.mid); box(S, a, b, 5.89, 5.97, 2.97, 3.0, P.mid);
@@ -1311,7 +1311,7 @@ const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base,
   paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
 
 /* ================= loop ================= */
-const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
+const HOT = col('#FF2E6E'), BRANDC = col('#B6E020'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
 let tw = null; const TWMIN = 24;
 let vel = 0, lean = 0, tipFor = -2, zone = '', sigT = 0, mkLast = '', ariaLast = '';
 renderer.setAnimationLoop(() => {

@@ -20,7 +20,7 @@ function mount(host, o = {}) {
   const uid = 'fs' + Math.floor(Math.random() * 1e6);
   const sv = mk('svg', { viewBox: '0 0 1600 900', role: 'img', 'aria-label': 'FRUTIGER INDUSTRIES, フルティガ', class: 'sting' }, host);
   const defs = mk('defs', {}, sv);
-  const fOr = mk('filter', { id: uid + 'o', 'color-interpolation-filters': 'sRGB' }, defs); mk('feColorMatrix', { type: 'matrix', values: '0 0 0 0 1  0 0 0 0 .48  0 0 0 0 .1  0 0 0 1 0' }, fOr);
+  const fOr = mk('filter', { id: uid + 'o', 'color-interpolation-filters': 'sRGB' }, defs); mk('feColorMatrix', { type: 'matrix', values: '0 0 0 0 1  0 0 0 0 .18  0 0 0 0 .43  0 0 0 1 0' }, fOr);
   const fCy = mk('filter', { id: uid + 'c', 'color-interpolation-filters': 'sRGB' }, defs); mk('feColorMatrix', { type: 'matrix', values: '0 0 0 0 .18  0 0 0 0 .9  0 0 0 0 1  0 0 0 1 0' }, fCy);
   const clips = [0, 1, 2].map(i => { const cp = mk('clipPath', { id: uid + 'k' + i }, defs); return mk('rect', { x: 0, y: 0, width: 1600, height: 0 }, cp); });
   const bg = mk('rect', { width: 1600, height: 900, fill: '#060606' }, sv);
@@ -32,7 +32,7 @@ function mount(host, o = {}) {
   const F = mk('g', {}, logo);
   mk('rect', { x: CX - 34 * K, y: CY - 50 * K, width: 18 * K, height: 66 * K, fill: '#ECEAE3' }, F); mk('rect', { x: CX - 34 * K, y: CY - 50 * K, width: 68 * K, height: 18 * K, fill: '#ECEAE3' }, F);
   const gap = mk('rect', { x: 0, y: CY - 9 * K, width: 0, height: 32 * K, fill: '#060606' }, logo);
-  const rail = mk('rect', { x: 0, y: CY - 2 * K, width: 0, height: 18 * K, fill: '#FF7A1A' }, logo);
+  const rail = mk('rect', { x: 0, y: CY - 2 * K, width: 0, height: 18 * K, fill: '#D4FF2A' }, logo);
   const ties = mk('g', { fill: '#060606' }, logo), tieEls = [], P = 14 * K;
   for (let x = -P; x < 1600 + P; x += P) { if (x > CX - 106 * K && x < CX + 101 * K) continue; tieEls.push([x, mk('rect', { x, y: CY + 4 * K, width: 5 * K, height: 6 * K }, ties)]); }
   const wName = mk('text', { x: 664, y: 404, 'font-size': 172, fill: '#ECEAE3', style: `font-family:${DISP};font-weight:800` }, logo);
@@ -46,7 +46,7 @@ function mount(host, o = {}) {
   const cross = mk('g', {}, regs); mk('path', { d: `M${CX - 26} ${CY} H${CX + 26} M${CX} ${CY - 26} V${CY + 26}` }, cross); mk('circle', { cx: CX, cy: CY, r: 12 }, cross);
   const boot = mk('text', { x: 64, y: 96, fill: '#ECEAE3' }, hud), boot2 = mk('text', { x: 64, y: 126 }, hud);
   const tr = mk('text', { x: 1536, y: 96, 'text-anchor': 'end' }, hud), bl = mk('text', { x: 64, y: 828 }, hud), br = mk('text', { x: 1536, y: 828, 'text-anchor': 'end' }, hud);
-  const tagBg = mk('rect', { x: 64, y: 770, width: 0, height: 30, fill: '#D4FF2A' }, hud), tag = mk('text', { x: 74, y: 792, fill: '#060606', style: 'font-weight:600' }, hud);
+  const tagBg = mk('rect', { x: 64, y: 770, width: 0, height: 30, fill: '#ECEAE3' }, hud), tag = mk('text', { x: 74, y: 792, fill: '#060606', style: 'font-weight:600' }, hud);
   const code = mk('g', { fill: '#45443F' }, hud); { let x = 1236; seed = 41; while (x < 1536) { const w = 1 + Math.floor(rnd() * 4) * 1.5; if (rnd() > .4) mk('rect', { x, y: 770, width: w, height: 30 }, code); x += w + 2; } }
   const flash = mk('rect', { width: 1600, height: 900, fill: '#ECEAE3', opacity: 0 }, sv);
   const set = (e, k, v) => e.setAttribute(k, v);
@@ -81,7 +81,7 @@ function mount(host, o = {}) {
     set(code, 'opacity', t > 4.6 ? 1 : 0);
     const gw = [[1.95, 2.08, .6], [2.68, 2.84, 1], [4.28, 4.52, 1.4]], hold = t > 5.5 && (t - 5.5) % 3.2 < .06;
     const g = gw.find(([a, b]) => t >= a && t < b); glitch(!!g || hold, t, g ? g[2] : .5);
-    set(flash, 'opacity', t >= 4.3 && t < 4.38 ? 1 : 0); set(bg, 'fill', t >= 4.38 && t < 4.44 ? '#FF7A1A' : '#060606');
+    set(flash, 'opacity', t >= 4.3 && t < 4.38 ? 1 : 0); set(bg, 'fill', t >= 4.38 && t < 4.44 ? '#D4FF2A' : '#060606');
   }
 
   let t0 = performance.now(), raf = 0, off = 0, landed, stopped = false;
