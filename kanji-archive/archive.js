@@ -504,6 +504,7 @@ const IM = {
   lamp: inst(lampKit(), mSolid, 30), fgS: inst(KITS.fg[0], mSolid, 30), fgG: inst(KITS.fg[1], mGlow, 30) };
 
 /* ================= unique pieces: lobby, gates, end (static) ================= */
+const GUIDE = { hit: null, x: 0 };
 const SB = new Bucket(), GB = new Bucket(), TERMS = [], GATES = [], LOBBY_EM = [], LOBBY_LABELS = [];
 function termCanvas(wi) {
   const w = WINGS[wi], list = byWing[wi], n = s => list.filter(p => p.state === s).length;
@@ -670,6 +671,16 @@ function lobby(m) {
   for (const x of [a + 9.4, a + 11.2]) for (const s of [-1, 1]) { cyl(SB, [x + s * .25, 0, 1.6], [x, .62, 1.6], .03, P.steel); } box(SB, a + 9.2, a + 9.6, .6, .64, 1.3, 1.9, P.dark); box(SB, a + 11.0, a + 11.4, .6, .64, 1.3, 1.9, P.dark);
   SB.add(KITS.pod[0], mtx(a + 8.85, 1.12, 1.6, -Math.PI / 2, 0, -Math.PI / 2 + .04, .9, .9, .9), col(P.light));
   LOBBY_LABELS.push([a + 10.3, 1.5, 1.6, 'CAPSULE FRAME · AWAITING REPAIR', P.frost]);
+  // errata field guide: the unit's notes on what crawls out of the capsules (bestiary.js), clickable
+  box(SB, a + 10.45, a + 11.95, 1.95, 3.95, -.02, .07, P.dark);
+  plane(canvas(600, 800, (ctx, W2, H2) => { ctx.fillStyle = '#0A0A0A'; ctx.fillRect(0, 0, W2, H2); ctx.fillStyle = '#FF2E6E'; ctx.fillRect(0, 0, W2, 10);
+    ctx.fillStyle = '#ECEAE3'; ctx.font = '400 76px "Dela Gothic One"'; ctx.textBaseline = 'alphabetic'; ctx.fillText('誤字体', 28, 110); ctx.fillText('図鑑', 28, 196);
+    ctx.font = '800 34px Tektur'; ctx.fillText('ERRATA', 30, 250); ctx.fillText('FIELD GUIDE', 30, 290);
+    const ls = [['紙魚', '#D4FF2A'], ['豆', '#D4FF2A'], ['長', '#D4FF2A'], ['栞', '#D4FF2A'], ['箔', '#FF2E6E'], ['母', '#D4FF2A'], ['冷媒', '#2EE6FF'], ['達磨', '#FF4A3D'], ['蛇腹', '#D4FF2A'], ['提灯', '#FF2E6E'], ['胞子', '#D4FF2A'], ['天蓋', '#FFD88A'], ['社員証', '#ECEAE3'], ['回廊鯨', '#FF2E6E']];
+    ctx.font = '700 30px "Noto Sans JP"'; ls.forEach(([t, c], i) => { const x = 30 + (i % 2) * 280, y = 350 + Math.floor(i / 2) * 52; ctx.fillStyle = c; ctx.fillRect(x, y - 22, 10, 26); ctx.fillStyle = '#ECEAE3'; ctx.fillText(t, x + 22, y); });
+    ctx.font = '400 22px "M PLUS 1 Code"'; ctx.fillStyle = '#8E8D86'; ctx.fillText('14 known · maint. unit 01 notes', 30, 740); barcode(ctx, 30, 756, 540, 26, '#5C5B56', 31); }), a + 10.5, a + 11.9, 2.0, 3.88, .075, { dim: .9 });
+  LOBBY_EM.push([a + 11.2, 2.9, .6, .45, col('#FF2E6E')]);
+  { const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, .4), new THREE.MeshBasicMaterial()); hit.position.set(a + 11.2, 2.95, .2); hit.visible = false; scene.add(hit); GUIDE.hit = hit; GUIDE.x = a + 11.2; }
   // the archive sign on the upper wall
   box(SB, a + 4.55, a + 7.85, 3.02, 4.0, .02, .1, P.dark);
   plane(canvas(1100, 280, ctx => { ctx.fillStyle = '#060606'; ctx.fillRect(0, 0, 1100, 280); ctx.fillStyle = '#ECEAE3'; ctx.font = '400 120px "Dela Gothic One"'; ctx.textBaseline = 'alphabetic'; ctx.fillText('漢字保管庫', 24, 140);
@@ -1095,8 +1106,9 @@ q('tX').onclick = closeTerm;
 backdrop(term, closeTerm);
 
 /* ================= input ================= */
-let mx = 0, my = 0, smx = 0, smy = 0, curWing = -1, hoverTerm = -1;
-on(window, 'wheel', e => { if (drilling) { e.preventDefault(); return; } if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+let mx = 0, my = 0, smx = 0, smy = 0, curWing = -1, hoverTerm = -1, hoverGuide = false;
+const guideOpen = () => !!(window.KoyoBestiary && KoyoBestiary.isOpen());
+on(window, 'wheel', e => { if (guideOpen()) return; if (drilling) { e.preventDefault(); return; } if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   // the wheel can only run a short way ahead of the camera, so a hard flick never builds up a long, fast glide
   const lead = e.shiftKey ? TWMIN - 1 : 16, nt = target + d * (e.deltaMode ? 16 : 1) * (e.shiftKey ? .08 : .015);
   target = clampX(Math.max(cx - lead, Math.min(cx + lead, nt))); }, { passive: false });
@@ -1106,13 +1118,15 @@ function pick(x, y) {
   PK.set(x / innerWidth * 2 - 1, -(y / innerHeight * 2 - 1)); ray.setFromCamera(PK, cam);
   const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
   if (th) return { term: TERMS.findIndex(o => o.hit === th.object), pod: -1 };
+  if (GUIDE.hit && Math.abs(GUIDE.x - cx) < 20 && ray.intersectObject(GUIDE.hit)[0]) return { term: -1, pod: -1, guide: true };
   const hit = ray.intersectObject(glassMesh)[0]; return { term: -1, pod: hit ? VIS.pods[hit.instanceId]?.i ?? -1 : -1 };
 }
 let drag = null, moved = 0;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
 on(C, 'pointerdown', e => { if (drilling || !e.isPrimary || e.button > 0) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
 on(C, 'pointerup', () => { const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag');
-  if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
+  if (click && d.guide && window.KoyoBestiary) KoyoBestiary.open();
+  else if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
   else if (click && robot) { const fx = laneX(d.x, d.y); if (robot.following) tapX = fx; else robot.goTo(fx); } });
 on(C, 'pointercancel', () => { drag = null; C.classList.remove('drag'); });
 on(C, 'pointerleave', e => { if (e.pointerType === 'mouse') ptrIn = false; });
@@ -1122,7 +1136,7 @@ on(window, 'pointermove', e => {
   ptrIn = e.target === C && e.pointerType === 'mouse';   // no hover through the HUD, none from touch
   if (drag) { moved = Math.max(moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y)); if (moved > 6) C.classList.add('drag'); target = clampX(drag.t - (e.clientX - drag.x) * (12 / innerWidth)); }
 });
-on(window, 'keydown', e => {
+on(window, 'keydown', e => { if (guideOpen()) return;
   if (drilling) { if (e.key === 'Escape') endDrill(); return; }
   if (isOpen(card)) { if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
   if (isOpen(term)) { if (e.key === 'Tab') trap(e, term); if (e.key === 'Escape') { if (e.target === tQ && tQ.value) return; closeTerm(); } return; }
@@ -1169,6 +1183,7 @@ function overlay() {
     fx.setLineDash([]);
   } else {
     LOBBY_LABELS.forEach(([x, y, z, t, c]) => { const [ax, ay, v] = proj(x, y, z); if (v) label(ax + 30, ay - 60, t, c, [ax, ay]); });
+    if (GUIDE.hit) { const [ax, ay, v] = proj(GUIDE.x - .5, 3.7, .1); if (v) label(ax - 330, ay - 40, hoverGuide ? '[$access] OPEN ERRATA FIELD GUIDE ↵' : 'ERRATA FIELD GUIDE · ' + (narrow ? 'TAP' : 'CLICK'), '#FF2E6E', [ax, ay], hoverGuide); }
     GATES.forEach(g => { const [ax, ay, v] = proj(g.x, 5.4, .45); if (!v) return; const wg = WINGS[g.wi]; label(ax + 40, Math.max(76, ay - 46), 'GATE ' + wg.id + ' · ' + wg.jp + ' · VAULT SEAL', wg.col, [ax, ay]); });
     TERMS.forEach((t, i) => { const [ax, ay, v] = proj(t.x, 1.5, t.z); if (!v) return; label(ax + 50, ay - 70, hoverTerm === i ? '[$access] OPEN WING TERMINAL ↵' : 'WING TERMINAL · ' + (narrow ? 'TAP' : 'CLICK / ENTER'), WINGS[t.wi].col, [ax, ay], hoverTerm === i); });
     if (!narrow) { let best = null, bd = 1e9; VIS.pods.forEach(p => { if (p.state !== 3) return; const d = Math.abs(p.cx - cx + 2); if (d < bd && d < 5) { bd = d; best = p; } });
@@ -1253,7 +1268,7 @@ const poke = e => { idleT = 0; if (!patrol || e.type === 'pointermove') return; 
 on(window, 'pointerdown', poke, true); on(window, 'keydown', poke, true); on(window, 'pointermove', poke, true); on(window, 'wheel', poke, { capture: true, passive: false });
 function idleStep(dt) {
   if (patrol) { patrolStep(dt); return; }
-  if (!robot || !IDLE || !entered || drilling || exiting || isOpen(term) || isOpen(card) || document.hidden || cfg.busy?.()) { idleT = 0; return; }
+  if (!robot || !IDLE || !entered || drilling || exiting || isOpen(term) || isOpen(card) || guideOpen() || document.hidden || cfg.busy?.()) { idleT = 0; return; }
   if ((idleT += dt) > IDLE) startPatrol();
 }
 
@@ -1342,15 +1357,16 @@ renderer.setAnimationLoop(() => {
   em.sort((a, b) => Math.abs(a[0] - cx) / a[3] - Math.abs(b[0] - cx) / b[3]);
   for (let j = 0; j < 16; j++) { const e = em[j]; if (e) { U.uN.value[j].set(e[0], e[1], e[2], e[3]); U.uNC.value[j].copy(e[4]); } else U.uN.value[j].set(0, -50, 0, 0); }
   for (let i = 0; i < NM; i++) { if (!reduce) { mp[i * 3 + 1] += mv[i] * dt; if (mp[i * 3 + 1] > 5.5) mp[i * 3 + 1] = 0; } if (mp[i * 3] < cx - 20) mp[i * 3] += 40; else if (mp[i * 3] > cx + 20) mp[i * 3] -= 40; } mg.attributes.position.needsUpdate = true;
-  let hid = -1; hoverTerm = -1;
+  let hid = -1; hoverTerm = -1; hoverGuide = false;
   if (ptrIn && !drag && !drilling && !isOpen(term) && !isOpen(card)) {
     ray.setFromCamera(ptr, cam);
     const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
     if (th) hoverTerm = TERMS.findIndex(o => o.hit === th.object);
+    else if (GUIDE.hit && Math.abs(GUIDE.x - cx) < 20 && ray.intersectObject(GUIDE.hit)[0]) hoverGuide = true;
     else { const hit = ray.intersectObject(glassMesh)[0]; if (hit) hid = VIS.pods[hit.instanceId]?.i ?? -1; }
   }
   TERMS.forEach((tt, i) => tt.scr.material.color.setScalar(i === hoverTerm ? 1.1 : .82 + .06 * Math.sin(t * 2 + i)));
-  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0);
+  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0 || hoverGuide);
   U.uHover.value = hid;
   if (hid >= 0) { const p = PODS[hid], wg = WINGS[p.wi];
     if (tipFor !== hid) { tipFor = hid; tip.style.setProperty('--front', wg.col); tip.style.setProperty('--sc', sCol(p.state, p.wi));
@@ -1370,7 +1386,7 @@ renderer.setAnimationLoop(() => {
   if ((sigT -= dt) <= 0) { sigT = .12; sigU.forEach((u, i) => { u.style.height = (25 + 75 * Math.abs(Math.sin(t * (1.3 + i * .37) + i * 2.1)) * (reduce ? .6 : 1)).toFixed(0) + '%'; }); }
   draw();
   if (purge && purge.active) purge.update(dt, t);
-  const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${innerWidth},${isOpen(term) || isOpen(card)}`;
+  const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${hoverGuide},${innerWidth},${isOpen(term) || isOpen(card)}`;
   if (ok !== lastOv) { lastOv = ok; overlay(); }
   // first frame: same pose as the picture behind Anki's deck list, so the switch to live 3D is invisible
   if (!ready) { ready = true; let shot = null; if (cfg.onReady) try { shot = C.toDataURL('image/jpeg', .86); } catch (e) {} root.classList.add('live'); cfg.onReady?.(shot);
