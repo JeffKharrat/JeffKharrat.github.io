@@ -161,8 +161,10 @@ host.position.set(-2400, 1100, -7000); scene.add(host);
 
 /* ---------- interior ---------- */
 const IN = new THREE.Group(); scene.add(IN);
-const STEP = 3.2, WW = 2.4, WH = 3.0, WY = .85, CH = .38, HALL = 16, BAYX = [];
-for (let x = -12.8; x <= 12.8 + 1e-6; x += STEP) BAYX.push(x);
+const STEP = 3.2, WW = 2.4, WH = 3.0, WY = .85, CH = .38, HALL = 48, BAYX = [];
+// 29 bays, ~96 m. The original nine (4A-4I) stay in the middle; c = bay index relative to 4A, so sector = 4 + floor(c / 9)
+for (let x = -44.8; x <= 44.8 + 1e-6; x += STEP) BAYX.push(x);
+const C0 = BAYX.findIndex(x => Math.abs(x + 12.8) < 1e-6), mod = (a, n) => ((a % n) + n) % n, secOf = c => 4 + Math.floor(c / 9);
 const lam = c => new THREE.MeshLambertMaterial({ color: c }), basic = c => new THREE.MeshBasicMaterial({ color: c });
 const M = { wall: lam(0x2c3038), wall2: lam(0x262a31), ink: lam(0x0b0b0c), steel: lam(0x4a505b), floor: lam(0x2a2c31), dark: lam(0x17191d), verm: lam(0xd42a00), acid: basic(0xCCFF00), white: basic(0xF2F2F2), cyan: basic(0x00F0FF) };
 const octa = (cx, y, w, h, c, path) => { const p = path || new THREE.Shape(), x = cx - w / 2;
@@ -187,8 +189,9 @@ box(HALL * 2, .06, .5, M.dark, 0, 4.52, 2.3); for (let x = -HALL + .2; x < HALL;
 cylX(.06, HALL * 2, M.steel, 0, 4.53, .14); cylX(.04, HALL * 2, lam(0x6a3a22), 0, 4.54, .32);
 const BR = rnd(4);
 for (let x = -HALL + .8; x < HALL; x += 1.6) if (BR() > .15) box(.06, .1, .45, M.ink, x, 4.55, .24, false);
-const strips = []; for (let i = -5; i < 5; i++) { const s = box(3, .07, .26, M.white, i * 3.2 + 1.6, 4.57, 1.1, false); s.material = M.white.clone(); strips.push(s); }
-strips[2].material.color.setHex(0x222222); const flick = strips[6];
+const strips = []; for (let i = -15; i < 15; i++) { const s = box(3, .07, .26, M.white, i * 3.2 + 1.6, 4.57, 1.1, false); s.material = M.white.clone(); strips.push(s); }
+// a few dead tubes and one flickering one, never on a beat (index 12 / 16 = the old dead and flickering ones in the middle)
+const DEAD = new Set([3, 12, 23, 27]); DEAD.forEach(i => strips[i].material.color.setHex(0x222222)); const flick = strips[16], FLK = 16;
 /* the handrail, on brackets at each pier */
 cylX(.03, HALL * 2, lam(0x8a909c), 0, 1.02, .3);
 const decal = (w, h, tex, x, y, z) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); o.position.set(x, y, z); IN.add(o); return o; };
@@ -208,8 +211,20 @@ function plank(w, h, draw, x, y, z, res = 360, lit = false) {
   const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex, transparent: true })); o.position.set(x, y, z); o.receiveShadow = true; IN.add(o); return o;
 }
 function pier(i, x) {
-  const R = rnd(100 + i * 13), k = PIERK[i] || 'blank';
+  const c = i - C0, sec = secOf(c), R = rnd(100 + c * 13);
+  // the middle sector keeps its hand-placed kits; the others rotate them, sparser, with a heavy bulkhead at each sector seam
+  let k = sec === 4 ? (PIERK[c] || 'blank') : PIERK[(mod(c, 8) + sec * 3) % 8];
+  if (mod(c, 9) === 8) k = 'bulk'; else if (sec !== 4 && R() < .3) k = 'blank';
   box(.08, .1, .3, M.ink, x, 1.02, .15, false);                                      // handrail bracket
+  if (k === 'bulk') {                                                               // a sector seam: a heavy frame across wall, ceiling and floor
+    box(.9, 4.9, .55, M.ink, x, 2.35, .28); box(.94, .5, 13.5, lam(0x111215), x, 4.42, 6.8); box(.96, .08, .6, M.verm, x, 3.9, .3, false);
+    const hz = decal(13.5, .9, chevTex('#FF3300'), x, .006, 6.8); hz.rotation.x = -Math.PI / 2; hz.rotation.z = Math.PI / 2; hz.material.map.repeat.set(13.5 / .9 / 4, 1);
+    const a = String(sec).padStart(2, '0'), b = String(sec + 1).padStart(2, '0');
+    plank(.5, 2.2, (g, w, h) => { g.fillStyle = '#EAEAEA'; g.font = `800 ${w * .62}px ${F}`; g.fillText(a, w * .08, h * .2); g.fillStyle = '#FF3300'; g.fillRect(w * .08, h * .26, w * .7, h * .012);
+      g.save(); g.translate(w * .3, h * .33); g.rotate(Math.PI / 2); g.fillStyle = '#8b9099'; g.font = `700 ${w * .16}px ${F}`; g.fillText(`SECTOR ${a} // ${b} SEAM`, 0, 0); g.restore();
+      g.fillStyle = '#EAEAEA'; g.font = `800 ${w * .62}px ${F}`; g.fillText(b, w * .08, h * .97); }, x, 2.3, .556, 300);
+    return;
+  }
   if (k === 'rib') {                                                                 // a structural rib breaks the rhythm
     box(.62, 4.7, .42, M.ink, x, 2.35, .21); box(.66, .12, .46, lam(0x1c1e22), x, 4.1, .23);
     plank(.4, 1.2, (g, w, h) => { g.fillStyle = '#5a606c'; g.font = `800 ${w * .55}px ${F}`; g.save(); g.translate(w * .72, h * .05); g.rotate(Math.PI / 2); g.fillText('R-' + String(i).padStart(2, '0'), 0, 0); g.restore(); }, x, 2.9, .425);
@@ -252,10 +267,10 @@ function leaves(x, y, z, s, n) { for (let k = 0; k < n; k++) { const o = new THR
 /* headers: each bay its own layout, a few with none */
 const HEAD = ['full', 'none', 'tag', 'huge', 'right', 'none', 'stack', 'tag', 'full'];
 function header(i, x) {
-  const L = '4' + 'ABCDEFGHI'[i], type = HEAD[i], R = rnd(700 + i);
+  const c = i - C0, sec = secOf(c), L = sec + 'ABCDEFGHI'[mod(c, 9)], type = HEAD[(mod(c, 9) + (sec - 4) * 4 + 18) % 9], R = rnd(700 + c);
   if (type === 'none') return;
   if (type === 'full') plank(2.4, .42, (g, w, h) => { g.fillStyle = '#EAEAEA'; g.font = `800 ${h * .83}px ${F}`; g.fillText(L, 0, h * .81);
-    g.font = `700 ${h * .11}px ${F}`; g.fillText(`OBS.PORT ${String(i + 1).padStart(2, '0')}/09`, w * .3, h * .33); g.font = `500 ${h * .1}px ${F}`; g.fillStyle = '#8b9099'; g.fillText('FRUTIGER IND. // SECTOR 4 // PRESSURE HULL', w * .3, h * .49);
+    g.font = `700 ${h * .11}px ${F}`; g.fillText(`OBS.PORT ${String(i + 1).padStart(2, '0')}/${BAYX.length}`, w * .3, h * .33); g.font = `500 ${h * .1}px ${F}`; g.fillStyle = '#8b9099'; g.fillText('FRUTIGER IND. // SECTOR 4 // PRESSURE HULL', w * .3, h * .49);
     g.font = `700 ${h * .1}px ${JP}`; g.fillText('観測窓 · 気密等級 A', w * .3, h * .63); g.fillStyle = '#EAEAEA'; barcode(g, w * .74, h * .24, h * .4); }, x, 4.27, .004, 420);
   else if (type === 'tag') plank(.7, .26, (g, w, h) => { g.fillStyle = '#E4E4E0'; g.fillRect(0, 0, w * .42, h); g.fillStyle = '#0a0a0a'; g.font = `800 ${h * .7}px ${F}`; g.fillText(L, w * .03, h * .8);
     g.fillStyle = '#8b9099'; g.font = `700 ${h * .17}px ${F}`; g.fillText('OBS', w * .48, h * .3); g.fillText('/' + String(i + 1).padStart(2, '0'), w * .48, h * .55); g.fillText('A-CLASS', w * .48, h * .8); }, x - .85 + R() * .4, 4.2, .004, 420);
@@ -267,6 +282,10 @@ function header(i, x) {
 }
 /* uneven Marathon art: a few supergraphics, cropped by frames, never on a regular beat */
 function supergraphics() {
+  [2, 3, 5, 6].forEach(sec => { const ox = (sec - 4) * 9 * STEP, R = rnd(900 + sec);
+    plank(3.4, 3.2, (g, w, h) => { g.fillStyle = '#626874'; g.font = `800 ${h * .95}px ${F}`; g.fillText('0' + sec, -w * .05, h * .86); }, -5.0 + ox + (R() - .5) * 3, 2.1, .002, 160, true);
+    if (R() < .7) plank(.05, 2.6, (g, w, h) => { g.fillStyle = R() < .5 ? '#FF3300' : '#00F0FF'; g.fillRect(0, 0, w, h); }, 9.75 + ox - R() * 6, 2.3, .004, 200);
+    plank(1.6, .5, (g, w, h) => { g.strokeStyle = '#8a909c'; g.lineWidth = 3; g.beginPath(); g.arc(w * .1, h * 1.6, h * 1.45, -1.2, -.2); g.stroke(); g.fillStyle = '#8a909c'; g.font = `700 ${h * .12}px ${F}`; g.fillText(`SECTOR 0${sec} // OBS`, w * .4, h * .3); }, -1.6 + ox + (R() - .5) * 4, .58, .004, 300, true); });
   plank(3.4, 3.2, (g, w, h) => { g.fillStyle = '#626874'; g.font = `800 ${h * .95}px ${F}`; g.fillText('04', -w * .05, h * .86); }, -5.0, 2.1, .002, 160, true);
   plank(1.3, .22, (g, w, h) => { g.fillStyle = '#E4E4E0'; g.fillRect(0, 0, w, h); g.fillStyle = '#0a0a0a'; g.font = `800 ${h * .5}px ${F}`; g.fillText('FRUTIGER // OBS', w * .04, h * .68); g.font = `700 ${h * .42}px ${JP}`; g.fillText('観測', w * .78, h * .66); }, -9.9, .6, .005, 300);
   plank(.9, .7, (g, w, h) => { g.strokeStyle = '#00F0FF'; g.lineWidth = 2; const c = [w * .22, h * .35], r = w * .1; g.beginPath(); g.arc(c[0], c[1], r, 0, 7); g.moveTo(c[0] - r * 1.8, c[1]); g.lineTo(c[0] + r * 1.8, c[1]); g.moveTo(c[0], c[1] - r * 1.8); g.lineTo(c[0], c[1] + r * 1.8); g.stroke();
@@ -317,9 +336,9 @@ function life() {
   const d2 = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .02, 8), M.acid.clone()); d2.position.set(.12, .115, 0); drone.add(d1, d2); drone.userData.lamp = d2; IN.add(drone);
 }
 function bay(i, x) {
-  const R = rnd(500 + i * 7);
+  const c = i - C0, R = rnd(500 + c * 7);
   header(i, x);
-  if ([0, 2, 4, 6].includes(i)) {                                                   // a bench under the glass
+  if (secOf(c) === 4 ? [0, 2, 4, 6].includes(c) : R() < .45) {                                                   // a bench under the glass
     box(1.7, .08, .42, M.ink, x, .46, .55); box(.06, .42, .06, M.steel, x - .75, .23, .65); box(.06, .42, .06, M.steel, x + .75, .23, .65);
   }
   if (R() < .5) decal(.9, .9, canvasTex(256, 256, g => { g.strokeStyle = '#3a3e46'; g.lineWidth = 6; g.strokeRect(6, 6, 244, 244); g.beginPath(); g.moveTo(6, 128); g.lineTo(250, 128); g.stroke();
@@ -376,7 +395,7 @@ function liveDeck(dt) {
 /* ---------- combat: MAINT. UNIT 01 on the deck with a gun, aiming at the pointer; placeholder practice targets ----------
    Everything here lives in ACT, which the light-shaft occlusion pass hides. The real raiders replace the targets later. */
 const ACT = new THREE.Group(); scene.add(ACT);
-const LANE = 3.4, TZ = 2.0, XLIM = 10;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
+const LANE = 3.4, TZ = 2.0, XLIM = HALL - 2.5;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
 let robot = null, gun = null, walk = 0, firing = false, cool = 0, shots = 0, downs = 0, flashT = 0;
 const RU = { light: null }, aimP = new THREE.Vector3(), rayC = new THREE.Raycaster(), NDC = new THREE.Vector2(), PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TZ);
 const muzzle = new THREE.Vector3(), qG = new THREE.Quaternion(), ZF = new THREE.Vector3(0, 0, 1);
@@ -555,7 +574,7 @@ function resize() { renderer.getDrawingBufferSize(DB); rtS.setSize(DB.x, DB.y); 
 
 /* ---------- loop: the archive calls frame() while this side is on screen ---------- */
 const V = 34;                                       // ground speed, m/s: every card moves at it, perspective does the rest
-const PAN = 6.4, clampP = v => Math.max(-PAN, Math.min(PAN, v));
+const PAN = HALL - 5, clampP = v => Math.max(-PAN, Math.min(PAN, v));
 const sunP = new THREE.Vector3(); let t = +(opts.t || 0), dist = t * V, cx = 0, tx = 0, smx = 0, smy = 0, moving = !reduce && !opts.still, speed = moving ? 1 : 0;
 const inMats = [];
 const E3 = u => u * u * (3 - 2 * u);
@@ -566,13 +585,13 @@ function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0, ax = .3, ay = 0, f
   speed += ((moving ? 1 : 0) - speed) * Math.min(1, dt * 1.2); dist += V * speed * dt;
   cards.forEach(c => c.U.uOff.value = (dist / c.wM) % 1);
   limbU.uSpin.value = -(dist / 40000) % 6.283; TIME.value = t;
-  if (drone) { const u = (t * .07) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-9 + p * 18, 0, 1.45 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
+  if (drone) { const u = (t * .016) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-40 + p * 80, 0, 1.45 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
   if (board) board.material.map.offset.x = (t * .05) % 1;
   liveDeck(dt);
   flick.material.color.setScalar(reduce || (Math.sin(t * 23) > -.2 && Math.sin(t * 3.1) > -.6) ? .95 : .08);
-  if (icom && icom.crack && !reduce) strips.forEach((s2, i) => i !== 2 && s2.material.color.setScalar(Math.random() < .25 ? .55 : .95)); else if (icom) strips.forEach((s2, i) => i !== 2 && i !== 6 && s2.material.color.setScalar(.95));
+  if (icom && icom.crack && !reduce) strips.forEach((s2, i) => !DEAD.has(i) && Math.abs(s2.position.x) < 20 && s2.material.color.setScalar(Math.random() < .25 ? .55 : .95)); else if (icom) strips.forEach((s2, i) => !DEAD.has(i) && i !== FLK && s2.material.color.setScalar(.95));
   const ks = 1 - Math.pow(.006, dt);
-  if (robot) { tx = clampP(robot.x * .85); stepCombat(dt, ax, ay, fire && k < .05, k < .05 ? w : 0); }
+  if (robot) { tx = clampP(robot.x); stepCombat(dt, ax, ay, fire && k < .05, k < .05 ? w : 0); }
   cx += (tx - cx) * Math.min(1, dt * 6); smx += (mx - smx) * ks; smy += (my - smy) * ks;
   const e = E3(Math.max(0, Math.min(1, k)));
   cam.position.set(cx + smx * .5 * (1 - e), 2.45 - smy * .25 * (1 - e) - .3 * e, 10.6 - 7.6 * e); cam.lookAt(cx + smx * .12 * (1 - e), 2.15, 0);
