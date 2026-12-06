@@ -6,7 +6,7 @@
 'use strict';
 const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></canvas><div class="vig"></div><canvas id="fx" aria-hidden="true"></canvas>
 <div class="frm" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
-<div id="load" role="status"><div class="ld"><p><span>フルティガ FRUTIGER INDUSTRIES // CRYO DECK 01</span><span class="jp2">漢字保管庫</span></p><b id="ldN">00<small>%</small></b><div class="bar"><u id="ldB"></u></div><p><span id="ldT">waking the deck</span><span>2,136 capsules</span></p></div></div>
+<div id="load" role="status"><div class="stg" id="ldS" title="click to skip"></div><div class="ld"><p><span>フルティガ FRUTIGER INDUSTRIES // CRYO DECK 01</span><span class="jp2">漢字保管庫</span></p><b id="ldN">00<small>%</small></b><div class="bar"><u id="ldB"></u></div><p><span id="ldT">waking the deck</span><span>2,136 capsules</span></p></div></div>
 <div class="top">
   <div class="title"><b>Kanji Archive<sup>フルティガ · DECK 01</sup><sup class="gst" id="gst" hidden title="A read-only view of this archive: nothing you do here changes it">GUEST · READ-ONLY</sup></b><span>Frutiger Industries archival div. · 2,136 jōyō kanji · <em>[?dormant] [%stasis] [$awake] [!tarnished]</em></span></div>
   <div class="read" id="read" aria-live="off"></div>
@@ -67,6 +67,9 @@ let alive = true, renderer = null;
 const C = q('c'), FX = q('fx'), fx = FX.getContext('2d'), loadEl = q('load');
 try { renderer = new THREE.WebGLRenderer({ canvas: C, antialias: false, powerPreference: 'high-performance' }); } catch (e) { q('err').style.display = 'grid'; loadEl.remove(); return api; }
 const ldN = q('ldN'), ldB = q('ldB'), ldT = q('ldT');
+// the フルティガ logo sting plays on the loading screen; the deck opens once it has landed and the data is in (click skips ahead)
+const sting = window.FrutigerSting ? FrutigerSting.mount(q('ldS'), { reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
+loadEl.addEventListener('click', () => sting && sting.skip());
 let ldShown = 0, ldGoal = 0;
 const ldStep = () => { if (!alive || !loadEl.isConnected) return; ldShown += (ldGoal - ldShown) * .18; if (ldGoal - ldShown < .002) ldShown = ldGoal;
   ldN.firstChild.nodeValue = String(Math.round(ldShown * 100)).padStart(2, '0'); ldB.style.setProperty('--p', ldShown.toFixed(3)); if (ldShown < 1) requestAnimationFrame(ldStep); };
@@ -95,7 +98,7 @@ return api;
 
 function build() {
 progress(1, 'deck online');
-setTimeout(() => { loadEl.classList.add('out'); setTimeout(() => loadEl.remove(), 600); }, 260);
+(sting ? sting.ready : Promise.resolve()).then(() => setTimeout(() => { if (!alive) return; loadEl.classList.add('out'); setTimeout(() => { if (sting) sting.stop(); loadEl.remove(); }, 600); }, sting ? 700 : 260));
 const maxDpr = Math.min(devicePixelRatio, cfg.maxDpr || 2); let dpr = Math.min(maxDpr, 1.5), ema = 16, tune = 0;   // start at 1.5x at most; earns more only with headroom
 const reduceM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(dpr);
