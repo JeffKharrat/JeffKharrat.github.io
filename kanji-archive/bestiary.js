@@ -131,7 +131,7 @@ function animator(cards, base) {
     if (o.b === 1) {
       const sh = A.A1[o.id], a = sh.anims[c.row], gy = sh.ground || 230, n = a.frames; let f = Math.floor(t * a.fps);
       if (!a.loop) { if (f >= n + a.fps * .7) { c.t0 = now; f = 0; } f = Math.min(n - 1, f); } else f %= n;
-      const s = Math.min(W / 256 * 1.12, H * .9 / (gy - 95)), q = im.naturalWidth / 2048, X = W / 2, Y = H * .9;
+      const s = Math.min(W / 256 * 1.12, H * .9 / (gy - 72)), q = im.naturalWidth / 2048, X = W / 2, Y = H * .9;
       x.save(); x.translate(X, 0); x.scale(-1, 1);
       x.drawImage(im, f * 256 * q, a.row * 256 * q, 256 * q, 256 * q, -128 * s, Y - gy * s, 256 * s, 256 * s); x.restore();
       (a.plates[f] || []).forEach((p, i) => glyph1(x, o.parts && i ? o.parts[i - 1] : o.k, X - (p[0] - 128) * s, Y + (p[1] - gy) * s, p[2] * s, p[3]));
