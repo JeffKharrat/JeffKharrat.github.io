@@ -6,7 +6,8 @@
    The accent is only on the Line, the train and the build front.
 
    MoonHolo(canvas, { hoverEl, accent, build, still })
-     hoverEl  element whose hover / focus / tap shows the labels and speeds the train up (default: the canvas's parent)
+     hoverEl  element whose hover / focus / tap zooms into the train (a close-up from outside, running past the city)
+              and shows the labels (default: the canvas's parent)
      accent   function returning a CSS colour string (read every half second), or a colour string
      build    start empty and scan in (true) or start built (false). Call .build(1) / .build(0) to run it.
    Returns the same shape as LookdevBall: { build(v), hover(v), variant(), get built, draw(now), set(b, h), destroy() }. */
@@ -47,7 +48,8 @@
     const buf = document.createElement('canvas'), bx = buf.getContext('2d'), gh = document.createElement('canvas'), gx = gh.getContext('2d');
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let acc = [74, 91, 255], ink = [238, 240, 244], accT = 0;
-    const st = { build: o.build === false ? 1 : 0, buildTo: o.build === false ? 1 : 0, hover: 0, hoverTo: 0, last: 0 };
+    const st = { build: o.build === false ? 1 : 0, buildTo: o.build === false ? 1 : 0, hover: 0, hoverTo: 0, zoom: 0, last: 0 };
+    let lastHp = null;
     let spin = 0.9, run = 0, raf = 0, alive = true, visible = true;
     let shear = { until: 0 }, nextShear = 0, cycle = 4812, lastLap = 0;
 
@@ -172,6 +174,123 @@
       return { cx, cy, r, hp, lw };
     }
 
+
+    /* ---------- close-up: hover zooms into the train, seen from outside, running past the city ----------
+       World: the track runs along +x on a deck 420 m up; the camera rides beside the train's window side. */
+    const CH = { s: 0 };
+    const cell = i => { let h = (i * 374761393 + 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296); };
+    function chase(g, W, H, a, dolly) {
+      const s = CH.s, F = W * (0.55 + 0.3 * dolly), lw = Math.max(1, W / 320);
+      const yaw = 0.95, pit = -0.07;
+      const cam = [s - 70, 452, -64];
+      const f = [Math.cos(pit) * Math.cos(yaw), Math.sin(pit), Math.cos(pit) * Math.sin(yaw)];
+      let r = [f[2], 0, -f[0]]; const rl = Math.hypot(r[0], r[2]); r = [r[0] / rl, 0, r[2] / rl];
+      const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+      const C = p => { const d = [p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]]; return [d[0] * r[0] + d[1] * r[1] + d[2] * r[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * f[0] + d[1] * f[1] + d[2] * f[2]]; };
+      const S = c => [W / 2 + F * c[0] / c[2], H * 0.46 - F * c[1] / c[2]];
+      const NEAR = 3;
+      /* polygon in world space → clipped screen path (null if fully behind) */
+      const poly = pts => {
+        const cs = pts.map(C), out = [];
+        for (let i = 0; i < cs.length; i++) {
+          const A = cs[i], B = cs[(i + 1) % cs.length], ina = A[2] >= NEAR, inb = B[2] >= NEAR;
+          if (ina) out.push(A);
+          if (ina !== inb) { const t = (NEAR - A[2]) / (B[2] - A[2]); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, NEAR]); }
+        }
+        if (out.length < 3) return null;
+        return out.map(S);
+      };
+      const path = (sp, close) => { g.beginPath(); sp.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); if (close) g.closePath(); };
+      const seg = (p, q) => { const sp = poly([p, q, q]); if (!sp) return; g.beginPath(); g.moveTo(sp[0][0], sp[0][1]); g.lineTo(sp[1][0], sp[1][1]); g.stroke(); };
+      const fog = z => Math.max(0.12, Math.min(1, 1.25 - z / 2600));
+      const TILE = [5, 6, 8];
+      /* a box: x0..x1, y0..y1, z0..z1; only faces turned to the camera */
+      const box = (x0, x1, y0, y1, z0, z1, col, alpha, floors) => {
+        const faces = [
+          [[0, 0, -1], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], z0],
+          [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], z1],
+          [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], x0],
+          [[1, 0, 0], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], x1],
+          [[0, 1, 0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], y1]];
+        faces.forEach(([n, pts]) => {
+          const c = pts[0], v = (c[0] - cam[0]) * n[0] + (c[1] - cam[1]) * n[1] + (c[2] - cam[2]) * n[2];
+          if (v >= 0) return;
+          const sp = poly(pts); if (!sp) return;
+          path(sp, true); g.fillStyle = rgba(TILE, a); g.fill();
+          g.lineWidth = lw * 0.8; g.strokeStyle = rgba(col, alpha * a); g.stroke();
+          if (floors && n[1] === 0) {
+            g.lineWidth = lw * 0.5; g.strokeStyle = rgba(col, alpha * 0.35 * a);
+            for (let y = y0 + floors; y < y1 - 4; y += floors) {
+              const q = n[2] ? [[x0 + 2, y, pts[0][2]], [x1 - 2, y, pts[0][2]]] : [[pts[0][0], y, z0 + 2], [pts[0][0], y, z1 - 2]];
+              seg(q[0], q[1]);
+            }
+          }
+        });
+      };
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      /* sky: the host giant, banded */
+      const gx0 = W * 0.18, gy0 = H * 0.05, gr = W * 0.42;
+      g.lineWidth = lw * 0.7; g.strokeStyle = rgba(ink, 0.3 * a); g.setLineDash([lw * 1.5, lw * 4]);
+      g.beginPath(); g.arc(gx0, gy0, gr, 0, TAU); g.stroke(); g.setLineDash([]);
+      for (let i = -3; i <= 3; i++) { const yy = gy0 + i * gr / 4, hw = Math.sqrt(Math.max(0, gr * gr - (yy - gy0) ** 2)); g.beginPath(); g.moveTo(gx0 - hw, yy); g.quadraticCurveTo(gx0, yy + gr * 0.06, gx0 + hw, yy); g.strokeStyle = rgba(ink, 0.12 * a); g.stroke(); }
+      /* horizon (curved) and ground lines far below */
+      g.lineWidth = lw * 0.8; g.strokeStyle = rgba(ink, 0.45 * a); g.beginPath();
+      for (let k = -1.2; k <= 2.6; k += 0.1) { const d = [Math.cos(k + yaw - 1), 0, Math.sin(k + yaw - 1)], dist = 60000, drop = dist * dist / (2 * 318000);
+        const sp = S(C([cam[0] + d[0] * dist, -drop, cam[2] + d[2] * dist])); k === -1.2 ? g.moveTo(sp[0], sp[1]) : g.lineTo(sp[0], sp[1]); }
+      g.stroke();
+      g.strokeStyle = rgba(ink, 0.14 * a); g.setLineDash([lw * 2, lw * 5]);
+      [250, 700, 1600].forEach(z => seg([s - 400, 0, z], [s + 9000, 0, z]));
+      g.setLineDash([]);
+      /* the city: one cell every 45 m along the line, towers on the far side and a few on the near side */
+      const items = [];
+      const i0 = Math.floor((s - 500) / 45), i1 = Math.floor((s + 4200) / 45);
+      for (let i = i0; i <= i1; i++) {
+        const R = cell(i), x = i * 45;
+        if (R() < 0.6) { const z = 110 + Math.pow(R(), 1.4) * 1700, w = 26 + R() * 44, d = 26 + R() * 44, h = [150, 260, 380, 470, 560, 700][Math.floor(R() * 6)] + R() * 60;
+          items.push({ x0: x, x1: x + w, z0: z, z1: z + d, h, fl: 18 }); }
+        if (R() < 0.07) { const z = -420 - R() * 500, w = 24 + R() * 30; items.push({ x0: x, x1: x + w, z0: z, z1: z + w, h: 300 + R() * 260, fl: 0 }); }
+      }
+      /* HQ every 6 km: the Spire on the far side and a gate frame over the track */
+      const hq = Math.round(s / 6000) * 6000 + 1500;
+      if (hq > s - 900 && hq < s + 5000) {
+        items.push({ x0: hq, x1: hq + 380, z0: 90, z1: 560, h: 1500, fl: 60, hq: true });
+        items.push({ x0: hq + 120, x1: hq + 150, z0: -30, z1: 90, h: 492, y0: 452, hq: true });
+        items.push({ x0: hq + 120, x1: hq + 150, z0: -44, z1: -30, h: 492, hq: true });
+      }
+      items.forEach(o => { const c = C([(o.x0 + o.x1) / 2, (o.h) / 2, (o.z0 + o.z1) / 2]); o.d = c[2]; });
+      items.sort((p, q) => q.d - p.d);
+      const drawItem = o => { if (o.d < -200) return; box(o.x0, o.x1, o.y0 || 0, o.h, o.z0, o.z1, o.hq ? acc : ink, o.hq ? 1 : fog(o.d), o.fl); };
+      /* far side first, then the track and train, then anything on the near side */
+      items.filter(o => o.z0 > 0).forEach(drawItem);
+      /* pylons and deck */
+      g.lineWidth = lw; g.strokeStyle = rgba(ink, 0.6 * a);
+      for (let x = Math.floor((s - 300) / 90) * 90; x < s + 3600; x += 90) { seg([x, 412, 0], [x, 0, 0]); }
+      box(s - 1200, s + 7000, 412, 420, -6.5, 6.5, ink, 0.8, 0);
+      g.strokeStyle = rgba(acc, 0.9 * a); g.lineWidth = lw * 1.2; seg([s - 1200, 420.4, -2], [s + 7000, 420.4, -2]); seg([s - 1200, 420.4, 2], [s + 7000, 420.4, 2]);
+      /* the train: 3.6 km, window side to us, head chamfered */
+      const T0 = s - 3600, T1 = s, y0 = 421, y1 = 427.2, z0 = -5;
+      const side = poly([[T0, y0, z0], [T1 - 9, y0, z0], [T1, y0 + 1.4, z0 + 1], [T1, y0 + 2.6, z0 + 1], [T1 - 14, y1, z0], [T0, y1, z0]]);
+      const top = poly([[T0, y1, z0], [T1 - 14, y1, z0], [T1 - 14, y1, -z0], [T0, y1, -z0]]);
+      if (top) { path(top, true); g.fillStyle = rgba(TILE, a); g.fill(); g.fillStyle = rgba(acc, 0.12 * a); g.fill(); g.lineWidth = lw; g.strokeStyle = rgba(acc, a); g.stroke(); }
+      if (side) { path(side, true); g.fillStyle = rgba(TILE, a); g.fill(); g.lineWidth = lw * 1.4; g.strokeStyle = rgba(ink, a); g.stroke(); }
+      g.lineWidth = lw * 1.6; g.strokeStyle = rgba(acc, a); seg([T0, y0 + 0.7, z0 - 0.05], [T1 - 8, y0 + 0.7, z0 - 0.05]);
+      /* window bays (4 m on 6.4 m) and car seams near the camera */
+      g.lineWidth = lw * 0.8;
+      for (let x = T1 - 22; x > Math.max(T0, s - 420); x -= 6.4) {
+        const wq = poly([[x, 422.6, z0 - 0.05], [x + 4, 422.6, z0 - 0.05], [x + 4, 425.6, z0 - 0.05], [x, 425.6, z0 - 0.05]]);
+        if (wq) { path(wq, true); g.fillStyle = rgba(ink, 0.16 * a); g.fill(); g.strokeStyle = rgba(ink, 0.85 * a); g.stroke(); }
+      }
+      g.strokeStyle = rgba(ink, 0.5 * a);
+      for (let x = T1 - 18; x > Math.max(T0, s - 1500); x -= 26) seg([x, y0, z0 - 0.05], [x, y1, z0 - 0.05]);
+      /* head light */
+      const hl = poly([[T1 - 1, y0 + 1.8, z0 + 0.9], [T1, y0 + 1.8, z0 + 1], [T1, y0 + 2.2, z0 + 1]]);
+      if (hl) { g.fillStyle = rgba(ink, a); g.beginPath(); g.arc(hl[1][0], hl[1][1], lw * 2.2, 0, TAU); g.fill(); }
+      items.filter(o => o.z0 <= 0).forEach(drawItem);
+      /* speed streaks */
+      g.strokeStyle = rgba(ink, 0.18 * a); g.lineWidth = lw * 0.6;
+      for (let i = 0; i < 6; i++) { const R = cell(Math.floor(s / 30) + i * 7), yy = H * (0.15 + R() * 0.7), xx = (1 - ((s / 30 + i * 0.37) % 1)) * W * 1.4 - W * 0.2; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + W * 0.18, yy); g.stroke(); }
+    }
+
     function draw(now) {
       size(); readColours(now);
       const W = canvas.width, H = canvas.height; if (!W || !H) return;
@@ -179,13 +298,24 @@
       const quiet = still.matches;
       if (quiet) { st.build = st.buildTo; st.hover = st.hoverTo; }
       else { st.build = step(st.build, st.buildTo, dt); st.hover = step(st.hover, st.hoverTo, dt); }
-      if (!quiet) { spin += SPIN * dt / 1000; run += RUN * (1 + 1.2 * st.hover) * dt / 1000; }
+      st.zoom = quiet ? st.hoverTo : (st.zoom < st.hoverTo ? Math.min(st.hoverTo, st.zoom + dt / 1300) : Math.max(st.hoverTo, st.zoom - dt / 900));
+      if (!quiet) { spin += SPIN * dt / 1000; run += RUN * (1 + 1.2 * st.hover) * dt / 1000; if (st.zoom > 0) CH.s += 125 * dt / 1000; }
       const lapF = ((run % TAU) + TAU) % TAU / TAU, lap = Math.floor(run / TAU);
       if (lap !== lastLap) { cycle += lap - lastLap; lastLap = lap; }
 
       /* scene into the buffer */
       bx.setTransform(1, 0, 0, 1, 0, 0); bx.clearRect(0, 0, W, H);
-      const s = scene(bx, W, H, 1);
+      const zz = st.zoom, sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+      const ez = zz * zz * zz, ga = 1 - sm(0.5, 0.82, zz), ca = sm(0.55, 0.95, zz);
+      let s = { hp: [0, 0, -1], lw: 1 };
+      if (ga > 0.001) {
+        /* the globe; while zooming it scales up around the train's head */
+        const fx = lastHp ? lastHp[0] : W / 2, fy = lastHp ? lastHp[1] : H / 2, k = 1 + 9 * ez;
+        bx.save(); bx.translate(W / 2 + (fx - W / 2) * (1 - ez), H / 2 + (fy - H / 2) * (1 - ez)); bx.scale(k, k); bx.translate(-fx, -fy);
+        s = scene(bx, W, H, ga); bx.restore();
+        if (zz < 0.02) lastHp = s.hp[2] >= 0 ? [s.hp[0], s.hp[1]] : [W / 2, H / 2];
+      }
+      if (ca > 0.001) { bx.save(); bx.globalAlpha = 1; chase(bx, W, H, ca, sm(0.55, 1, zz)); bx.restore(); }
 
       /* labels (hover) */
       if (st.hover > 0.01) {
@@ -197,7 +327,8 @@
         bx.fillStyle = rgba(ink, 0.6 * a);
         bx.fillText('NEXT ' + nx[1], W * 0.09, H * 0.13 + fs * 1.25);
         bx.textAlign = 'right'; bx.fillText('CYCLE ' + cycle.toLocaleString('en-US'), W * 0.91, H * 0.93); bx.textAlign = 'left';
-        if (s.hp[2] >= 0) {
+        if (zz > 0.6) { bx.fillStyle = rgba(acc, a); bx.fillText('ARCHIVE TRAIN \u00B7 250 km/h', W * 0.09, H * 0.13 + fs * 2.5); }
+        else if (s.hp[2] >= 0 && zz < 0.15) {
           bx.strokeStyle = rgba(acc, a); bx.lineWidth = s.lw * 0.8;
           bx.beginPath(); bx.moveTo(s.hp[0], s.hp[1]); bx.lineTo(s.hp[0] + W * 0.06, s.hp[1] - H * 0.08); bx.lineTo(s.hp[0] + W * 0.2, s.hp[1] - H * 0.08); bx.stroke();
           bx.fillStyle = rgba(acc, a); bx.fillText('ARCHIVE', s.hp[0] + W * 0.07, s.hp[1] - H * 0.08 - fs * 0.35);
