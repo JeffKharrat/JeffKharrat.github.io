@@ -1,26 +1,28 @@
 /* Kanji Archive: a cryo-deck corridor holding the 2,136 jōyō kanji.
    KanjiArchive.start(root, cfg) builds it inside `root`; the returned object's stop() frees the renderer and listeners.
-   cfg: base (asset url prefix), live ({deck, kanji:{k:{s,d,i,t,w}}} from Anki, else sample states), startX, onExit, onPos(x), onBrowse(kanji). */
+   cfg: base (asset url prefix), live ({deck, kanji:{k:{s,d,i,t,w}}} from Anki, else sample states), startX, onExit, onPos(x), onBrowse(kanji),
+   guest (read-only view: no drill), idle (seconds without input before the unit starts its patrol, 0 = never), busy() (true while a page dialog is open). */
 (function () {
 'use strict';
 const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></canvas><div class="vig"></div><canvas id="fx" aria-hidden="true"></canvas>
 <div class="frm" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
 <div id="load" role="status"><div class="ld"><p><span>紅葉工業 KŌYŌ INDUSTRIES // CRYO DECK 01</span><span class="jp2">漢字保管庫</span></p><b id="ldN">00<small>%</small></b><div class="bar"><u id="ldB"></u></div><p><span id="ldT">waking the deck</span><span>2,136 capsules</span></p></div></div>
 <div class="top">
-  <div class="title"><b>Kanji Archive<sup>紅葉工業 · DECK 01</sup></b><span>Kōyō Industries archival div. · 2,136 jōyō kanji · <em>[?dormant] [%stasis] [$awake] [!tarnished]</em></span></div>
+  <div class="title"><b>Kanji Archive<sup>紅葉工業 · DECK 01</sup><sup class="gst" id="gst" hidden title="A read-only view of this archive: nothing you do here changes it">GUEST · READ-ONLY</sup></b><span>Kōyō Industries archival div. · 2,136 jōyō kanji · <em>[?dormant] [%stasis] [$awake] [!tarnished]</em></span></div>
   <div class="read" id="read" aria-live="off"></div>
 </div>
 <div class="jp" aria-hidden="true"><span>漢</span><span>字</span><span>保</span><span>管</span><span>庫</span><small>cryo archive</small></div>
 <div class="tick" aria-hidden="true"><div id="tickT"></div></div>
 <div id="leg"><h4>MODULE KIT</h4></div>
 <div id="tip"></div>
+<div id="pat" aria-live="polite"><b>+ Patrol +</b><em id="patS">Unit 01 on rounds</em><span>click or press any key to take over</span></div>
 <div id="ban" aria-hidden="true"><div class="bx"><div class="bi" id="banI"></div><div class="bt"><b id="banJ"></b><span id="banS"></span></div></div><div class="bs"></div></div>
 <div class="ctl">
   <div class="grp" id="kaExitG"><span><i>00</i>Anki</span><div class="row"><button id="kaExit">← Decks</button><button id="kaLoad" title="Load a kanji-state.json made by anki_export.py, or drop the file anywhere on the page">Load deck</button><button id="kaClear" title="Forget the loaded deck and show sample states">Sample</button><button id="kaSave" title="Your purge drill progress: export, import, or keep it synced to GitHub">Save</button></div></div>
   <div class="grp"><span><i>01</i>Wing</span><div class="row" id="gWing"></div></div>
   <div class="grp map"><span id="mapL"><i>02</i>Deck</span><div id="map" role="slider" aria-label="Position along the deck" tabindex="0"></div></div>
   <div class="grp" id="gUnitG"><span><i>03</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
-    <button data-u="follow" aria-pressed="true" title="The maintenance unit follows the cursor along the deck">Follow</button><button data-u="dock" aria-pressed="false" title="Send the unit back to its charging dock">Dock</button><button data-u="find" title="Move the view to the unit">Find</button></div></div>
+    <button data-u="follow" aria-pressed="true" title="The maintenance unit follows the cursor along the deck">Follow</button><button data-u="dock" aria-pressed="false" title="Send the unit back to its charging dock">Dock</button><button data-u="patrol" aria-pressed="false" title="Let the unit do its rounds on its own, checking capsules, with the view following it. Starts by itself after a minute without input.">Patrol</button><button data-u="find" title="Move the view to the unit">Find</button></div></div>
 </div>
 <div id="term" hidden><div class="tp" role="dialog" aria-modal="true" aria-labelledby="tH">
   <div class="th"><div class="id" id="tId">N5</div><div class="tt"><h2 id="tH"></h2><p id="tS"></p></div><div class="bc" aria-hidden="true"></div><button class="drl" id="tDrill" type="button" title="Fight the errata leaking from this wing: mouse only, meaning first">▶ Purge drill</button><button class="x" id="tX" aria-label="Close terminal">✕ Close</button></div>
@@ -46,6 +48,8 @@ root.id = 'ka-root'; root.innerHTML = MARKUP;
   if (!g.querySelector('button')) g.remove();
   function q0(id) { return root.querySelector('#' + id); } }
 const api = { stop, snapshot: () => null };
+const GUEST = !!cfg.guest;
+if (GUEST) { root.classList.add('guest'); root.querySelector('#gst').hidden = false; }
 const WINGS = [
   { id: 'N5', jp: '第五区画', col: '#D4FF2A', awake: .72, tarn: .32 },
   { id: 'N4', jp: '第四区画', col: '#FF2E6E', awake: .52, tarn: .26 },
@@ -1180,12 +1184,78 @@ const RL = new THREE.Vector3(), PL = new THREE.Vector2();
 // x on the walking lane under a screen point
 function laneX(sx, sy) { PL.set(sx / innerWidth * 2 - 1, -(sy / innerHeight * 2 - 1)); ray.setFromCamera(PL, cam); const o = ray.ray.origin, d = ray.ray.direction; return o.x + d.x * (LANE - o.z) / (Math.abs(d.z) > 1e-4 ? d.z : -1e-4); }
 const gU = q('gUnit'), uSt = q('uSt');
-function unitBtns() { if (!robot) return; for (const b of gU.children) if (b.dataset.u !== 'find') b.setAttribute('aria-pressed', b.dataset.u === 'follow' ? robot.following : robot.mode === 'dock' || robot.mode === 'todock'); }
+function unitBtns() { if (!robot) return; for (const b of gU.children) { const u = b.dataset.u; if (u !== 'find') b.setAttribute('aria-pressed', u === 'patrol' ? !!patrol : patrol ? false : u === 'follow' ? robot.following : robot.mode === 'dock' || robot.mode === 'todock'); } }
 if (!robot) q('gUnitG').remove();
 else gU.onclick = e => { const b = e.target.closest('button'); if (!b) return; const u = b.dataset.u;
+  if (u === 'patrol') { if (patrol) stopPatrol(); else if (performance.now() - patStop > 450) startPatrol(); unitBtns(); return; }
   if (u === 'follow') robot.follow(!robot.following); else if (u === 'dock') { robot.dock(); target = clampX(DOCKX + 3.5); } else target = clampX(robot.x);
   unitBtns(); glitch(.2); };
 if (robot && cfg.robot && cfg.robot.glb) robot.loadModel(base + cfg.robot.glb, cfg.robot.map, cfg.robot).catch(e => console.warn('robot model:', e.message));
+
+
+/* ================= patrol: the unit does its rounds on its own and the view follows it ================= */
+// it strolls along its wing, stops at a capsule now and then to scan it (sometimes unsealing it, sometimes showing its card),
+// and every few stops takes a vault gate to another wing. Any click, key or wheel hands control back.
+const IDLE = cfg.idle ?? 60;
+let patrol = null, idleT = 0, patStop = 0;
+const patS = q('patS');
+const wingAt = x => { const m = MODS[firstMod(x)]; return m.wing ?? (m.type === 'lobby' ? 0 : 4); };
+function startPatrol() {
+  if (!robot || patrol || drilling || exiting) return;
+  if (isOpen(term)) closeTerm(); if (isOpen(card)) closeCard();
+  patrol = { follow: robot.following, dir: 1, ph: 'pick', t: 0, stops: 0, next: 3 + (Math.random() * 4 | 0), p: null, card: false, open: false, x: 0, wi: wingAt(robot.x) };
+  robot.follow(false); root.classList.add('patrol'); unitBtns(); glitch(.25);
+}
+function stopPatrol() {
+  if (!patrol) return; const P = patrol; patrol = null; patStop = performance.now(); idleT = 0;
+  if (P.card && (isOpen(card) || cardT)) closeCard(); else if (P.open) capGoal(P.p, 0);
+  robot.release(); if (P.follow) robot.follow(true); else robot.goTo(robot.x);
+  root.classList.remove('patrol'); unitBtns(); uStLast = '';
+}
+function endStop(P) {
+  if (P.card) { if (isOpen(card) || cardT) closeCard(); } else { if (P.open) capGoal(P.p, 0); robot.release(); }
+  P.p = null; P.card = P.open = false; P.stops++; P.ph = 'pause'; P.t = rr2(.5, 1.8);
+}
+function patrolStep(dt) {
+  const P = patrol; P.t -= dt;
+  if (P.ph === 'pick') {
+    if (P.stops >= P.next) {   // through a vault gate into another wing: a fast run, the view jumps with it
+      P.stops = 0; P.next = 3 + (Math.random() * 5 | 0);
+      let w = P.wi; while (w === P.wi) w = Math.random() * 5 | 0;
+      P.wi = w; P.x = WSTART[w] + rr2(9, Math.min(140, WEND[w] - WSTART[w] - 9)); P.dir = Math.random() < .5 ? -1 : 1;
+      robot.goTo(P.x); target = clampX(P.x); P.ph = 'warp'; P.t = 6; return;
+    }
+    if (Math.random() < .15) P.dir *= -1;
+    const list = byWing[P.wi], rx = robot.x, ahead = d => list.filter(p => { const g = (p.cx - rx) * d; return g > 2.5 && g < 14; });
+    let c = ahead(P.dir); if (!c.length) { P.dir *= -1; c = ahead(P.dir); }
+    if (!c.length) { let b = list[0]; for (const p of list) if (Math.abs(p.cx - rx) < Math.abs(b.cx - rx)) b = p; c = [b]; P.dir = Math.sign(b.cx - rx) || 1; }
+    // untended capsules draw the unit's attention
+    const wt = c.map(p => p.state === 3 ? 4 : p.state === 2 ? 1.5 : 1); let r = Math.random() * wt.reduce((a, b) => a + b, 0), i = 0;
+    while (i < c.length - 1 && (r -= wt[i]) > 0) i++;
+    P.p = c[i]; robot.stroll(P.p.cx + .98, rr2(1.05, 1.45)); P.ph = 'walk'; P.t = 40;
+  } else if (P.ph === 'walk') {
+    if (Math.abs(robot.x - (P.p.cx + .98)) < .3 || P.t <= 0) {
+      const roll = Math.random(); robot.tend(P.p, .9); P.ph = 'scan'; P.t = rr2(2.8, 4.6);
+      if (roll < .15) { P.card = true; P.t = rr2(5.5, 7.5); openCard(P.p); }
+      else if (roll < .5) { P.open = true; capGoal(P.p, 1); }
+    }
+  } else if (P.ph === 'scan') {
+    if (robot.status === 'working') { U.uFocus.value = P.p.i; focusT = .25; }   // the scan light sweeps while it works
+    if (P.t <= 0) endStop(P);
+  } else if (P.ph === 'pause') { if (P.t <= 0) P.ph = 'pick'; }
+  else if (P.ph === 'warp') { if ((Math.abs(robot.x - P.x) < .6 && robot.speed < .4) || P.t <= 0) { P.ph = 'pause'; P.t = rr2(.8, 1.6); } }
+  if (P.ph !== 'warp' && !cardT && !isOpen(card)) target = clampX(robot.x + P.dir * .9);
+  const s = P.ph === 'scan' ? (P.card ? 'reading ' + P.p.k : 'scanning ' + WINGS[P.p.wi].id + '-' + P.p.num) : P.ph === 'warp' ? 'heading to wing ' + WINGS[P.wi].id : 'on rounds in ' + WINGS[P.wi].id;
+  if (patS.textContent !== 'Unit 01 ' + s) patS.textContent = 'Unit 01 ' + s;
+}
+// any input counts as presence; while patrolling, a press, key or wheel only takes control back and does nothing else
+const poke = e => { idleT = 0; if (!patrol || e.type === 'pointermove') return; stopPatrol(); if (e.type === 'wheel') e.preventDefault(); e.stopPropagation(); };
+on(window, 'pointerdown', poke, true); on(window, 'keydown', poke, true); on(window, 'pointermove', poke, true); on(window, 'wheel', poke, { capture: true, passive: false });
+function idleStep(dt) {
+  if (patrol) { patrolStep(dt); return; }
+  if (!robot || !IDLE || !entered || drilling || exiting || isOpen(term) || isOpen(card) || document.hidden || cfg.busy?.()) { idleT = 0; return; }
+  if ((idleT += dt) > IDLE) startPatrol();
+}
 
 /* ================= purge drill (purge.js): launched from a wing terminal, fought in that wing's corridor with the unit ================= */
 let drilling = null;
@@ -1194,13 +1264,13 @@ const purge = window.KoyoPurge ? KoyoPurge.create({ root, base, reduce: reduceM,
   glitch: a => glitch(a), flashPod: i => { U.uFocus.value = i; focusT = 1.6; },
   onClear: k => refreshDrill(k), stateOf: k => { const p = PODS.find(x => x.k === k); return p ? p.state : 0; },
   onEnd: () => endDrill() }) : null;
-if (!purge) q('tDrill').remove();
+if (!purge || GUEST) q('tDrill').remove();
 // a save merged from another browser: recount certification without restarting the corridor
 function refreshDrill(k) { for (const p of k ? PODS.filter(x => x.k === k) : PODS) { const was = p.ul; drillOf(p); if (was !== p.ul) { const sl = podSlot.get(p.i); if (sl != null) drawSlot(sl, p); } } winX = -1e9; }
 api.certs = () => refreshDrill();
 on(window, 'errata:unlock', e => refreshDrill(e.detail.k));
 function startDrill(wi) {
-  if (!purge) return; const tm = TERMS.find(o => o.wi === wi); closeTerm();
+  if (!purge || GUEST) return; stopPatrol(); const tm = TERMS.find(o => o.wi === wi); closeTerm();
   drilling = { wi, x: clampX(tm.x + 7.6), follow: robot ? robot.following : false };
   target = drilling.x; root.classList.add('drill'); tip.style.display = 'none'; glitch(.5);
   if (robot) { robot.follow(false); robot.goTo(drilling.x - 3.6); }
@@ -1211,7 +1281,7 @@ function endDrill() {
   if (robot && drilling.follow) robot.follow(true);
   const wi = drilling.wi; drilling = null; openTerm(wi);
 }
-q('tDrill').onclick = () => startDrill(openWing);
+if (q('tDrill')) q('tDrill').onclick = () => startDrill(openWing);
 
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
@@ -1226,7 +1296,7 @@ renderer.setAnimationLoop(() => {
     if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); sizeRT(); } tune = 0; }
   // long trips (wing buttons, map, locate) are timed ease-in-out moves that arrive in under a second at any distance;
   // short ones (wheel, drag, arrows) follow closely with a gentle speed cap, so input is tracked without a whip
-  if (drilling) target = drilling.x;
+  if (drilling) target = drilling.x; else idleStep(Math.min(raw, .25));
   const gap = target - cx, px = cx;
   if (tw && target !== tw.b) { if (Math.abs(gap) <= TWMIN) tw = null; else tw.b = target; }
   if (!tw && !reduce && Math.abs(gap) > TWMIN) { const d = Math.abs(gap); tw = { a: cx, b: target, t: 0, d: Math.min(.8, .3 + Math.sqrt(d) * .03) }; if (d > 150) glitch(.5); }
@@ -1254,9 +1324,9 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 8; j++) { const l = nl[j]; if (l) U.uL.value[j].set(l.x, l.y, l.z, l.k); else U.uL.value[j].set(0, -50, 0, 0); }
   if (robot) {
     const half = Math.tan(cam.fov * Math.PI / 360) * (cam.position.z - LANE) * cam.aspect;
-    const px = drilling ? null : tapX != null ? tapX : ptrIn && !drag && entered ? laneX(ptrPos[0], ptrPos[1]) : null; tapX = null;
+    const px = drilling || patrol ? null : tapX != null ? tapX : ptrIn && !drag && entered ? laneX(ptrPos[0], ptrPos[1]) : null; tapX = null;
     robot.update(dt, t, { cx, ptrX: px, half });
-    if (robot.status !== uStLast) { uStLast = robot.status; uSt.textContent = uStLast; unitBtns(); }
+    const us = patrol ? 'patrol' : robot.status; if (us !== uStLast) { uStLast = us; uSt.textContent = us; unitBtns(); }
   }
   // neons: awake capsules, vault rings, terminals, ledge strips
   const em = [];

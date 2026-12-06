@@ -21,7 +21,9 @@ const WINCOL = [COL.hot, COL.acid, COL.cyan, COL.violet, COL.paper, COL.hot, COL
 /* Progress, per kanji. clears: days it was answered cleanly (no wrong pick, no escape, no hint). misses: days it was
    missed. unlocked: the day the player confirmed they know it. A kanji's streak is its clean days after its last miss;
    2 clean days on a dormant kanji make it ready to unlock. Everything is dates, so saves merge as unions. */
-const box = key => ({ get() { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } },
+// guest view (index.html?guest): results live in memory only, so a visitor never writes to this browser's save
+const MEM = {};
+const box = key => window.KA_GUEST ? { get() { try { return JSON.parse(MEM[key] || '{}'); } catch (e) { return {}; } }, set(v) { MEM[key] = JSON.stringify(v); } } : ({ get() { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } },
   set(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} } });
 const store = box('errata.clears'), missStore = box('errata.misses'), unlockStore = box('errata.unlocked');
 const dn = d => { const [y, m, dd] = d.split('-').map(Number); return y * 1e4 + m * 100 + dd; };
