@@ -1,5 +1,5 @@
 /* Kanji Archive · the raiders on the observation deck: Frutiger "Aero Division" troopers, an inside job.
-   Bodies: four rigged robots (bots/*.glb, keyed clips Idle, Walk, Run, Shoot, HitRecieve_1/2, Death), recoloured gloss white
+   Bodies: four rigged robots (bots/*.gltf.json, keyed clips Idle, Walk, Run, Shoot, HitRecieve_1/2, Death), recoloured gloss white
    and aqua with a glowing visor. Clips run through an AnimationMixer; on top sits a procedural layer: the root turns to face
    the unit, the chest and head aim at it, hits jolt the torso on a spring.
    Rule of engagement: they never fire first. A squad walks the deck toward the far seal, weapons low; the moment it is fired
@@ -8,14 +8,14 @@
 (function () {
 'use strict';
 const TYPES = {
-  leela:  { file: 'leela.glb',  h: 1.5,  hw: .34, hp: 2, walk: 1.9, run: 4.0, fire: [.9, 1.5],  dmg: 5,  acc: .5,  gun: 'eye',  role: 'SCOUT' },
-  stan:   { file: 'stan.glb',   h: 2.05, hw: .3,  hp: 4, walk: 1.3, run: 3.2, fire: [1.3, 2.1], dmg: 8,  acc: .6,  gun: 'hand', role: 'TROOPER' },
-  mike:   { file: 'mike.glb',   h: 1.85, hw: .38, hp: 5, walk: 1.2, run: 2.8, fire: [1.4, 2.3], dmg: 9,  acc: .6,  gun: 'hand', role: 'BREACHER' },
-  george: { file: 'george.glb', h: 2.45, hw: .46, hp: 9, walk: .85, run: 1.8, fire: [2.0, 2.8], dmg: 14, acc: .7,  gun: 'hand', role: 'HEAVY' },
+  leela:  { file: 'leela.gltf.json',  h: 1.5,  hw: .34, hp: 2, walk: 1.9, run: 4.0, fire: [.9, 1.5],  dmg: 5,  acc: .5,  gun: 'eye',  role: 'SCOUT' },
+  stan:   { file: 'stan.gltf.json',   h: 2.05, hw: .3,  hp: 4, walk: 1.3, run: 3.2, fire: [1.3, 2.1], dmg: 8,  acc: .6,  gun: 'hand', role: 'TROOPER' },
+  mike:   { file: 'mike.gltf.json',   h: 1.85, hw: .38, hp: 5, walk: 1.2, run: 2.8, fire: [1.4, 2.3], dmg: 9,  acc: .6,  gun: 'hand', role: 'BREACHER' },
+  george: { file: 'george.gltf.json', h: 2.45, hw: .46, hp: 9, walk: .85, run: 1.8, fire: [2.0, 2.8], dmg: 14, acc: .7,  gun: 'hand', role: 'HEAVY' },
   // the second pack: a floating gun drone, a small two-legged strider, a heavy hauler; they fire from a top-mounted gun bone
-  drone:   { file: 'drone.glb',   s: 1.2,  h: .7,  hw: .42, hp: 2, walk: 2.2, run: 4.5, fire: [.8, 1.4],  dmg: 4,  acc: .45, gun: 'bone', fly: 1.7, role: 'DRONE' },
-  strider: { file: 'strider.glb', s: 1.9,  h: 1.4, hw: .5,  hp: 3, walk: 1.6, run: 3.6, fire: [1.0, 1.7], dmg: 6,  acc: .55, gun: 'bone', role: 'STRIDER' },
-  hauler:  { file: 'hauler.glb',  s: 1.35, h: 1.6, hw: .62, hp: 7, walk: .9,  run: 1.9, fire: [1.6, 2.4], dmg: 11, acc: .65, gun: 'bone', role: 'HAULER' } };
+  drone:   { file: 'drone.gltf.json',   s: 1.2,  h: .7,  hw: .42, hp: 2, walk: 2.2, run: 4.5, fire: [.8, 1.4],  dmg: 4,  acc: .45, gun: 'bone', fly: 1.7, role: 'DRONE' },
+  strider: { file: 'strider.gltf.json', s: 1.9,  h: 1.4, hw: .5,  hp: 3, walk: 1.6, run: 3.6, fire: [1.0, 1.7], dmg: 6,  acc: .55, gun: 'bone', role: 'STRIDER' },
+  hauler:  { file: 'hauler.gltf.json',  s: 1.35, h: 1.6, hw: .62, hp: 7, walk: .9,  run: 1.9, fire: [1.6, 2.4], dmg: 11, acc: .65, gun: 'bone', role: 'HAULER' } };
 // Aero Division livery: gloss white shells, aqua trim, pale greys, a glowing visor
 const LIVERY = { Main: [0xEEF3F6, 90], Accent: [0x19CFDC, 70], LightGrey: [0xC6D0D8, 50], Grey: [0x7D8B98, 40], Black: [0x1B2229, 30] };
 // the second pack names its materials differently: orange shell -> aqua, grey shell and edges -> gloss white, red eye -> glow
@@ -32,9 +32,19 @@ function create(o) {
   const v1 = new T.Vector3(), v2 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), UP = new T.Vector3(0, 1, 0), RIGHT = new T.Vector3(1, 0, 0);
   const loader = () => new T.GLTFLoader();
 
+  // the bodies ship as glTF JSON with one embedded base64 buffer (served as .json); repack in memory as a .glb so nothing fetches a data: URI
+  function toGLB(j) {
+    const u = j.buffers[0].uri, bin = Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0)); delete j.buffers[0].uri; j.buffers[0].byteLength = bin.length;
+    let js = new TextEncoder().encode(JSON.stringify(j)); const jp = (4 - js.length % 4) % 4, bp = (4 - bin.length % 4) % 4;
+    const total = 12 + 8 + js.length + jp + 8 + bin.length + bp, out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+    dv.setUint32(12, js.length + jp, true); dv.setUint32(16, 0x4E4F534A, true); u8.set(js, 20); u8.fill(0x20, 20 + js.length, 20 + js.length + jp);
+    const o2 = 20 + js.length + jp; dv.setUint32(o2, bin.length + bp, true); dv.setUint32(o2 + 4, 0x004E4942, true); u8.set(bin, o2 + 8);
+    return out;
+  }
   async function load() {
     if (!T.GLTFLoader) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = base + 'vendor/GLTFLoader.js'; s.onload = ok; s.onerror = () => no(new Error('GLTFLoader.js missing')); document.head.appendChild(s); });
-    await Promise.all(Object.entries(TYPES).map(([k, ty]) => fetch(base + 'bots/' + ty.file).then(r => { if (!r.ok) throw new Error(ty.file + ' ' + r.status); return r.arrayBuffer(); }).then(b => { bufs[k] = b; })));
+    await Promise.all(Object.entries(TYPES).map(([k, ty]) => fetch(base + 'bots/' + ty.file).then(r => { if (!r.ok) throw new Error(ty.file + ' ' + r.status); return r.json(); }).then(j => { bufs[k] = toGLB(j); })));
     ready = true;
   }
   // one body per spawn, parsed from the cached file; dead bodies go back to the pool and are reused
