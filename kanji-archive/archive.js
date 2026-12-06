@@ -161,9 +161,14 @@ DATA.forEach((r, i) => {
   const tarn = st === 3 ? 1 : st === 2 ? Math.max(0, (days - 12) / 50) : 0;
   PODS.push({ k: r[0], wi: r[1], d: r, state: st, days, integ, tarn, freq: r[8] || 9999, src: i }); });
 // purge drill progress: ul = unlocked (the player confirmed they know it), clean = clean days since the last miss
-// how a capsule is drawn: a dormant kanji unlocked in the purge drill or by a wild mite lights up like an awake one
-const lit = p => p.state === 0 && p.ul ? 2 : p.state;
-const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false, weak: false }; p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.state === 0; p.weak = st.weak; };
+// the archive's own save sits above Anki: a dormant kanji unlocked here (purge drill or wild mite) counts as owned
+// everywhere (capsule, terminal, counts, card). Anki can still raise or tarnish a kanji it studies; s0 keeps its state.
+const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false, weak: false };
+  if (p.s0 == null) p.s0 = p.state;
+  p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.s0 === 0; p.weak = st.weak;
+  p.own = p.ul && p.s0 === 0; p.state = p.own ? 2 : p.s0; if (p.own) { p.integ = 100; p.tarn = 0; } };
+const lit = p => p.state;
+const sdesc = p => p.own ? 'known · unlocked here' : SDESC[p.state];
 PODS.forEach(drillOf);
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
 PODS.length = 0; byWing.forEach(l => l.forEach((p, j) => { p.i = PODS.length; p.num = String(j + 1).padStart(4, '0'); PODS.push(p); }));
@@ -333,11 +338,10 @@ void main(){
     vec3 ic = mix(vec3(0.44, 0.6, 0.68), vec3(0.86, 0.95, 1.0), fn);
     c = mix(c, ic, im * 0.82); c += vec3(0.55, 0.85, 1.0) * (fern * im * 0.45 + rim * 0.9) * (0.75 + 0.25 * sin(uTime * 3.0 + vUv.y * 9.0));
   }
-  // certified in the purge drill (2 clears on different days): acid corner brackets and a seal mark at the foot of the glass
+  // unlocked in the archive: acid corner brackets on the glass
   if (vCert > 0.5) {
     float cb = step(ex, 0.13) * step(ey, 0.055) * (1.0 - step(0.035, ex) * step(0.016, ey));
-    float seal = 1.0 - smoothstep(0.035, 0.045, length((vUv - vec2(0.5, 0.075)) * vec2(1.0, 0.42)));
-    c = mix(c, vec3(0.83, 1.0, 0.16), max(cb, seal * 0.9));
+    c = mix(c, vec3(0.83, 1.0, 0.16), cb);
   }
   if (abs(vId - uHover) < 0.5) { c += vec3(0.06); c = mix(c, vCol, edge); }
   if (abs(vId - uFocus) < 0.5) { float k = 0.5 + 0.5 * sin(uTime * 6.0); c = mix(c, vCol, edge * k + 0.15 * k); }
@@ -1055,7 +1059,7 @@ function detailHTML(p, full) {
   const read = `<div><p class="kd-sec">READINGS</p><table class="tbl"><tbody>${rows.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table></div>`;
   const exs = `<div><p class="kd-sec">WORDS</p><table class="tbl ex"><tbody>${ex.map(e => `<tr class="${e[3] ? '' : 'rare'}"><td>${esc(e[0])}</td><td class="r">${esc(e[1])}</td><td>${esc(e[2])}${e[3] ? '' : '<span class="tag">rare</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   const facts = `<div class="facts"><span><b>${esc(d[6])}</b> strokes</span><span>radical <b class="kj">${KANGXI(d[10])}</b> #${esc(d[10])}</span><span>JLPT <b>${esc(d[12] || '—')}</b>${d[12] ? ' est.' : ''}${d[11] ? ' · old ' + esc(d[11]) + '級' : ''}</span></div>`;
-  const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${SDESC[p.state]}</span>
+  const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${sdesc(p)}</span>
     <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.ul || p.ready ? 'cert' : ''}">purge drill ${p.ul ? (p.weak ? '◆ unlocked · needs work' : '◆ unlocked') : p.ready ? 'ready to unlock' : p.weak ? 'needs work' : p.state ? 'clean ' + p.clean + ' day' + (p.clean === 1 ? '' : 's') : 'clean ' + Math.min(p.clean, 2) + '/2 days'}</span></div>`;
   const meta = `<div class="meta"><span>frequency ${d[8] ? '#' + esc(d[8]) + ' in newspapers' : 'outside top 2,500'}</span><span>jōyō ${d[15] ? 'added ' + esc(d[15]) : 'core list'}</span>
     <span>school grade ${esc(d[7] === 'secondary' ? 'secondary' : d[7])}</span><span>table no. ${esc(d[16])}</span></div>`;
@@ -1087,7 +1091,7 @@ function openCard(p) {
   const was = isOpen(card) || cardT; if (!was) cardFrom = document.activeElement;
   if (cardPod && cardPod !== p) capGoal(cardPod, 0); capGoal(p, 1);
   cardPod = p; robot?.tend(p); card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
-  q('cId').textContent = WINGS[p.wi].id; q('cT').innerHTML = `<b>${WINGS[p.wi].id}-${p.num}</b><span>${STATE[p.state]}</span><span>${SDESC[p.state]}</span>`;
+  q('cId').textContent = WINGS[p.wi].id; q('cT').innerHTML = `<b>${WINGS[p.wi].id}-${p.num}</b><span>${STATE[p.state]}</span><span>${sdesc(p)}</span>`;
   cBody.innerHTML = detailHTML(p, true); hookDetail(cBody, p); U.uFocus.value = p.i; focusT = 3;
   q('cPrev').disabled = p.i === 0; q('cNext').disabled = p.i === PODS.length - 1;
   if (was) { card.querySelector('.cp').scrollTop = 0; return; }
