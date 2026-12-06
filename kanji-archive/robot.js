@@ -270,7 +270,8 @@ function create(o) {
   const PP = {}; NAMES.forEach(n => PP[n] = new T.Vector3());
   const pelvisC = new T.Vector3();
   // aim (the deck's gun): a world point the unit points a two-handed weapon at; the grip pose is handed back for the weapon mesh
-  let aimP = null, aimK = 0, kick = 0; const gripW = new T.Vector3(0, 1.3, 0), dirW = new T.Vector3(1, 0, 0), dirC = new T.Vector3();
+  // hs: which shoulder takes the stock, 1 right / -1 left (whichever faces the camera)
+  let aimP = null, aimK = 0, kick = 0, hs = 1; const gripW = new T.Vector3(0, 1.3, 0), dirW = new T.Vector3(1, 0, 0), dirC = new T.Vector3();
 
   // scratch
   const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), e1 = new T.Euler(), m1 = new T.Matrix4();
@@ -346,7 +347,9 @@ function create(o) {
     let face;
     aimK += ((aimP ? 1 : 0) - aimK) * Math.min(1, dt * 10); kick *= Math.pow(.0005, dt);
     // aiming: a three-quarter stance toward the target, so the body never shows its back to the camera
-    if (aimP) face = Math.atan2(aimP.x - pos.x, Math.max(aimP.z - pos.z, 0) + 2.2);
+    if (aimP) { face = Math.atan2(aimP.x - pos.x, Math.max(aimP.z - pos.z, 0) + 2.2);
+      // switch shoulders when the target crosses over, so the weapon stays on the camera side; it dips and comes back up
+      const want = aimP.x - pos.x > .35 ? 1 : aimP.x - pos.x < -.35 ? -1 : hs; if (want !== hs) { hs = want; aimK = Math.min(aimK, .35); } }
     else if (speed > .35) face = Math.atan2(vel.x, vel.z);
     else if (mode === 'tend' && tendP) face = Math.atan2(tendP.cx + .3 - pos.x, 1.75 - pos.z);
     else if (mode === 'dock' || mode === 'todock' && dist < .3) face = 0;
@@ -474,18 +477,34 @@ function create(o) {
         W['hand_' + s].slerp(childOf('lowerarm_' + s, qe(0, 0, s === 'l' ? -20 : 25)), tendK);
       }
     }
-    // ---- aim: both hands on a weapon held out along the line from the right shoulder to the target; recoil pulls it back and up
+    // ---- aim: a shouldered two-hand hold. The chest turns into the shot, the stock sits in the right shoulder pocket,
+    // the right hand on the grip under it, the left hand forward on the handguard; both elbows bent and tucked down.
     if (aimK > .01) {
       fk();
-      const S = PP.upperarm_r; toChar(aimP || lookW, Tg); dirC.copy(Tg).sub(S).normalize();
-      if (!aimP) dirC.set(0, -.6, 1).normalize();
-      Tg.copy(S).addScaledVector(dirC, .46 - kick * .12); Tg.y += kick * .06 - .03;
-      const HT = { r: Tg.clone(), l: Tg.clone().addScaledVector(dirC, .2).add(v3.set(0, -.04, 0)) };
+      toChar(aimP || lookW, Tg); v2.copy(Tg).sub(PP.chest);
+      const tw = aimP ? clamp(Math.atan2(v2.x, v2.z), -.9, .9) * aimK : 0;
+      // twist the upper body toward the target (spine_02 and chest share it) and lean a little into the weapon
+      const qa = qYaw(tw * .45).multiply(qe(4 * aimK, 0, 0));
+      W.spine_02.premultiply(qa); W.chest.premultiply(qa); W.chest.premultiply(qYaw(tw * .1));
+      for (const s of ['l', 'r']) { W['clavicle_' + s].premultiply(qYaw(tw * .55)); }
+      fk();
+      // the shoulder pocket: just inside and below the stock-side shoulder joint, a touch forward
+      const th = hs > 0 ? 'r' : 'l', sh2 = hs > 0 ? 'l' : 'r';
+      const pocket = v3.copy(PP['upperarm_' + th]).add(new T.Vector3(.07 * hs, -.07, .07).applyQuaternion(W.chest));
+      dirC.copy(Tg).sub(pocket).normalize(); if (!aimP) dirC.set(-.2 * hs, -.75, 1).normalize();
+      const up = new T.Vector3(0, 1, 0).addScaledVector(dirC, -dirC.y).normalize();
+      const back = kick * .07;
+      const HT = { [th]: pocket.clone().addScaledVector(dirC, .24 - back).addScaledVector(up, -.07 + kick * .02),
+                   [sh2]: pocket.clone().addScaledVector(dirC, .43 - back).addScaledVector(up, -.08 + kick * .03) };
+      // elbow poles: the trigger elbow out to the side and down, the support elbow down under the handguard
+      const PO = { [th]: new T.Vector3(-hs, -1.2, -.3).applyQuaternion(W.chest), [sh2]: new T.Vector3(.35 * hs, -1, 0).applyQuaternion(W.chest) };
       for (const s of ['l', 'r']) {
-        const sh = PP['upperarm_' + s]; twoBone(sh, HT[s], LEN.upper, LEN.lower, ELB[s], K, ank);
-        if (s === 'r') gripW.copy(ank);
+        const sh = PP['upperarm_' + s]; twoBone(sh, HT[s], LEN.upper, LEN.lower, PO[s], K, ank);
+        if (s === th) gripW.copy(ank);
         const wu = aimAlong(AX[s], v1.copy(K).sub(sh), new T.Quaternion()), wl = aimAlong(AX[s], v1.copy(ank).sub(K), new T.Quaternion());
-        W['upperarm_' + s].slerp(wu, aimK); W['lowerarm_' + s].slerp(wl, aimK); W['hand_' + s].slerp(wl, aimK);
+        W['upperarm_' + s].slerp(wu, aimK); W['lowerarm_' + s].slerp(wl, aimK);
+        // the hands close around the weapon: aligned with it, not with the forearm
+        W['hand_' + s].slerp(aimAlong(AX[s], dirC, new T.Quaternion()), aimK);
       }
       // char space -> world
       gripW.applyAxisAngle(UPV, yaw).add(pos); dirW.copy(dirC).applyAxisAngle(UPV, yaw);
