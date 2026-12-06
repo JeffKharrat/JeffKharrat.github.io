@@ -1123,7 +1123,7 @@ function pick(x, y) {
 }
 let drag = null, moved = 0;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
-on(C, 'pointerdown', e => { if (drilling || !e.isPrimary || e.button > 0) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
+on(C, 'pointerdown', e => { if (drilling || !e.isPrimary || e.button > 0) return; if (wild && wild.press(e.clientX, e.clientY)) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
 on(C, 'pointerup', () => { const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag');
   if (click && d.guide && window.KoyoBestiary) KoyoBestiary.open();
   else if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
@@ -1298,6 +1298,12 @@ function endDrill() {
 }
 if (q('tDrill')) q('tDrill').onclick = () => startDrill(openWing);
 
+/* ================= wild mites (wild.js): paper mites roaming the wings outside drills, each carrying a dormant kanji ================= */
+const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base, proj, after: FX, canvas: C, cx: () => cx,
+  pods: () => VIS.pods, wingPods: wi => byWing[wi], wingOf: x => MODS[firstMod(Math.max(0, x))].wing ?? -1,
+  onClear: k => refreshDrill(k), off: () => !!drilling || !entered || exiting,
+  paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
+
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#E0402F'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
 let tw = null; const TWMIN = 24;
@@ -1358,7 +1364,7 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 16; j++) { const e = em[j]; if (e) { U.uN.value[j].set(e[0], e[1], e[2], e[3]); U.uNC.value[j].copy(e[4]); } else U.uN.value[j].set(0, -50, 0, 0); }
   for (let i = 0; i < NM; i++) { if (!reduce) { mp[i * 3 + 1] += mv[i] * dt; if (mp[i * 3 + 1] > 5.5) mp[i * 3 + 1] = 0; } if (mp[i * 3] < cx - 20) mp[i * 3] += 40; else if (mp[i * 3] > cx + 20) mp[i * 3] -= 40; } mg.attributes.position.needsUpdate = true;
   let hid = -1; hoverTerm = -1; hoverGuide = false;
-  if (ptrIn && !drag && !drilling && !isOpen(term) && !isOpen(card)) {
+  if (ptrIn && !drag && !drilling && !isOpen(term) && !isOpen(card) && !(wild && wild.hovering)) {
     ray.setFromCamera(ptr, cam);
     const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
     if (th) hoverTerm = TERMS.findIndex(o => o.hit === th.object);
@@ -1366,7 +1372,7 @@ renderer.setAnimationLoop(() => {
     else { const hit = ray.intersectObject(glassMesh)[0]; if (hit) hid = VIS.pods[hit.instanceId]?.i ?? -1; }
   }
   TERMS.forEach((tt, i) => tt.scr.material.color.setScalar(i === hoverTerm ? 1.1 : .82 + .06 * Math.sin(t * 2 + i)));
-  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0 || hoverGuide);
+  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0 || hoverGuide || !!(wild && wild.hovering));
   U.uHover.value = hid;
   if (hid >= 0) { const p = PODS[hid], wg = WINGS[p.wi];
     if (tipFor !== hid) { tipFor = hid; tip.style.setProperty('--front', wg.col); tip.style.setProperty('--sc', sCol(p.state, p.wi));
@@ -1386,6 +1392,7 @@ renderer.setAnimationLoop(() => {
   if ((sigT -= dt) <= 0) { sigT = .12; sigU.forEach((u, i) => { u.style.height = (25 + 75 * Math.abs(Math.sin(t * (1.3 + i * .37) + i * 2.1)) * (reduce ? .6 : 1)).toFixed(0) + '%'; }); }
   draw();
   if (purge && purge.active) purge.update(dt, t);
+  if (wild) wild.update(dt);
   const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${hoverGuide},${innerWidth},${isOpen(term) || isOpen(card)}`;
   if (ok !== lastOv) { lastOv = ok; overlay(); }
   // first frame: same pose as the picture behind Anki's deck list, so the switch to live 3D is invisible

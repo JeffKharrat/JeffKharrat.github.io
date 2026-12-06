@@ -509,6 +509,9 @@ function mergeSave(o) { if (!o) return 0; let n = mergeDays(store, o.clears) + m
     for (const k in o.unlocked) if (isDay(o.unlocked[k]) && (!u[k] || dn(o.unlocked[k]) < dn(u[k]))) { if (!u[k]) n++; u[k] = o.unlocked[k]; a++; }
     if (a) unlockStore.set(u); }
   return n; }
-window.KoyoPurge = { create, streak, clears: () => store.get(), misses: () => missStore.get(), unlocked: () => unlockStore.get(), status: k => status(k), unlock, mergeSave,
+// a result from outside a drill (a wild mite caught or misread in the corridor): same clean/miss days as a drill answer
+function record(k, ok) { const added = addDay(ok ? store : missStore, k); dispatchEvent(new CustomEvent('errata:clear', { detail: { k, wild: true } })); return Object.assign(status(k), { added }); }
+const touchedToday = k => { const d = today(); return (store.get()[k] || []).includes(d) || (missStore.get()[k] || []).includes(d); };
+window.KoyoPurge = { create, streak, record, touchedToday, today, need: NEED, clears: () => store.get(), misses: () => missStore.get(), unlocked: () => unlockStore.get(), status: k => status(k), unlock, mergeSave,
   mergeClears: c => mergeSave({ clears: c }) };
 })();
