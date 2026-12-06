@@ -26,7 +26,7 @@ const sunTarget = new THREE.Object3D(); sunTarget.position.set(0, 0, 0); scene.a
 sun.castShadow = true; const ms = Math.min(4096, renderer.capabilities.maxTextureSize); sun.shadow.mapSize.set(ms, ms);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 120 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun);
-scene.add(new THREE.HemisphereLight(0x8d97ab, 0x15171b, 0.55));
+const hemi = new THREE.HemisphereLight(0x8d97ab, 0x15171b, 0.55); scene.add(hemi);
 
 /* ---------- outside: painted cards ---------- */
 function canvasTex(w, h, draw) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t; }
@@ -317,6 +317,89 @@ function buildDecals() {
   supergraphics(); life();
 }
 
+/* ---------- sky events: one cheap system, each event a short recipe ----------
+   A single painted canvas on a plane 400 m out (behind the near and mid towers, in front of the far ones), redrawn only while
+   something is happening. Ships are three flat silhouettes, recoloured; effects are bolts, blasts, rings, debris and smoke.
+   An event is a function that schedules steps on a timeline; a seed varies paths and timing so repeats never match. */
+const EVZ = -400, EVW = 520, EVH = 290, EVR = LITE ? 1.6 : 2.8, HZ = -17, SC = 2.6;   // SC: ships and effects are drawn big, they read from far   // plane size (m), canvas px per m, horizon height on the plane
+// two layers share one virtual frame (each plane is scaled by its distance, so a point projects the same on both):
+// 0 = the air, 110 m out, in front of the mid towers; 1 = the ground, 400 m out, behind them, and anchored to it (drifts back with the train)
+const LAY = [-110, EVZ].map(z => { const cv = document.createElement('canvas'); cv.width = Math.round(EVW * EVR); cv.height = Math.round(EVH * EVR);
+  const tex = new THREE.CanvasTexture(cv), k = (10.6 - z) / (10.6 - EVZ), m = new THREE.Mesh(new THREE.PlaneGeometry(EVW * k, EVH * k), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+  m.position.set(0, 2.45, z); m.visible = false; scene.add(m); return { cv, g: cv.getContext('2d'), tex, m, dirty: false }; });
+const evMesh = { get visible() { return LAY[0].m.visible || LAY[1].m.visible; }, set visible(v) { LAY.forEach(L => L.m.visible = v && L.dirty); } };
+let eg = LAY[0].g;
+const HULL = '#14161B', EDGE = '#C9CDD6';
+const SHIP = {   // unit silhouettes, nose at +x
+  fighter: { s: 9, p: [[1, 0], [.2, .18], [-.3, .55], [-.55, .55], [-.35, .12], [-.7, .1], [-.7, -.1], [-.35, -.12], [-.55, -.55], [-.3, -.55], [.2, -.18]], eng: [[-.7, 0]] },
+  dart: { s: 8, p: [[1, 0], [-.6, .32], [-.4, 0], [-.6, -.32]], eng: [[-.45, 0]] },
+  freighter: { s: 34, p: [[.62, .1], [.5, .2], [-.1, .2], [-.15, .26], [-.6, .26], [-.66, .12], [-.66, -.14], [-.5, -.2], [.55, -.2], [.66, -.06]], eng: [[-.66, .06], [-.66, -.08]], fins: true } };
+let EV = [], P = [], flash = 0, nextEv = 14;
+const eR = rnd(97), ER = (a, b) => a + (b - a) * eR(), EP = a => a[Math.floor(eR() * a.length)];
+const sx = x => (x + EVW / 2) * EVR, sy = y => (EVH / 2 - y) * EVR;
+function drawShip(k, x, y, ang, col, sc = 1) {
+  const S = SHIP[k], z = S.s * EVR * sc * SC; eg.save(); eg.translate(sx(x), sy(y)); eg.rotate(-ang); if (Math.abs(ang) > Math.PI / 2) eg.scale(1, -1); eg.beginPath();
+  S.p.forEach(([a, b], i) => i ? eg.lineTo(a * z, b * z) : eg.moveTo(a * z, b * z)); eg.closePath(); eg.fillStyle = HULL; eg.fill();
+  eg.strokeStyle = EDGE; eg.lineWidth = Math.max(1, z * .03); eg.stroke();
+  if (S.fins) { eg.fillStyle = col; eg.fillRect(-.1 * z, -.2 * z, .08 * z, .4 * z); eg.fillStyle = EDGE; for (let i = 0; i < 5; i++) eg.fillRect((.12 + i * .07) * z, -.04 * z, .04 * z, .08 * z); }
+  eg.fillStyle = col; S.eng.forEach(([a, b]) => { eg.beginPath(); eg.arc(a * z, b * z, Math.max(1.5, z * .07), 0, 7); eg.fill(); });
+  eg.restore();
+}
+// particles: k 0 smoke puff, 1 debris, 2 bolt, 3 blast, 4 ring, 5 tracer
+const part = o => P.push(Object.assign({ vx: 0, vy: 0, a: 0, life: 1, t: 0, g: 0 }, o));
+function blast(x, y, r, col, big, l = 0) {
+  part({ k: 3, x, y, r, col, l, life: big ? 1.4 : .5 }); part({ k: 4, x, y, l, r: r * 1.2, col: EDGE, life: big ? 1.1 : .45 });
+  for (let i = 0; i < (big ? 26 : 9); i++) { const a = ER(0, 6.28), v = ER(8, big ? 60 : 30) * SC * .7; part({ k: 1, x, y, l, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 8, g: 22, life: ER(1, 3), r: ER(.6, big ? 3 : 1.4) }); }
+  for (let i = 0; i < (big ? 14 : 4); i++) part({ k: 0, l, x: x + ER(-r, r) * .5, y: y + ER(-r, r) * .5, vx: ER(-3, 3), vy: ER(2, big ? 9 : 4), r: r * ER(.4, .9), grow: big ? 9 : 4, life: ER(4, big ? 14 : 7) });
+  flash = Math.max(flash, big ? 1 : .25);
+}
+// ships fly along a path fn(t) -> [x, y]; a ship can trail smoke, fire bolts at a target, or die
+function ship(k, col, path, o = {}) { return { k, col, path, t: 0, alive: true, x: 0, y: 0, ang: 0, ...o }; }
+const RECIPES = {
+  // two or three fighters chase across the sky, trading bolts; one usually goes down trailing smoke
+  dogfight(seed) { const dir = eR() < .5 ? 1 : -1, y0 = ER(10, 40), sp = ER(55, 80), wob = ER(6, 14), n = eR() < .5 ? 2 : 3, ships = [];
+    for (let i = 0; i < n; i++) { const lag = i * ER(.5, .9), ph = ER(0, 6), ky = i === 0 ? 'dart' : 'fighter';
+      ships.push(ship(ky, i === 0 ? '#00F0FF' : '#FF3300', t => [dir * (-300 + (t - lag) * sp), y0 + Math.sin((t - lag) * 1.3 + ph) * wob - i * 3], { shooter: i > 0, cd: ER(.3, 1), dieAt: i === 0 && eR() < .75 ? ER(3, 6) : 0 })); }
+    return { ships, dur: 600 / sp + 3 }; },
+  // a freighter limps in high, burning, and comes down beyond the skyline: a slow dome flash and a smoke column that stays
+  crash(seed) { const dir = eR() < .5 ? 1 : -1, T = ER(9, 13), x1 = ER(-60, 160), x0 = x1 - dir * ER(240, 320), y0 = ER(40, 60);
+    const f = ship('freighter', '#FF3300', t => { const u = Math.min(1, t / T); return [x0 + (x1 - x0) * u, y0 + (HZ - y0) * u * u]; }, { smoke: .05, dieAt: T, big: true, ground: true, flip: dir < 0 });
+    return { ships: [f], dur: T + 26 }; },
+  // distant flak: tracers climb from below the horizon, air bursts bloom and leave dark puffs, a ship may cross through it
+  flak(seed) { const cx = ER(-150, 150), T = ER(8, 12), steps = [];
+    for (let t = 0; t < T; t += ER(.04, .18)) steps.push([t, e => { const x = cx + ER(-60, 60); part({ k: 5, x, y: HZ - 3, vx: ER(-10, 10), vy: ER(70, 110), life: ER(.5, .9), col: eR() < .7 ? '#FFD9A0' : '#CCFF00' }); }]);
+    for (let t = .4; t < T; t += ER(.06, .22)) steps.push([t, e => { const x = cx + ER(-70, 70), y = ER(15, 55); part({ k: 3, x, y, r: ER(2, 4), col: '#FFE6C2', life: .25 }); part({ k: 0, x, y, r: ER(2, 3.5), grow: 2, life: ER(5, 9), vy: .6, dark: true }); }]);
+    const ships = eR() < .6 ? [ship('dart', '#CCFF00', t => [cx - 300 + t * 70, ER(20, 45) + Math.sin(t) * 3], { dieAt: eR() < .5 ? ER(3.5, 5) : 0 })] : [];
+    return { ships, steps, dur: T + 10 }; } };
+function startEvent(name) { const r = RECIPES[name] ? name : EP(Object.keys(RECIPES)); const e = RECIPES[r](eR() * 1e9 | 0); e.t = 0; e.name = r; (e.steps || []).sort((a, b) => a[0] - b[0]); EV.push(e); return r; }
+function stepEvents(dt, scroll) {
+  if (!opts.noEvents && (nextEv -= dt) <= 0) { if (EV.length < 2 && t > 8) startEvent(); nextEv = ER(30, 75); }
+  flash *= Math.pow(.05, dt);
+  if (!EV.length && !P.length) { LAY.forEach(L => { L.m.visible = L.dirty = false; }); return; }
+  LAY.forEach(L => L.g.clearRect(0, 0, L.cv.width, L.cv.height)); eg = LAY[0].g; LAY[0].dirty = true;
+  // everything out there is anchored to the ground below, so it all drifts back with the train
+  P.forEach(q => { q.t += dt; q.x += (q.vx - (q.l ? scroll : 0)) * dt; q.y += q.vy * dt; q.vy -= q.g * dt; if (q.grow) q.r += q.grow * dt / q.life; });
+  P = P.filter(q => q.t < q.life);
+  EV.forEach(e => { e.t += dt;
+    e.dx = (e.dx || 0) + scroll * dt;
+    while (e.steps && e.steps.length && e.steps[0][0] <= e.t) e.steps.shift()[1](e);
+    e.ships.forEach(s => { if (!s.alive) return; s.t += dt; const [nx, y] = s.path(s.t); s.ang = Math.atan2(y - s.y, nx - s.x) || 0; s.x = nx; s.y = y;
+      if (s.smoke || s.hit) { s.sm = (s.sm || 0) - dt; if (s.sm <= 0) { s.sm = s.smoke || .06; part({ k: 0, x: s.x, y: s.y, r: s.big ? 1.6 : .8, grow: s.big ? 2.6 : 1.4, life: s.big ? 7 : 3.5, vy: .8, dark: true }); } }
+      if (s.shooter) { s.cd -= dt; if (s.cd <= 0) { s.cd = ER(.25, .9); const c = Math.cos(s.ang), d = Math.sin(s.ang); part({ k: 2, x: s.x + c * 6 * SC, y: s.y + d * 6 * SC, vx: c * 260, vy: d * 260, life: .5, col: s.col }); } }
+      if (s.dieAt && s.t > s.dieAt * .7 && !s.hit && !s.big) { s.hit = true; part({ k: 3, x: s.x, y: s.y, r: 2.5, col: '#FFE6C2', life: .3 }); }
+      if (s.dieAt && s.t >= s.dieAt) { s.alive = false; blast(s.x, s.ground ? HZ : s.y, s.big ? 26 : 5, s.big ? '#FFE6C2' : '#FF3300', s.big, s.ground ? 1 : 0);
+        if (s.ground) for (let i = 0; i < 18; i++) part({ k: 0, l: 1, x: s.x + ER(-12, 12), y: HZ + i * 2.4, r: ER(6, 11), grow: 10, vy: ER(1.5, 4), life: ER(14, 24), dark: true }); }
+      if (s.alive && s.x > -EVW / 2 - 30 && s.x < EVW / 2 + 30) drawShip(s.k, s.x, s.y, s.flip ? s.ang : s.ang, s.col); }); });
+  EV = EV.filter(e => e.t < e.dur);
+  P.forEach(q => { const u = q.t / q.life, X = sx(q.x), Y = sy(q.y); eg = LAY[q.l || 0].g; LAY[q.l || 0].dirty = true;
+    if (q.k === 0) { eg.fillStyle = q.dark ? `rgba(14,16,20,${.85 * (1 - u)})` : `rgba(90,96,108,${.6 * (1 - u)})`; eg.beginPath(); eg.arc(X, Y, q.r * EVR * SC, 0, 7); eg.fill(); }
+    else if (q.k === 1) { eg.fillStyle = u < .3 ? '#FFD9A0' : HULL; eg.fillRect(X, Y, q.r * EVR * SC, q.r * EVR * SC * .6); }
+    else if (q.k === 2 || q.k === 5) { eg.strokeStyle = q.col; eg.lineWidth = (q.k === 2 ? 1.6 : 1.1) * SC * .8; eg.globalAlpha = 1 - u * .6; const l = (q.k === 2 ? .035 : .06) * SC * .6; eg.beginPath(); eg.moveTo(X, Y); eg.lineTo(X - q.vx * l * EVR, Y + q.vy * l * EVR); eg.stroke(); eg.globalAlpha = 1; }
+    else if (q.k === 3) { eg.fillStyle = u < .25 ? '#FFFFFF' : q.col; eg.globalAlpha = 1 - u; eg.beginPath(); eg.arc(X, Y, q.r * EVR * SC * (.6 + u * 1.4), 0, 7); eg.fill(); eg.globalAlpha = 1; }
+    else if (q.k === 4) { eg.strokeStyle = q.col; eg.lineWidth = 2 * SC * .7; eg.globalAlpha = 1 - u; eg.beginPath(); eg.arc(X, Y, q.r * EVR * SC * (.5 + u * 3), 0, 7); eg.stroke(); eg.globalAlpha = 1; } });
+  LAY.forEach(L => { L.m.visible = L.dirty; if (L.dirty) L.tex.needsUpdate = true; });
+}
+
 /* ---------- post: the archive's print pass + light shafts, plus the transition glitch and fade ---------- */
 const rtS = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 2 : 0 });
 const rtO = new THREE.WebGLRenderTarget(4, 4), rtR = new THREE.WebGLRenderTarget(4, 4);
@@ -363,23 +446,25 @@ const sunP = new THREE.Vector3(); let t = +(opts.t || 0), dist = t * V, cx = 0, 
 const inMats = [];
 const E3 = u => u * u * (3 - 2 * u);
 // mx, my: pointer in -1..1; k: 0 at rest, 1 = camera pushed up against the glass (the arrival/leave dolly); gl: glitch; fade: 0..1 to black
-function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0 } = {}) {
+function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0, draw = true } = {}) {
   t += dt;
   speed += ((moving ? 1 : 0) - speed) * Math.min(1, dt * 1.2); dist += V * speed * dt;
   cards.forEach(c => c.U.uOff.value = (dist / c.wM) % 1);
   limbU.uSpin.value = -(dist / 40000) % 6.283; TIME.value = t;
   if (drone) { const u = (t * .07) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-9 + p * 18, 0, 1.25 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
+  stepEvents(dt, V * speed); hemi.intensity = .55 + flash * .7;
   if (board) board.material.map.offset.x = (t * .05) % 1;
   flick.material.color.setScalar(reduce || (Math.sin(t * 23) > -.2 && Math.sin(t * 3.1) > -.6) ? .95 : .08);
   const ks = 1 - Math.pow(.006, dt);
   cx += (tx - cx) * Math.min(1, dt * 6); smx += (mx - smx) * ks; smy += (my - smy) * ks;
   const e = E3(Math.max(0, Math.min(1, k)));
   cam.position.set(cx + smx * .5 * (1 - e), 2.45 - smy * .25 * (1 - e) - .3 * e, 10.6 - 7.6 * e); cam.lookAt(cx + smx * .12 * (1 - e), 2.15, 0);
+  if (!draw) return;
   sunTarget.position.set(cx, 1, 2); sun.position.copy(sunTarget.position).addScaledVector(sunDir, 60);
   renderer.setRenderTarget(rtS); renderer.render(scene, cam);
-  sky.visible = host.visible = stars.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; inMats.forEach(([o]) => o.material = blackMat);
+  sky.visible = host.visible = stars.visible = false; const evOn = evMesh.visible; evMesh.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; inMats.forEach(([o]) => o.material = blackMat);
   renderer.setRenderTarget(rtO); renderer.render(scene, cam);
-  inMats.forEach(([o, m]) => o.material = m); OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true;
+  inMats.forEach(([o, m]) => o.material = m); OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true; evMesh.visible = evOn;
   sunP.copy(cam.position).addScaledVector(sunDir, 1000).project(cam); rayMat.uniforms.uSun.value.set(sunP.x * .5 + .5, sunP.y * .5 + .5);
   quad.material = rayMat; renderer.setRenderTarget(rtR); renderer.render(pScene, pCam);
   XU.uTime.value = t; XU.uGl.value = gl; XU.uFade.value = fade; quad.material = postMat; renderer.setRenderTarget(null); renderer.render(pScene, pCam);
@@ -402,7 +487,7 @@ function dispose() {
   scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; ms.forEach(m => { if (m.map) m.map.dispose(); if (m.uniforms && m.uniforms.map) m.uniforms.map.value.dispose(); m.dispose(); }); });
   [rtS, rtO, rtR].forEach(r => r.dispose()); postMat.dispose(); rayMat.dispose(); blackMat.dispose();
 }
-return { build, frame, resize, dispose, cam,
+return { build, frame, resize, dispose, cam, event: startEvent,
   pan: d => { tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
   reset() { cx = tx = 0; smx = smy = 0; }, setMoving(v) { moving = v && !reduce; } };
 }
