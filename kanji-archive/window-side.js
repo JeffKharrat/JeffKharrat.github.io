@@ -161,8 +161,10 @@ host.position.set(-2400, 1100, -7000); scene.add(host);
 
 /* ---------- interior ---------- */
 const IN = new THREE.Group(); scene.add(IN);
-const STEP = 3.2, WW = 2.4, WH = 3.0, WY = .85, CH = .38, HALL = 16, BAYX = [];
-for (let x = -12.8; x <= 12.8 + 1e-6; x += STEP) BAYX.push(x);
+const STEP = 3.2, WW = 2.4, WH = 3.0, WY = .85, CH = .38, HALL = 48, BAYX = [];
+// 29 bays, ~96 m. The original nine (4A-4I) stay in the middle; c = bay index relative to 4A, so sector = 4 + floor(c / 9)
+for (let x = -44.8; x <= 44.8 + 1e-6; x += STEP) BAYX.push(x);
+const C0 = BAYX.findIndex(x => Math.abs(x + 12.8) < 1e-6), mod = (a, n) => ((a % n) + n) % n, secOf = c => 4 + Math.floor(c / 9);
 const lam = c => new THREE.MeshLambertMaterial({ color: c }), basic = c => new THREE.MeshBasicMaterial({ color: c });
 const M = { wall: lam(0x2c3038), wall2: lam(0x262a31), ink: lam(0x0b0b0c), steel: lam(0x4a505b), floor: lam(0x2a2c31), dark: lam(0x17191d), verm: lam(0xd42a00), acid: basic(0xCCFF00), white: basic(0xF2F2F2), cyan: basic(0x00F0FF) };
 const octa = (cx, y, w, h, c, path) => { const p = path || new THREE.Shape(), x = cx - w / 2;
@@ -187,8 +189,9 @@ box(HALL * 2, .06, .5, M.dark, 0, 4.52, 2.3); for (let x = -HALL + .2; x < HALL;
 cylX(.06, HALL * 2, M.steel, 0, 4.53, .14); cylX(.04, HALL * 2, lam(0x6a3a22), 0, 4.54, .32);
 const BR = rnd(4);
 for (let x = -HALL + .8; x < HALL; x += 1.6) if (BR() > .15) box(.06, .1, .45, M.ink, x, 4.55, .24, false);
-const strips = []; for (let i = -5; i < 5; i++) { const s = box(3, .07, .26, M.white, i * 3.2 + 1.6, 4.57, 1.1, false); s.material = M.white.clone(); strips.push(s); }
-strips[2].material.color.setHex(0x222222); const flick = strips[6];
+const strips = []; for (let i = -15; i < 15; i++) { const s = box(3, .07, .26, M.white, i * 3.2 + 1.6, 4.57, 1.1, false); s.material = M.white.clone(); strips.push(s); }
+// a few dead tubes and one flickering one, never on a beat (index 12 / 16 = the old dead and flickering ones in the middle)
+const DEAD = new Set([3, 12, 23, 27]); DEAD.forEach(i => strips[i].material.color.setHex(0x222222)); const flick = strips[16], FLK = 16;
 /* the handrail, on brackets at each pier */
 cylX(.03, HALL * 2, lam(0x8a909c), 0, 1.02, .3);
 const decal = (w, h, tex, x, y, z) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); o.position.set(x, y, z); IN.add(o); return o; };
@@ -208,8 +211,20 @@ function plank(w, h, draw, x, y, z, res = 360, lit = false) {
   const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex, transparent: true })); o.position.set(x, y, z); o.receiveShadow = true; IN.add(o); return o;
 }
 function pier(i, x) {
-  const R = rnd(100 + i * 13), k = PIERK[i] || 'blank';
+  const c = i - C0, sec = secOf(c), R = rnd(100 + c * 13);
+  // the middle sector keeps its hand-placed kits; the others rotate them, sparser, with a heavy bulkhead at each sector seam
+  let k = sec === 4 ? (PIERK[c] || 'blank') : PIERK[(mod(c, 8) + sec * 3) % 8];
+  if (mod(c, 9) === 8) k = 'bulk'; else if (sec !== 4 && R() < .3) k = 'blank';
   box(.08, .1, .3, M.ink, x, 1.02, .15, false);                                      // handrail bracket
+  if (k === 'bulk') {                                                               // a sector seam: a heavy frame across wall, ceiling and floor
+    box(.9, 4.9, .55, M.ink, x, 2.35, .28); box(.94, .5, 13.5, lam(0x111215), x, 4.42, 6.8); box(.96, .08, .6, M.verm, x, 3.9, .3, false);
+    const hz = decal(13.5, .9, chevTex('#FF3300'), x, .006, 6.8); hz.rotation.x = -Math.PI / 2; hz.rotation.z = Math.PI / 2; hz.material.map.repeat.set(13.5 / .9 / 4, 1);
+    const a = String(sec).padStart(2, '0'), b = String(sec + 1).padStart(2, '0');
+    plank(.5, 2.2, (g, w, h) => { g.fillStyle = '#EAEAEA'; g.font = `800 ${w * .62}px ${F}`; g.fillText(a, w * .08, h * .2); g.fillStyle = '#FF3300'; g.fillRect(w * .08, h * .26, w * .7, h * .012);
+      g.save(); g.translate(w * .3, h * .33); g.rotate(Math.PI / 2); g.fillStyle = '#8b9099'; g.font = `700 ${w * .16}px ${F}`; g.fillText(`SECTOR ${a} // ${b} SEAM`, 0, 0); g.restore();
+      g.fillStyle = '#EAEAEA'; g.font = `800 ${w * .62}px ${F}`; g.fillText(b, w * .08, h * .97); }, x, 2.3, .556, 300);
+    return;
+  }
   if (k === 'rib') {                                                                 // a structural rib breaks the rhythm
     box(.62, 4.7, .42, M.ink, x, 2.35, .21); box(.66, .12, .46, lam(0x1c1e22), x, 4.1, .23);
     plank(.4, 1.2, (g, w, h) => { g.fillStyle = '#5a606c'; g.font = `800 ${w * .55}px ${F}`; g.save(); g.translate(w * .72, h * .05); g.rotate(Math.PI / 2); g.fillText('R-' + String(i).padStart(2, '0'), 0, 0); g.restore(); }, x, 2.9, .425);
@@ -252,10 +267,10 @@ function leaves(x, y, z, s, n) { for (let k = 0; k < n; k++) { const o = new THR
 /* headers: each bay its own layout, a few with none */
 const HEAD = ['full', 'none', 'tag', 'huge', 'right', 'none', 'stack', 'tag', 'full'];
 function header(i, x) {
-  const L = '4' + 'ABCDEFGHI'[i], type = HEAD[i], R = rnd(700 + i);
+  const c = i - C0, sec = secOf(c), L = sec + 'ABCDEFGHI'[mod(c, 9)], type = HEAD[(mod(c, 9) + (sec - 4) * 4 + 18) % 9], R = rnd(700 + c);
   if (type === 'none') return;
   if (type === 'full') plank(2.4, .42, (g, w, h) => { g.fillStyle = '#EAEAEA'; g.font = `800 ${h * .83}px ${F}`; g.fillText(L, 0, h * .81);
-    g.font = `700 ${h * .11}px ${F}`; g.fillText(`OBS.PORT ${String(i + 1).padStart(2, '0')}/09`, w * .3, h * .33); g.font = `500 ${h * .1}px ${F}`; g.fillStyle = '#8b9099'; g.fillText('FRUTIGER IND. // SECTOR 4 // PRESSURE HULL', w * .3, h * .49);
+    g.font = `700 ${h * .11}px ${F}`; g.fillText(`OBS.PORT ${String(i + 1).padStart(2, '0')}/${BAYX.length}`, w * .3, h * .33); g.font = `500 ${h * .1}px ${F}`; g.fillStyle = '#8b9099'; g.fillText('FRUTIGER IND. // SECTOR 4 // PRESSURE HULL', w * .3, h * .49);
     g.font = `700 ${h * .1}px ${JP}`; g.fillText('観測窓 · 気密等級 A', w * .3, h * .63); g.fillStyle = '#EAEAEA'; barcode(g, w * .74, h * .24, h * .4); }, x, 4.27, .004, 420);
   else if (type === 'tag') plank(.7, .26, (g, w, h) => { g.fillStyle = '#E4E4E0'; g.fillRect(0, 0, w * .42, h); g.fillStyle = '#0a0a0a'; g.font = `800 ${h * .7}px ${F}`; g.fillText(L, w * .03, h * .8);
     g.fillStyle = '#8b9099'; g.font = `700 ${h * .17}px ${F}`; g.fillText('OBS', w * .48, h * .3); g.fillText('/' + String(i + 1).padStart(2, '0'), w * .48, h * .55); g.fillText('A-CLASS', w * .48, h * .8); }, x - .85 + R() * .4, 4.2, .004, 420);
@@ -267,6 +282,10 @@ function header(i, x) {
 }
 /* uneven Marathon art: a few supergraphics, cropped by frames, never on a regular beat */
 function supergraphics() {
+  [2, 3, 5, 6].forEach(sec => { const ox = (sec - 4) * 9 * STEP, R = rnd(900 + sec);
+    plank(3.4, 3.2, (g, w, h) => { g.fillStyle = '#626874'; g.font = `800 ${h * .95}px ${F}`; g.fillText('0' + sec, -w * .05, h * .86); }, -5.0 + ox + (R() - .5) * 3, 2.1, .002, 160, true);
+    if (R() < .7) plank(.05, 2.6, (g, w, h) => { g.fillStyle = R() < .5 ? '#FF3300' : '#00F0FF'; g.fillRect(0, 0, w, h); }, 9.75 + ox - R() * 6, 2.3, .004, 200);
+    plank(1.6, .5, (g, w, h) => { g.strokeStyle = '#8a909c'; g.lineWidth = 3; g.beginPath(); g.arc(w * .1, h * 1.6, h * 1.45, -1.2, -.2); g.stroke(); g.fillStyle = '#8a909c'; g.font = `700 ${h * .12}px ${F}`; g.fillText(`SECTOR 0${sec} // OBS`, w * .4, h * .3); }, -1.6 + ox + (R() - .5) * 4, .58, .004, 300, true); });
   plank(3.4, 3.2, (g, w, h) => { g.fillStyle = '#626874'; g.font = `800 ${h * .95}px ${F}`; g.fillText('04', -w * .05, h * .86); }, -5.0, 2.1, .002, 160, true);
   plank(1.3, .22, (g, w, h) => { g.fillStyle = '#E4E4E0'; g.fillRect(0, 0, w, h); g.fillStyle = '#0a0a0a'; g.font = `800 ${h * .5}px ${F}`; g.fillText('FRUTIGER // OBS', w * .04, h * .68); g.font = `700 ${h * .42}px ${JP}`; g.fillText('観測', w * .78, h * .66); }, -9.9, .6, .005, 300);
   plank(.9, .7, (g, w, h) => { g.strokeStyle = '#00F0FF'; g.lineWidth = 2; const c = [w * .22, h * .35], r = w * .1; g.beginPath(); g.arc(c[0], c[1], r, 0, 7); g.moveTo(c[0] - r * 1.8, c[1]); g.lineTo(c[0] + r * 1.8, c[1]); g.moveTo(c[0], c[1] - r * 1.8); g.lineTo(c[0], c[1] + r * 1.8); g.stroke();
@@ -317,9 +336,9 @@ function life() {
   const d2 = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .02, 8), M.acid.clone()); d2.position.set(.12, .115, 0); drone.add(d1, d2); drone.userData.lamp = d2; IN.add(drone);
 }
 function bay(i, x) {
-  const R = rnd(500 + i * 7);
+  const c = i - C0, R = rnd(500 + c * 7);
   header(i, x);
-  if ([0, 2, 4, 6].includes(i)) {                                                   // a bench under the glass
+  if (secOf(c) === 4 ? [0, 2, 4, 6].includes(c) : R() < .45) {                                                   // a bench under the glass
     box(1.7, .08, .42, M.ink, x, .46, .55); box(.06, .42, .06, M.steel, x - .75, .23, .65); box(.06, .42, .06, M.steel, x + .75, .23, .65);
   }
   if (R() < .5) decal(.9, .9, canvasTex(256, 256, g => { g.strokeStyle = '#3a3e46'; g.lineWidth = 6; g.strokeRect(6, 6, 244, 244); g.beginPath(); g.moveTo(6, 128); g.lineTo(250, 128); g.stroke();
@@ -373,6 +392,132 @@ function liveDeck(dt) {
   const tor = sleeper.userData.torso, b = Math.sin(t * 1.3); tor.scale.set(1 + b * .012, 1 + b * .02, 1 + b * .03); tor.rotation.z = .06 + Math.max(0, Math.sin(t * .05)) ** 30 * .12;
 }
 
+/* ---------- combat: MAINT. UNIT 01 on the deck with a gun, aiming at the pointer; placeholder practice targets ----------
+   Everything here lives in ACT, which the light-shaft occlusion pass hides. The real raiders replace the targets later. */
+const ACT = new THREE.Group(); scene.add(ACT);
+const LANE = 3.4, TZ = 1.9, XLIM = HALL - 2.5;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
+let robot = null, gun = null, walk = 0, firing = false, cool = 0, shots = 0, downs = 0, flashT = 0;
+const RU = { light: null }, aimP = new THREE.Vector3(), rayC = new THREE.Raycaster(), NDC = new THREE.Vector2(), PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TZ);
+const muzzle = new THREE.Vector3(), qG = new THREE.Quaternion(), ZF = new THREE.Vector3(0, 0, 1);
+function makeGun() {
+  // a compact carbine in the deck's palette: graphite receiver, steel barrel, a bone stock, an acid stripe and a cyan sight
+  const g = new THREE.Group(), part = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  part(.07, .1, .38, lam(0x1d2026), 0, .02, .08); part(.035, .035, .3, M.steel, 0, .04, .4); part(.05, .05, .06, M.ink, 0, .04, .56);
+  part(.06, .09, .16, lam(0xC9C7BF), 0, .0, -.18); part(.04, .12, .05, M.ink, 0, -.07, .0); part(.04, .1, .06, M.ink, 0, -.06, .17);
+  part(.072, .014, .2, M.acid, 0, .074, .1); part(.03, .03, .05, M.cyan, 0, .1, .02);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (c, w) => { const r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.25, 'rgba(230,255,120,.9)'); r.addColorStop(1, 'rgba(255,80,0,0)'); c.fillStyle = r;
+    c.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, rr = i % 2 ? 22 : 64; c.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } c.fill(); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  fl.position.z = .66; fl.visible = false; g.add(fl); g.userData.flash = fl; return g;
+}
+/* tracers, sparks and debris: small pools */
+const TR = [], NT = 40;
+const trMat = new THREE.MeshBasicMaterial({ color: 0xE9FF8A }), trGeo = new THREE.BoxGeometry(.025, .025, .5);
+for (let i = 0; i < NT; i++) { const m = new THREE.Mesh(trGeo, trMat); m.visible = false; ACT.add(m); TR.push({ m, p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }); }
+const NS = 260, sp = { p: new Float32Array(NS * 3).fill(-99), v: new Float32Array(NS * 3), c: new Float32Array(NS * 3), life: new Float32Array(NS), n: 0 };
+const spG = new THREE.BufferGeometry(); spG.setAttribute('position', new THREE.BufferAttribute(sp.p, 3)); spG.setAttribute('color', new THREE.BufferAttribute(sp.c, 3));
+const sparks = new THREE.Points(spG, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sparks.frustumCulled = false; ACT.add(sparks);
+const SPC = { hot: new THREE.Color(0xFFD27A), acid: new THREE.Color(0xCCFF00), glass: new THREE.Color(0x00F0FF), verm: new THREE.Color(0xFF3300) };
+function spark(p, n, col, f = 1, up = 0) { for (let k = 0; k < n; k++) { const i = sp.n++ % NS, a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = (1.5 + Math.random() * 4) * f;
+  sp.p.set([p.x, p.y, p.z], i * 3); sp.v.set([Math.cos(a) * Math.sqrt(1 - b * b) * s, b * s + up, Math.abs(Math.sin(a)) * s * .6 + .4], i * 3); col.toArray(sp.c, i * 3); sp.life[i] = .25 + Math.random() * .35; } }
+const ND = 90, deb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), ND), DB2 = [];
+deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); deb.castShadow = true; deb.frustumCulled = false; ACT.add(deb);
+const dM = new THREE.Matrix4(), dQ = new THREE.Quaternion(), dE = new THREE.Euler(), dS = new THREE.Vector3(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < ND; i++) { DB2.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0 }); deb.setMatrixAt(i, HIDE); deb.setColorAt(i, SPC.hot); }
+let dn = 0;
+function chunk(p, v, size, col, life = 3) { const i = dn++ % ND, d = DB2[i]; d.p.copy(p); d.v.copy(v); d.s.copy(size); d.r.set(Math.random() * 6, Math.random() * 6, 0); d.w.set((Math.random() - .5) * 20, (Math.random() - .5) * 20, (Math.random() - .5) * 10); d.life = life; deb.setColorAt(i, col); deb.instanceColor.needsUpdate = true; }
+/* scorch marks where rounds hit the wall */
+const NSC = 36, scTex = canvasTex(64, 64, c => { const r = c.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.35, 'rgba(10,10,12,.7)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64); c.fillStyle = '#FF7a30'; c.fillRect(30, 30, 4, 4); });
+const SC = []; for (let i = 0; i < NSC; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false })); m.visible = false; ACT.add(m); SC.push(m); } let scn = 0;
+/* the raiders (raiders.js): Aero Division troopers. They walk for the far seal and only fight once fired upon */
+let RD = null, hp = 100, hurtT = 0, downT = 0;
+const AQUA = new THREE.Color(0x7FFFF4), WHITE2 = new THREE.Color(0xEEF3F6);
+function kill(p) {
+  flashT = Math.max(flashT, .15); spark(p, 40, SPC.hot, 1.4, 1); spark(p, 24, SPC.glass, 1.2, 1);
+  const cols = [WHITE2, new THREE.Color(0x19CFDC), new THREE.Color(0x7D8B98), new THREE.Color(0x1B2229)];
+  for (let k = 0; k < 14; k++) chunk(p, new THREE.Vector3((Math.random() - .5) * 5, 1 + Math.random() * 3, (Math.random() - .2) * 3), new THREE.Vector3(.05 + Math.random() * .14, .05 + Math.random() * .12, .03 + Math.random() * .06), cols[k % 4]);
+}
+// a bolt lands on the unit: sparks, a stagger, integrity drops; at zero it goes down for a moment and the deck resets
+function hurt(dmg, p) {
+  if (downT > 0) return;
+  hp = Math.max(0, hp - dmg); hurtT = .35; robot.recoil(1.4); spark(p, 18, SPC.glass, 1.1); spark(p, 8, SPC.hot, .8);
+  if (hp <= 0) { downT = 2.4; robot.aim(null); }
+}
+function buildCombat() {
+  if (!window.KoyoRobot) return;
+  robot = KoyoRobot.create({ THREE, scene: ACT, reduce, lane: LANE, dock: { x: 0, z: LANE } });
+  robot.follow(false); robot.holder.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  RU.U = robot.U; RU.U.uKey.value.set(-.3, .75, .6); RU.U.uHaze.value.set(0x06070a);
+  gun = makeGun(); gun.visible = false; ACT.add(gun);
+  RU.light = new THREE.PointLight(0xFFE9A8, 0, 7, 2); ACT.add(RU.light);
+  if (window.KoyoRaiders) { RD = KoyoRaiders.create({ scene: ACT, lane: TZ, hall: HALL, reduce, base: opts.base || '', wave: opts.wave }); RD.load().catch(e => console.warn('raiders:', e.message)); }
+}
+const segP = new THREE.Vector3(), cl = new THREE.Vector3(), dv = new THREE.Vector3();
+function fire() {
+  const G = robot.grip; if (G.k < .7) return;
+  shots++; robot.recoil(.9); flashT = .06; cool = .13;
+  muzzle.copy(G.p).addScaledVector(G.d, .64);
+  const B = TR.find(b => b.life <= 0) || TR[0], spread = .012;
+  B.p.copy(muzzle); B.v.copy(aimP).sub(muzzle).normalize().add(new THREE.Vector3((Math.random() - .5) * spread, (Math.random() - .5) * spread, 0)).normalize().multiplyScalar(70); B.life = .6; B.m.visible = true;
+  // the spent case kicks out of the right side and rattles on the floor
+  const side = new THREE.Vector3(G.d.z, 0, -G.d.x).normalize();
+  chunk(G.p.clone().addScaledVector(G.d, .1).add(new THREE.Vector3(0, .06, 0)), side.multiplyScalar(1.5 + Math.random()).add(new THREE.Vector3(0, 2 + Math.random(), 0)), new THREE.Vector3(.02, .02, .05), new THREE.Color(0xC8A24A), 1.6);
+}
+function inWindow(x, y) { return BAYX.some(bx => Math.abs(x - bx) < WW / 2 - .05 && y > WY + .05 && y < WY + WH - .05); }
+function impact(p, nz) {
+  if (nz) {   // the back wall or the glass
+    if (inWindow(p.x, p.y)) { spark(p, 14, SPC.glass, .8); return; }   // the pressure glass shrugs it off
+    const m = SC[scn++ % NSC]; m.position.set(p.x, p.y, .012); m.rotation.z = Math.random() * 6; m.visible = true; }
+  spark(p, 12, SPC.hot, 1);
+}
+function stepCombat(dt, ax, ay, wantFire, w) {
+  if (!robot) return;
+  // aim: the pointer's ray onto the target plane
+  NDC.set(ax, ay); rayC.setFromCamera(NDC, cam); if (!rayC.ray.intersectPlane(PLANE, aimP)) aimP.set(robot.x + 3, 2, TZ);
+  aimP.y = Math.max(.15, Math.min(4.4, aimP.y));
+  const down = downT > 0; if (down) { w = 0; wantFire = false; robot.aim(null); } else robot.aim(aimP);
+  // walk
+  if (w) robot.stroll(Math.max(-XLIM, Math.min(XLIM, robot.x + w * 1.6)), 3.2);
+  else if (walk) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.x + robot.speed * .12 * walk)));
+  walk = w;
+  robot.update(dt, t, { cx, ptrX: null, half: 5 });
+  // the gun sits in the right hand, pointing along the aim line
+  const G = robot.grip; gun.visible = G.k > .05; gun.position.copy(G.p); qG.setFromUnitVectors(ZF, G.d); gun.quaternion.copy(qG); gun.scale.setScalar(Math.min(1, G.k * 1.4));
+  cool -= dt; if (wantFire && cool <= 0) fire();
+  flashT -= dt; const fl = gun.userData.flash; fl.visible = flashT > 0 && !reduce; if (fl.visible) { fl.rotation.z = Math.random() * 6; fl.scale.setScalar(.7 + Math.random() * .6); }
+  muzzle.copy(G.p).addScaledVector(G.d, .64);
+  RU.light.position.copy(muzzle); RU.light.intensity = flashT > 0 ? 4 : 0;
+  // tracers: swept against the targets, then the room
+  for (const B of TR) { if (B.life <= 0) continue; B.life -= dt; segP.copy(B.p); B.p.addScaledVector(B.v, dt);
+    let hit = false;
+    const rh = RD && RD.hit(segP, B.p);
+    if (rh) { spark(rh.p, 12, SPC.glass, .9); spark(rh.p, 6, SPC.hot, .7); if (rh.kill) { downs++; kill(rh.p.clone().setY(rh.e.root.position.y + rh.e.ty.h * .55)); } hit = true; }
+    if (!hit && B.p.z < .02) { const k = (segP.z - .02) / (segP.z - B.p.z || 1); B.p.lerpVectors(segP, B.p, k); impact(B.p, true); hit = true; }
+    else if (!hit && (B.p.y < .01 || B.p.y > 4.5 || Math.abs(B.p.x) > HALL - .3)) { impact(B.p, false); hit = true; }
+    if (hit || B.life <= 0) { B.life = 0; B.m.visible = false; continue; }
+    B.m.position.copy(B.p); B.m.quaternion.setFromUnitVectors(ZF, cl.copy(B.v).normalize()); }
+  // the raiders
+  if (RD) RD.update(dt, t, { rx: robot.x, rz: LANE, onHurt: hurt, onMiss: p => spark(p, 6, SPC.glass, .6) });
+  hurtT -= dt;
+  if (downT > 0) { downT -= dt; if (downT <= 0) { hp = 100; if (RD) RD.reset(); } }
+  // sparks and debris
+  for (let i = 0; i < NS; i++) { if (sp.life[i] <= 0) continue; sp.life[i] -= dt; const j = i * 3;
+    if (sp.life[i] <= 0) { sp.p[j + 1] = -99; continue; } sp.v[j + 1] -= 9 * dt; for (let k = 0; k < 3; k++) sp.p[j + k] += sp.v[j + k] * dt; for (let k = 0; k < 3; k++) sp.c[j + k] *= Math.pow(.06, dt); }
+  spG.attributes.position.needsUpdate = true; spG.attributes.color.needsUpdate = true;
+  for (let i = 0; i < ND; i++) { const d = DB2[i]; if (d.life <= 0) continue; d.life -= dt;
+    if (d.life <= 0) { deb.setMatrixAt(i, HIDE); continue; }
+    d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < d.s.y / 2) { d.p.y = d.s.y / 2; d.v.y *= -.35; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.6); }
+    if (d.p.z < .05) { d.p.z = .05; d.v.z *= -.4; } d.r.addScaledVector(d.w, dt);
+    deb.setMatrixAt(i, dM.compose(d.p, dQ.setFromEuler(dE.set(d.r.x, d.r.y, d.r.z)), dS.copy(d.s).multiplyScalar(Math.min(1, d.life * 3)))); }
+  deb.instanceMatrix.needsUpdate = true;
+  // the unit's own light: the nearest ceiling strips, the windows' cool fill, the muzzle flash, the target lamps
+  const U = RU.U; let j = 0;
+  strips.map((s, i) => [s, Math.abs(s.position.x - robot.x)]).sort((a, b) => a[1] - b[1]).slice(0, 8).forEach(([s]) => U.uL.value[j++].set(s.position.x, 4.2, 2.6, s.material.color.r > .5 ? 1 : 0));
+  U.uN.value[0].set(robot.x, 2.2, .4, .7); U.uNC.value[0].set(0x9FB0C8);
+  U.uN.value[1].set(muzzle.x, muzzle.y, muzzle.z, flashT > 0 ? 2.2 : 0); U.uNC.value[1].set(0xEFFFB0);
+  for (let i = 0; i < 5; i++) { const e = RD && RD.live[i]; if (e && e.state !== 'gone') { U.uN.value[2 + i].set(e.x, e.root.position.y + e.ty.h * .85, TZ + .2, .35 * (e.fade ?? 1)); U.uNC.value[2 + i].set(0x7FFFF4); } else U.uN.value[2 + i].set(0, -50, 0, 0); }
+  U.uCam.value.copy(cam.position);
+}
+
 /* ---------- post: the archive's print pass + light shafts, plus the transition glitch and fade ---------- */
 const rtS = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 2 : 0 });
 const rtO = new THREE.WebGLRenderTarget(4, 4), rtR = new THREE.WebGLRenderTarget(4, 4);
@@ -414,30 +559,32 @@ function resize() { renderer.getDrawingBufferSize(DB); rtS.setSize(DB.x, DB.y); 
 
 /* ---------- loop: the archive calls frame() while this side is on screen ---------- */
 const V = 34;                                       // ground speed, m/s: every card moves at it, perspective does the rest
-const PAN = 6.4, clampP = v => Math.max(-PAN, Math.min(PAN, v));
+const PAN = HALL - 5, clampP = v => Math.max(-PAN, Math.min(PAN, v));
 const sunP = new THREE.Vector3(); let t = +(opts.t || 0), dist = t * V, cx = 0, tx = 0, smx = 0, smy = 0, moving = !reduce && !opts.still, speed = moving ? 1 : 0;
 const inMats = [];
 const E3 = u => u * u * (3 - 2 * u);
 // mx, my: pointer in -1..1; k: 0 at rest, 1 = camera pushed up against the glass (the arrival/leave dolly); gl: glitch; fade: 0..1 to black
-function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0 } = {}) {
+// ax, ay: the pointer in normalised device coords (aim); fire: trigger held; walk: -1, 0, 1
+function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0, ax = .3, ay = 0, fire = false, walk: w = 0 } = {}) {
   t += dt;
   speed += ((moving ? 1 : 0) - speed) * Math.min(1, dt * 1.2); dist += V * speed * dt;
   cards.forEach(c => c.U.uOff.value = (dist / c.wM) % 1);
   limbU.uSpin.value = -(dist / 40000) % 6.283; TIME.value = t;
-  if (drone) { const u = (t * .07) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-9 + p * 18, 0, 1.45 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
+  if (drone) { const u = (t * .016) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-40 + p * 80, 0, 1.45 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
   if (board) board.material.map.offset.x = (t * .05) % 1;
   liveDeck(dt);
   flick.material.color.setScalar(reduce || (Math.sin(t * 23) > -.2 && Math.sin(t * 3.1) > -.6) ? .95 : .08);
-  if (icom && icom.crack && !reduce) strips.forEach((s2, i) => i !== 2 && s2.material.color.setScalar(Math.random() < .25 ? .55 : .95)); else if (icom) strips.forEach((s2, i) => i !== 2 && i !== 6 && s2.material.color.setScalar(.95));
+  if (icom && icom.crack && !reduce) strips.forEach((s2, i) => !DEAD.has(i) && Math.abs(s2.position.x) < 20 && s2.material.color.setScalar(Math.random() < .25 ? .55 : .95)); else if (icom) strips.forEach((s2, i) => !DEAD.has(i) && i !== FLK && s2.material.color.setScalar(.95));
   const ks = 1 - Math.pow(.006, dt);
+  if (robot) { tx = clampP(robot.x); stepCombat(dt, ax, ay, fire && k < .05, k < .05 ? w : 0); }
   cx += (tx - cx) * Math.min(1, dt * 6); smx += (mx - smx) * ks; smy += (my - smy) * ks;
   const e = E3(Math.max(0, Math.min(1, k)));
   cam.position.set(cx + smx * .5 * (1 - e), 2.45 - smy * .25 * (1 - e) - .3 * e, 10.6 - 7.6 * e); cam.lookAt(cx + smx * .12 * (1 - e), 2.15, 0);
   sunTarget.position.set(cx, 1, 2); sun.position.copy(sunTarget.position).addScaledVector(sunDir, 60);
   renderer.setRenderTarget(rtS); renderer.render(scene, cam);
-  sky.visible = host.visible = stars.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; inMats.forEach(([o]) => o.material = blackMat);
+  sky.visible = host.visible = stars.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; ACT.visible = false; inMats.forEach(([o]) => o.material = blackMat);
   renderer.setRenderTarget(rtO); renderer.render(scene, cam);
-  inMats.forEach(([o, m]) => o.material = m); OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true;
+  inMats.forEach(([o, m]) => o.material = m); ACT.visible = true; OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true;
   sunP.copy(cam.position).addScaledVector(sunDir, 1000).project(cam); rayMat.uniforms.uSun.value.set(sunP.x * .5 + .5, sunP.y * .5 + .5);
   quad.material = rayMat; renderer.setRenderTarget(rtR); renderer.render(pScene, pCam);
   XU.uTime.value = t; XU.uGl.value = gl; XU.uFade.value = fade; quad.material = postMat; renderer.setRenderTarget(null); renderer.render(pScene, pCam);
@@ -452,16 +599,19 @@ function build() {
     card(layer(4096 * S, 1024 * S, { seed: 3, px: 2 * S, w: [25, 80], h: [.45, .95], gap: [8, 70], pal: [COL.mid, COL.slate, COL.dark], detail: 1, side: .1, haze: 'rgba(30,34,42,.62)' }), 2000, 500, -520, -110, 2);
     card(layer(4096 * S, 1536 * S, { seed: 5, px: 6.8 * S, w: [20, 50], h: [.45, 1.0], gap: [14, 80], pal: [COL.steel, COL.mid, COL.slate, COL.light], detail: 2, signs: true, bridge: true, haze: 'rgba(22,25,31,.42)' }), 600, 225, -160, -12, 1);
     card(layer(6144 * S, 1536 * S, { seed: 9, px: 25.6 * S, w: [14, 30], h: [.55, 1.1], gap: [90, 220], pal: [COL.dark, COL.slate, COL.deep, COL.mid], allWin: true, detail: 2, signs: true, haze: 'rgba(8,9,12,.18)' }), 240, 60, -26, 1.5, 1);
-    buildDecals(); inMats.length = 0; IN.traverse(o => { if (o.isMesh) inMats.push([o, o.material]); });
+    buildDecals(); buildCombat(); inMats.length = 0; IN.traverse(o => { if (o.isMesh) inMats.push([o, o.material]); });
     resize(); renderer.compile(scene, cam);
   });
 }
 function dispose() {
   scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; ms.forEach(m => { if (m.map) m.map.dispose(); if (m.uniforms && m.uniforms.map) m.uniforms.map.value.dispose(); m.dispose(); }); });
+  if (robot) robot.dispose();
   [rtS, rtO, rtR].forEach(r => r.dispose()); postMat.dispose(); rayMat.dispose(); blackMat.dispose();
 }
 return { build, frame, resize, dispose, cam,
-  pan: d => { tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
+  // pan: with the unit on the deck, a scroll walks it; the camera follows the unit
+  pan: d => { if (robot) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.goalX + d))); else tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
+  get stats() { const r = RD ? RD.stats : {}; return { shots, downs, hp, wave: r.wave || 0, breach: r.breach || 0, alert: !!r.alert, hurt: hurtT > 0, down: downT > 0 }; }, get raiders() { return RD ? RD.live : []; },
   reset() { cx = tx = 0; smx = smy = 0; }, setMoving(v) { moving = v && !reduce; } };
 }
 window.KoyoWindow = { create };

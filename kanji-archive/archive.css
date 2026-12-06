@@ -422,6 +422,9 @@
 #ka-root #side.on .sh{opacity:1;transform:none}
 #ka-root #side.on #sdX{opacity:1;pointer-events:auto}
 #ka-root #side.on .hn{opacity:1}
+#ka-root #side .ct{position:absolute;right:28px;bottom:22px;margin:0;font:600 12px/1 var(--mono);letter-spacing:.12em;color:#CCFF00;opacity:0;transition:opacity .4s ease}
+#ka-root #side.on .ct{opacity:1}
+#ka-root #side .ct.hot{color:#FF3300}
 #ka-root #side .sk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;font:600 12px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--ink2);opacity:0;transition:opacity .2s ease}
 #ka-root #side.busy .sk{opacity:1}
 @media (max-width:760px){#ka-root #side .sh{left:16px;top:16px}#ka-root #side .sh em{display:none}#ka-root #side #sdX{right:16px;top:12px}#ka-root #side .hn{left:16px;bottom:14px}}
