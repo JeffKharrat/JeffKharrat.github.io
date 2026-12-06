@@ -58,7 +58,7 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* ================= the placeholder body ================= */
 // Frutiger maintenance unit: bone-white shell plates on a dark frame, one wide visor slit, a battery spine with a status bar.
 // Hands are single blocks (no finger joints).
-const C = { shell: '#C9C7BF', shell2: '#A9A79F', frame: '#2B2B2E', joint: '#1C1F25', slate: '#4A4945', brand: '#E8661A', visor: '#E4F0EE', acid: '#D4FF2A', dust: '#8E8C86' };
+const C = { shell: '#C9C7BF', shell2: '#A9A79F', frame: '#2B2B2E', joint: '#1C1F25', slate: '#4A4945', brand: '#C2EA22', visor: '#E4F0EE', acid: '#D4FF2A', dust: '#8E8C86' };
 function buildBody() {
   const parts = [], idx = Object.fromEntries(NAMES.map((n, i) => [n, i]));
   const put = (geo, joint, color, em = 0, grp = 0) => parts.push({ geo, j: idx[joint], c: new T.Color(color), em, grp });
