@@ -317,6 +317,148 @@ function buildDecals() {
   supergraphics(); life();
 }
 
+
+/* ---------- combat: MAINT. UNIT 01 on the deck with a gun, aiming at the pointer; placeholder practice targets ----------
+   Everything here lives in ACT, which the light-shaft occlusion pass hides. The real raiders replace the targets later. */
+const ACT = new THREE.Group(); scene.add(ACT);
+const LANE = 3.4, TZ = 2.0, XLIM = 10;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
+let robot = null, gun = null, walk = 0, firing = false, cool = 0, shots = 0, downs = 0, flashT = 0;
+const RU = { light: null }, aimP = new THREE.Vector3(), rayC = new THREE.Raycaster(), NDC = new THREE.Vector2(), PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TZ);
+const muzzle = new THREE.Vector3(), qG = new THREE.Quaternion(), ZF = new THREE.Vector3(0, 0, 1);
+function makeGun() {
+  // a compact carbine in the deck's palette: graphite receiver, steel barrel, a bone stock, an acid stripe and a cyan sight
+  const g = new THREE.Group(), part = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  part(.07, .1, .38, lam(0x1d2026), 0, .02, .08); part(.035, .035, .3, M.steel, 0, .04, .4); part(.05, .05, .06, M.ink, 0, .04, .56);
+  part(.06, .09, .16, lam(0xC9C7BF), 0, .0, -.18); part(.04, .12, .05, M.ink, 0, -.07, .0); part(.04, .1, .06, M.ink, 0, -.06, .17);
+  part(.072, .014, .2, M.acid, 0, .074, .1); part(.03, .03, .05, M.cyan, 0, .1, .02);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (c, w) => { const r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.25, 'rgba(230,255,120,.9)'); r.addColorStop(1, 'rgba(255,80,0,0)'); c.fillStyle = r;
+    c.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, rr = i % 2 ? 22 : 64; c.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } c.fill(); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  fl.position.z = .66; fl.visible = false; g.add(fl); g.userData.flash = fl; return g;
+}
+/* tracers, sparks and debris: small pools */
+const TR = [], NT = 40;
+const trMat = new THREE.MeshBasicMaterial({ color: 0xE9FF8A }), trGeo = new THREE.BoxGeometry(.025, .025, .5);
+for (let i = 0; i < NT; i++) { const m = new THREE.Mesh(trGeo, trMat); m.visible = false; ACT.add(m); TR.push({ m, p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }); }
+const NS = 260, sp = { p: new Float32Array(NS * 3).fill(-99), v: new Float32Array(NS * 3), c: new Float32Array(NS * 3), life: new Float32Array(NS), n: 0 };
+const spG = new THREE.BufferGeometry(); spG.setAttribute('position', new THREE.BufferAttribute(sp.p, 3)); spG.setAttribute('color', new THREE.BufferAttribute(sp.c, 3));
+const sparks = new THREE.Points(spG, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sparks.frustumCulled = false; ACT.add(sparks);
+const SPC = { hot: new THREE.Color(0xFFD27A), acid: new THREE.Color(0xCCFF00), glass: new THREE.Color(0x00F0FF), verm: new THREE.Color(0xFF3300) };
+function spark(p, n, col, f = 1, up = 0) { for (let k = 0; k < n; k++) { const i = sp.n++ % NS, a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = (1.5 + Math.random() * 4) * f;
+  sp.p.set([p.x, p.y, p.z], i * 3); sp.v.set([Math.cos(a) * Math.sqrt(1 - b * b) * s, b * s + up, Math.abs(Math.sin(a)) * s * .6 + .4], i * 3); col.toArray(sp.c, i * 3); sp.life[i] = .25 + Math.random() * .35; } }
+const ND = 90, deb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), ND), DB2 = [];
+deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); deb.castShadow = true; deb.frustumCulled = false; ACT.add(deb);
+const dM = new THREE.Matrix4(), dQ = new THREE.Quaternion(), dE = new THREE.Euler(), dS = new THREE.Vector3(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < ND; i++) { DB2.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0 }); deb.setMatrixAt(i, HIDE); deb.setColorAt(i, SPC.hot); }
+let dn = 0;
+function chunk(p, v, size, col, life = 3) { const i = dn++ % ND, d = DB2[i]; d.p.copy(p); d.v.copy(v); d.s.copy(size); d.r.set(Math.random() * 6, Math.random() * 6, 0); d.w.set((Math.random() - .5) * 20, (Math.random() - .5) * 20, (Math.random() - .5) * 10); d.life = life; deb.setColorAt(i, col); deb.instanceColor.needsUpdate = true; }
+/* scorch marks where rounds hit the wall */
+const NSC = 36, scTex = canvasTex(64, 64, c => { const r = c.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.35, 'rgba(10,10,12,.7)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64); c.fillStyle = '#FF7a30'; c.fillRect(30, 30, 4, 4); });
+const SC = []; for (let i = 0; i < NSC; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false })); m.visible = false; ACT.add(m); SC.push(m); } let scn = 0;
+/* placeholder targets: hovering practice boards. Not the raiders: a stand-in to test aim, hits and kills */
+const TG = [], tgTex = canvasTex(256, 256, (c, w) => { c.fillStyle = '#E4E4E0'; c.fillRect(0, 0, w, w); c.lineWidth = 14;
+  [[100, '#0a0a0a'], [70, '#E4E4E0'], [46, '#0a0a0a'], [24, '#FF3300']].forEach(([r, f]) => { c.fillStyle = f; c.beginPath(); c.arc(128, 128, r, 0, 7); c.fill(); });
+  c.strokeStyle = '#0a0a0a'; c.lineWidth = 3; c.beginPath(); c.moveTo(128, 6); c.lineTo(128, 250); c.moveTo(6, 128); c.lineTo(250, 128); c.stroke();
+  c.fillStyle = '#0a0a0a'; c.font = `800 22px ${F}`; c.fillText('PRACTICE', 14, 30); c.font = `700 20px ${JP}`; c.fillText('演習標的', 150, 244); });
+function makeTarget(i) {
+  const g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(.56, .56), new THREE.MeshLambertMaterial({ map: tgTex }));
+  const rim = new THREE.Mesh(ext(octa(0, -.32, .64, .64, .14), .06), M.ink); rim.position.z = -.065; face.position.z = .001;
+  const pod = new THREE.Mesh(new THREE.BoxGeometry(.24, .1, .16), lam(0x2c3038)); pod.position.set(0, -.38, -.03);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, .02), M.acid.clone()); lamp.position.set(0, -.44, .05);
+  [rim, pod, face].forEach(o => o.castShadow = true); g.add(rim, face, pod, lamp); ACT.add(g);
+  return { g, face, lamp, hp: 3, dead: 0, hitT: 0, x0: 0, y0: 2, a: 1, w: .4, ph: i * 1.7, vx: 0, tilt: 0 };
+}
+function spawn(T, first) {
+  const cxr = robot ? robot.x : 0; let x; do { x = cxr + (Math.random() * 2 - 1) * 5.2; } while (Math.abs(x - cxr) < 1.4);
+  T.x0 = Math.max(-XLIM - 2, Math.min(XLIM + 2, x)); T.y0 = 1.2 + Math.random() * 2.5; T.a = .3 + Math.random() * 1.2; T.w = .25 + Math.random() * .5; T.hp = 3; T.dead = 0; T.hitT = 0;
+  T.in = first ? 1 : 0; T.g.visible = true; T.g.scale.setScalar(1); }
+function kill(T, p) {
+  T.dead = 2.6; T.g.visible = false; downs++; flashT = Math.max(flashT, .15);
+  spark(p, 40, SPC.hot, 1.4, 1); spark(p, 16, SPC.verm, 1);
+  const cols = [new THREE.Color(0xE4E4E0), new THREE.Color(0x0a0a0a), new THREE.Color(0xFF3300), new THREE.Color(0x2c3038)];
+  for (let k = 0; k < 12; k++) chunk(p, new THREE.Vector3((Math.random() - .5) * 5, 1 + Math.random() * 3, (Math.random() - .2) * 3), new THREE.Vector3(.05 + Math.random() * .12, .05 + Math.random() * .12, .02), cols[k % 4]);
+}
+function buildCombat() {
+  if (!window.KoyoRobot) return;
+  robot = KoyoRobot.create({ THREE, scene: ACT, reduce, lane: LANE, dock: { x: 0, z: LANE } });
+  robot.follow(false); robot.holder.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  RU.U = robot.U; RU.U.uKey.value.set(-.3, .75, .6); RU.U.uHaze.value.set(0x06070a);
+  gun = makeGun(); gun.visible = false; ACT.add(gun);
+  RU.light = new THREE.PointLight(0xFFE9A8, 0, 7, 2); ACT.add(RU.light);
+  for (let i = 0; i < 5; i++) { const T = makeTarget(i); spawn(T, true); TG.push(T); }
+}
+const segP = new THREE.Vector3(), cl = new THREE.Vector3();
+function fire() {
+  const G = robot.grip; if (G.k < .7) return;
+  shots++; robot.recoil(.9); flashT = .06; cool = .13;
+  muzzle.copy(G.p).addScaledVector(G.d, .64);
+  const B = TR.find(b => b.life <= 0) || TR[0], spread = .012;
+  B.p.copy(muzzle); B.v.copy(aimP).sub(muzzle).normalize().add(new THREE.Vector3((Math.random() - .5) * spread, (Math.random() - .5) * spread, 0)).normalize().multiplyScalar(70); B.life = .6; B.m.visible = true;
+  // the spent case kicks out of the right side and rattles on the floor
+  const side = new THREE.Vector3(G.d.z, 0, -G.d.x).normalize();
+  chunk(G.p.clone().addScaledVector(G.d, .1).add(new THREE.Vector3(0, .06, 0)), side.multiplyScalar(1.5 + Math.random()).add(new THREE.Vector3(0, 2 + Math.random(), 0)), new THREE.Vector3(.02, .02, .05), new THREE.Color(0xC8A24A), 1.6);
+}
+function inWindow(x, y) { return BAYX.some(bx => Math.abs(x - bx) < WW / 2 - .05 && y > WY + .05 && y < WY + WH - .05); }
+function impact(p, nz) {
+  if (nz) {   // the back wall or the glass
+    if (inWindow(p.x, p.y)) { spark(p, 14, SPC.glass, .8); return; }   // the pressure glass shrugs it off
+    const m = SC[scn++ % NSC]; m.position.set(p.x, p.y, .012); m.rotation.z = Math.random() * 6; m.visible = true; }
+  spark(p, 12, SPC.hot, 1);
+}
+function stepCombat(dt, ax, ay, wantFire, w) {
+  if (!robot) return;
+  // aim: the pointer's ray onto the target plane
+  NDC.set(ax, ay); rayC.setFromCamera(NDC, cam); if (!rayC.ray.intersectPlane(PLANE, aimP)) aimP.set(robot.x + 3, 2, TZ);
+  aimP.y = Math.max(.15, Math.min(4.4, aimP.y));
+  robot.aim(aimP);
+  // walk
+  if (w) robot.stroll(Math.max(-XLIM, Math.min(XLIM, robot.x + w * 1.6)), 3.2);
+  else if (walk) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.x + robot.speed * .12 * walk)));
+  walk = w;
+  robot.update(dt, t, { cx, ptrX: null, half: 5 });
+  // the gun sits in the right hand, pointing along the aim line
+  const G = robot.grip; gun.visible = G.k > .05; gun.position.copy(G.p); qG.setFromUnitVectors(ZF, G.d); gun.quaternion.copy(qG); gun.scale.setScalar(Math.min(1, G.k * 1.4));
+  cool -= dt; if (wantFire && cool <= 0) fire();
+  flashT -= dt; const fl = gun.userData.flash; fl.visible = flashT > 0 && !reduce; if (fl.visible) { fl.rotation.z = Math.random() * 6; fl.scale.setScalar(.7 + Math.random() * .6); }
+  muzzle.copy(G.p).addScaledVector(G.d, .64);
+  RU.light.position.copy(muzzle); RU.light.intensity = flashT > 0 ? 4 : 0;
+  // tracers: swept against the targets, then the room
+  for (const B of TR) { if (B.life <= 0) continue; B.life -= dt; segP.copy(B.p); B.p.addScaledVector(B.v, dt);
+    let hit = false;
+    for (const T of TG) { if (T.dead || T.in < .5) continue; const c = T.g.position, d = cl.copy(B.p).sub(segP), L2 = d.lengthSq();
+      const u = Math.max(0, Math.min(1, cl.copy(c).sub(segP).dot(d) / (L2 || 1))), q = segP.clone().addScaledVector(d, u);
+      if (q.distanceTo(c) < .36) { T.hp--; T.hitT = .12; T.vx += B.v.x * .02; spark(q, 10, SPC.acid, .8); if (T.hp <= 0) kill(T, c.clone()); hit = true; break; } }
+    if (!hit && B.p.z < .02) { const k = (segP.z - .02) / (segP.z - B.p.z || 1); B.p.lerpVectors(segP, B.p, k); impact(B.p, true); hit = true; }
+    else if (!hit && (B.p.y < .01 || B.p.y > 4.5 || Math.abs(B.p.x) > HALL - .3)) { impact(B.p, false); hit = true; }
+    if (hit || B.life <= 0) { B.life = 0; B.m.visible = false; continue; }
+    B.m.position.copy(B.p); B.m.quaternion.setFromUnitVectors(ZF, cl.copy(B.v).normalize()); }
+  // targets: hover and drift; a hit flashes and shoves them; dead ones come back after a beat
+  for (const T of TG) {
+    if (T.dead) { T.dead -= dt; if (T.dead <= 0) spawn(T); continue; }
+    T.in = Math.min(1, T.in + dt * 1.5); T.ph += dt; T.vx *= Math.pow(.05, dt); T.x0 += T.vx * dt;
+    const x = T.x0 + Math.sin(T.ph * T.w) * T.a, y = T.y0 + Math.sin(T.ph * 1.3) * .18 + (1 - T.in) * 2.5;
+    T.g.position.set(x, y, TZ); T.g.rotation.z = -T.vx * .3 + Math.sin(T.ph * .9) * .05; T.g.rotation.y = Math.sin(T.ph * .7) * .25;
+    T.hitT -= dt; T.face.material.emissive = T.face.material.emissive || new THREE.Color(); T.face.material.emissive.setScalar(T.hitT > 0 ? .8 : .22);
+    T.lamp.material.color.setHex(T.hp > 1 ? 0xCCFF00 : (Math.sin(t * 20) > 0 ? 0xFF3300 : 0x330800));
+    if (Math.abs(x - robot.x) > 9) spawn(T); }
+  // sparks and debris
+  for (let i = 0; i < NS; i++) { if (sp.life[i] <= 0) continue; sp.life[i] -= dt; const j = i * 3;
+    if (sp.life[i] <= 0) { sp.p[j + 1] = -99; continue; } sp.v[j + 1] -= 9 * dt; for (let k = 0; k < 3; k++) sp.p[j + k] += sp.v[j + k] * dt; for (let k = 0; k < 3; k++) sp.c[j + k] *= Math.pow(.06, dt); }
+  spG.attributes.position.needsUpdate = true; spG.attributes.color.needsUpdate = true;
+  for (let i = 0; i < ND; i++) { const d = DB2[i]; if (d.life <= 0) continue; d.life -= dt;
+    if (d.life <= 0) { deb.setMatrixAt(i, HIDE); continue; }
+    d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < d.s.y / 2) { d.p.y = d.s.y / 2; d.v.y *= -.35; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.6); }
+    if (d.p.z < .05) { d.p.z = .05; d.v.z *= -.4; } d.r.addScaledVector(d.w, dt);
+    deb.setMatrixAt(i, dM.compose(d.p, dQ.setFromEuler(dE.set(d.r.x, d.r.y, d.r.z)), dS.copy(d.s).multiplyScalar(Math.min(1, d.life * 3)))); }
+  deb.instanceMatrix.needsUpdate = true;
+  // the unit's own light: the nearest ceiling strips, the windows' cool fill, the muzzle flash, the target lamps
+  const U = RU.U; let j = 0;
+  strips.map((s, i) => [s, Math.abs(s.position.x - robot.x)]).sort((a, b) => a[1] - b[1]).slice(0, 8).forEach(([s]) => U.uL.value[j++].set(s.position.x, 4.2, 2.6, s.material.color.r > .5 ? 1 : 0));
+  U.uN.value[0].set(robot.x, 2.2, .4, .7); U.uNC.value[0].set(0x9FB0C8);
+  U.uN.value[1].set(muzzle.x, muzzle.y, muzzle.z, flashT > 0 ? 2.2 : 0); U.uNC.value[1].set(0xEFFFB0);
+  TG.slice(0, 5).forEach((T, i) => { U.uN.value[2 + i].set(T.g.position.x, T.g.position.y - .44, TZ + .1, T.dead ? 0 : .3); U.uNC.value[2 + i].set(0xCCFF00); });
+  U.uCam.value.copy(cam.position);
+}
+
 /* ---------- post: the archive's print pass + light shafts, plus the transition glitch and fade ---------- */
 const rtS = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 2 : 0 });
 const rtO = new THREE.WebGLRenderTarget(4, 4), rtR = new THREE.WebGLRenderTarget(4, 4);
@@ -363,7 +505,8 @@ const sunP = new THREE.Vector3(); let t = +(opts.t || 0), dist = t * V, cx = 0, 
 const inMats = [];
 const E3 = u => u * u * (3 - 2 * u);
 // mx, my: pointer in -1..1; k: 0 at rest, 1 = camera pushed up against the glass (the arrival/leave dolly); gl: glitch; fade: 0..1 to black
-function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0 } = {}) {
+// ax, ay: the pointer in normalised device coords (aim); fire: trigger held; walk: -1, 0, 1
+function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0, ax = .3, ay = 0, fire = false, walk: w = 0 } = {}) {
   t += dt;
   speed += ((moving ? 1 : 0) - speed) * Math.min(1, dt * 1.2); dist += V * speed * dt;
   cards.forEach(c => c.U.uOff.value = (dist / c.wM) % 1);
@@ -372,14 +515,15 @@ function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0 } = {}) {
   if (board) board.material.map.offset.x = (t * .05) % 1;
   flick.material.color.setScalar(reduce || (Math.sin(t * 23) > -.2 && Math.sin(t * 3.1) > -.6) ? .95 : .08);
   const ks = 1 - Math.pow(.006, dt);
+  if (robot) { tx = clampP(robot.x * .85); stepCombat(dt, ax, ay, fire && k < .05, k < .05 ? w : 0); }
   cx += (tx - cx) * Math.min(1, dt * 6); smx += (mx - smx) * ks; smy += (my - smy) * ks;
   const e = E3(Math.max(0, Math.min(1, k)));
   cam.position.set(cx + smx * .5 * (1 - e), 2.45 - smy * .25 * (1 - e) - .3 * e, 10.6 - 7.6 * e); cam.lookAt(cx + smx * .12 * (1 - e), 2.15, 0);
   sunTarget.position.set(cx, 1, 2); sun.position.copy(sunTarget.position).addScaledVector(sunDir, 60);
   renderer.setRenderTarget(rtS); renderer.render(scene, cam);
-  sky.visible = host.visible = stars.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; inMats.forEach(([o]) => o.material = blackMat);
+  sky.visible = host.visible = stars.visible = false; const bg = scene.background; scene.background = WHITE; OCC.value = 1; ACT.visible = false; inMats.forEach(([o]) => o.material = blackMat);
   renderer.setRenderTarget(rtO); renderer.render(scene, cam);
-  inMats.forEach(([o, m]) => o.material = m); OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true;
+  inMats.forEach(([o, m]) => o.material = m); ACT.visible = true; OCC.value = 0; scene.background = bg; sky.visible = host.visible = stars.visible = true;
   sunP.copy(cam.position).addScaledVector(sunDir, 1000).project(cam); rayMat.uniforms.uSun.value.set(sunP.x * .5 + .5, sunP.y * .5 + .5);
   quad.material = rayMat; renderer.setRenderTarget(rtR); renderer.render(pScene, pCam);
   XU.uTime.value = t; XU.uGl.value = gl; XU.uFade.value = fade; quad.material = postMat; renderer.setRenderTarget(null); renderer.render(pScene, pCam);
@@ -394,16 +538,19 @@ function build() {
     card(layer(4096 * S, 1024 * S, { seed: 3, px: 2 * S, w: [25, 80], h: [.45, .95], gap: [8, 70], pal: [COL.mid, COL.slate, COL.dark], detail: 1, side: .1, haze: 'rgba(30,34,42,.62)' }), 2000, 500, -520, -110, 2);
     card(layer(4096 * S, 1536 * S, { seed: 5, px: 6.8 * S, w: [20, 50], h: [.45, 1.0], gap: [14, 80], pal: [COL.steel, COL.mid, COL.slate, COL.light], detail: 2, signs: true, bridge: true, haze: 'rgba(22,25,31,.42)' }), 600, 225, -160, -12, 1);
     card(layer(6144 * S, 1536 * S, { seed: 9, px: 25.6 * S, w: [14, 30], h: [.55, 1.1], gap: [90, 220], pal: [COL.dark, COL.slate, COL.deep, COL.mid], allWin: true, detail: 2, signs: true, haze: 'rgba(8,9,12,.18)' }), 240, 60, -26, 1.5, 1);
-    buildDecals(); inMats.length = 0; IN.traverse(o => { if (o.isMesh) inMats.push([o, o.material]); });
+    buildDecals(); buildCombat(); inMats.length = 0; IN.traverse(o => { if (o.isMesh) inMats.push([o, o.material]); });
     resize(); renderer.compile(scene, cam);
   });
 }
 function dispose() {
   scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; ms.forEach(m => { if (m.map) m.map.dispose(); if (m.uniforms && m.uniforms.map) m.uniforms.map.value.dispose(); m.dispose(); }); });
+  if (robot) robot.dispose();
   [rtS, rtO, rtR].forEach(r => r.dispose()); postMat.dispose(); rayMat.dispose(); blackMat.dispose();
 }
 return { build, frame, resize, dispose, cam,
-  pan: d => { tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
+  // pan: with the unit on the deck, a scroll walks it; the camera follows the unit
+  pan: d => { if (robot) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.goalX + d))); else tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
+  get stats() { return { shots, downs }; },
   reset() { cx = tx = 0; smx = smy = 0; }, setMoving(v) { moving = v && !reduce; } };
 }
 window.KoyoWindow = { create };

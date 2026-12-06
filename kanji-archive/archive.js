@@ -36,7 +36,7 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
   <div id="cBody"></div>
   <div class="cA"><button id="cPrev">← Prev</button><button id="cNext">Next →</button><span class="sp"></span><kbd>← → step · esc close</kbd><button id="cTerm">Wing terminal</button></div>
 </div></div>
-<div id="side" aria-live="polite"><div class="sh"><span class="tg" id="sdT">N5</span><b>Observation deck</b><em>port side · 展望デッキ</em></div><button id="sdX" type="button" title="Back through the seal (Esc)">← Archive</button><p class="sk" id="sdS"></p><p class="hn">drag or scroll to walk the bays · esc to go back</p></div>
+<div id="side" aria-live="polite"><div class="sh"><span class="tg" id="sdT">N5</span><b>Observation deck</b><em>port side · 展望デッキ</em></div><button id="sdX" type="button" title="Back through the seal (Esc)">← Archive</button><p class="sk" id="sdS"></p><p class="ct" id="sdH"></p><p class="hn">a / d or ← → to walk · aim with the pointer · click or hold to fire · esc to go back</p></div>
 <div id="err">The 3D view needs WebGL, which this browser could not start.</div>`;
 function start(root, cfg = {}) {
 const base = cfg.base || '';
@@ -1148,8 +1148,8 @@ function pick(x, y) {
 }
 let drag = null, moved = 0, sdrag = null;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
-on(C, 'pointerdown', e => { if (SD) { if (SD.ph === 'win' && e.isPrimary) { sdrag = { x: e.clientX, t: win.panX }; C.setPointerCapture(e.pointerId); C.classList.add('drag'); } return; } if (drilling || !e.isPrimary || e.button > 0) return; if (wild && wild.press(e.clientX, e.clientY)) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
-on(C, 'pointerup', () => { if (sdrag) { sdrag = null; C.classList.remove('drag'); return; } const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag'); if (SD) return;
+on(C, 'pointerdown', e => { if (SD) { if (SD.ph === 'win' && e.isPrimary && e.button <= 0) { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; ptr.set(mx, -my); sdrag = { fire: 1 }; C.setPointerCapture(e.pointerId); } return; } if (drilling || !e.isPrimary || e.button > 0) return; if (wild && wild.press(e.clientX, e.clientY)) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
+on(C, 'pointerup', () => { if (sdrag) { sdrag = null; return; } const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag'); if (SD) return;
   if (click && d.guide && window.KoyoBestiary) KoyoBestiary.open();
   else if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.gate >= 0) enterSide(d.gate); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
   else if (click && robot) { const fx = laneX(d.x, d.y); if (robot.following) tapX = fx; else robot.goTo(fx); } });
@@ -1159,11 +1159,15 @@ on(window, 'blur', () => { ptrIn = false; drag = null; });
 on(window, 'pointermove', e => {
   mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; ptr.set(mx, -my); ptrPos = [e.clientX, e.clientY];
   ptrIn = e.target === C && e.pointerType === 'mouse';   // no hover through the HUD, none from touch
-  if (sdrag && win) { win.panX = sdrag.t - (e.clientX - sdrag.x) / innerWidth * 9; return; }
+  if (sdrag) return;
   if (drag) { moved = Math.max(moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y)); if (moved > 6) C.classList.add('drag'); target = clampX(drag.t - (e.clientX - drag.x) * (12 / innerWidth)); }
 });
+// on the deck: A/D or the arrows walk the unit (held), the pointer aims, a press fires
+const WALK = { arrowleft: -1, a: -1, q: -1, arrowright: 1, d: 1 }, sdKeys = new Set();
+on(window, 'keyup', e => { const w = WALK[e.key.toLowerCase()]; if (w) sdKeys.delete(w); });
+on(window, 'blur', () => { sdKeys.clear(); sdrag = null; });
 on(window, 'keydown', e => { if (guideOpen()) return;
-  if (SD) { if (e.key === 'Escape') leaveSide(); else if (SD.ph === 'win' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); win.pan(e.key === 'ArrowLeft' ? -1.6 : 1.6); } return; }
+  if (SD) { if (e.key === 'Escape') leaveSide(); else if (SD.ph === 'win' && WALK[e.key.toLowerCase()]) { e.preventDefault(); sdKeys.add(WALK[e.key.toLowerCase()]); } return; }
   if (drilling) { if (e.key === 'Escape') endDrill(); return; }
   if (isOpen(card)) { if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
   if (isOpen(term)) { if (e.key === 'Tab') trap(e, term); if (e.key === 'Escape') { if (e.target === tQ && tQ.value) return; closeTerm(); } return; }
@@ -1332,8 +1336,8 @@ const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base,
   paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
 
 /* ================= port side: each vault seal rolls aside onto the observation deck across the spine (window-side.js) ================= */
-let win = null, SD = null, hoverGate = -1;
-const sideEl = q('side'), sdS = q('sdS'), WARM = col('#FFE6C2'), CL = new THREE.Vector3(), CT = new THREE.Vector3();
+let win = null, SD = null, hoverGate = -1, sdHL = '';
+const sideEl = q('side'), sdS = q('sdS'), sdH = q('sdH'), WARM = col('#FFE6C2'), CL = new THREE.Vector3(), CT = new THREE.Vector3();
 const ease3 = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2, sm = u => u * u * (3 - 2 * u), cl01 = u => Math.max(0, Math.min(1, u));
 function enterSide(gi) {
   if (SD || !window.KoyoWindow || drilling || exiting) return;
@@ -1342,7 +1346,7 @@ function enterSide(gi) {
   target = clampX(g.x); g.goal = 1; root.classList.add('side'); tip.style.display = 'none'; tipFor = -1; U.uHover.value = -1;
   q('sdT').textContent = WINGS[g.wi].id; sdS.textContent = ''; glitch(.25);
 }
-function leaveSide() { if (!SD || SD.ph !== 'win') return; SD.ph = 'leave'; SD.t = 0; sideEl.classList.remove('on'); sdrag = null; }
+function leaveSide() { if (!SD || SD.ph !== 'win') return; SD.ph = 'leave'; SD.t = 0; sideEl.classList.remove('on'); sdrag = null; sdKeys.clear(); }
 q('sdX').onclick = leaveSide;
 api.stopSide = () => { if (win) win.dispose(); };
 // open: the seal spins its bolts free and rolls aside · push: the view dollies into the light · hold: black while the deck is built (first time only)
@@ -1459,7 +1463,10 @@ renderer.setAnimationLoop(() => {
   if (av !== ariaLast) { ariaLast = av; mapEl.setAttribute('aria-valuenow', Math.round(cx)); mapEl.setAttribute('aria-valuetext', av); }
   setRd(0, WINGS[wi].id); setRd(1, String(m.i).padStart(3, '0')); setRd(2, cx.toFixed(1));
   if ((sigT -= dt) <= 0) { sigT = .12; sigU.forEach((u, i) => { u.style.height = (25 + 75 * Math.abs(Math.sin(t * (1.3 + i * .37) + i * 2.1)) * (reduce ? .6 : 1)).toFixed(0) + '%'; }); }
-  if (SD && win && win.ready && (SD.ph === 'arrive' || SD.ph === 'win' || SD.ph === 'leave')) win.frame(dt, { mx, my, k: SD.k, gl: glT, fade: SD.fade });
+  if (SD && win && win.ready && (SD.ph === 'arrive' || SD.ph === 'win' || SD.ph === 'leave')) {
+    const wk = SD.ph === 'win' ? (sdKeys.has(1) ? 1 : 0) - (sdKeys.has(-1) ? 1 : 0) : 0;
+    win.frame(dt, { mx, my, k: SD.k, gl: glT, fade: SD.fade, ax: ptr.x, ay: ptr.y, fire: SD.ph === 'win' && !!sdrag, walk: wk });
+    const st = win.stats; if (st) { const sv = `TGT DOWN ${String(st.downs).padStart(2, '0')} · RNDS ${String(st.shots).padStart(3, '0')}`; if (sv !== sdHL) { sdHL = sv; sdH.textContent = sv; } } }
   else { PU.uFade.value = SD ? SD.fade : 0; draw(); }
   if (purge && purge.active) purge.update(dt, t);
   if (wild) wild.update(dt);

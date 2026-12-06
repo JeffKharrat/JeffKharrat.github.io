@@ -269,6 +269,8 @@ function create(o) {
   const W = {}; NAMES.forEach(n => W[n] = new T.Quaternion());
   const PP = {}; NAMES.forEach(n => PP[n] = new T.Vector3());
   const pelvisC = new T.Vector3();
+  // aim (the deck's gun): a world point the unit points a two-handed weapon at; the grip pose is handed back for the weapon mesh
+  let aimP = null, aimK = 0, kick = 0; const gripW = new T.Vector3(0, 1.3, 0), dirW = new T.Vector3(1, 0, 0), dirC = new T.Vector3();
 
   // scratch
   const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), e1 = new T.Euler(), m1 = new T.Matrix4();
@@ -342,11 +344,14 @@ function create(o) {
     if (mode === 'todock' && dist < .03 && speed < .15) mode = 'dock';
     // ---- facing: travel direction when moving, else a resting heading
     let face;
-    if (speed > .35) face = Math.atan2(vel.x, vel.z);
+    aimK += ((aimP ? 1 : 0) - aimK) * Math.min(1, dt * 10); kick *= Math.pow(.0005, dt);
+    // aiming: a three-quarter stance toward the target, so the body never shows its back to the camera
+    if (aimP) face = Math.atan2(aimP.x - pos.x, Math.max(aimP.z - pos.z, 0) + 2.2);
+    else if (speed > .35) face = Math.atan2(vel.x, vel.z);
     else if (mode === 'tend' && tendP) face = Math.atan2(tendP.cx + .3 - pos.x, 1.75 - pos.z);
     else if (mode === 'dock' || mode === 'todock' && dist < .3) face = 0;
     else face = clamp((look.x - pos.x) * .35, -.7, .7);
-    const dy = wrapA(face - yaw), rate = (sprintK > .3 ? 14 : 7) * dt;
+    const dy = wrapA(face - yaw), rate = (sprintK > .3 || aimP ? 14 : 7) * dt;
     const yawPrev = yaw; yaw += clamp(dy, -rate, rate); const turn = wrapA(yaw - yawPrev) / dt;
     bank += (clamp(-turn * speed * .05, -.35, .35) - bank) * Math.min(1, dt * 5);
     holder.position.copy(pos); holder.rotation.y = yaw;
@@ -362,7 +367,8 @@ function create(o) {
       : speed > 2.4 ? 'running' : speed > .25 ? 'walking' : follow ? 'following' : 'standing by';
     status = st;
     // ---- look target (world): cursor on the lane, the capsule being worked, or the floor when charging
-    if (mode === 'tend' && tendP) look.set(tendP.cx + .35, 1.3, 1.9);
+    if (aimP) look.copy(aimP);
+    else if (mode === 'tend' && tendP) look.set(tendP.cx + .35, 1.3, 1.9);
     else if (io.ptrX != null && mode !== 'dock') look.set(io.ptrX, 1.4, LANE + 1);
     else look.set(pos.x + Math.sin(yaw) * 3, 1.5, pos.z + Math.cos(yaw) * 3 + 2);
     solve(dt, t, speed);
@@ -468,6 +474,22 @@ function create(o) {
         W['hand_' + s].slerp(childOf('lowerarm_' + s, qe(0, 0, s === 'l' ? -20 : 25)), tendK);
       }
     }
+    // ---- aim: both hands on a weapon held out along the line from the right shoulder to the target; recoil pulls it back and up
+    if (aimK > .01) {
+      fk();
+      const S = PP.upperarm_r; toChar(aimP || lookW, Tg); dirC.copy(Tg).sub(S).normalize();
+      if (!aimP) dirC.set(0, -.6, 1).normalize();
+      Tg.copy(S).addScaledVector(dirC, .46 - kick * .12); Tg.y += kick * .06 - .03;
+      const HT = { r: Tg.clone(), l: Tg.clone().addScaledVector(dirC, .2).add(v3.set(0, -.04, 0)) };
+      for (const s of ['l', 'r']) {
+        const sh = PP['upperarm_' + s]; twoBone(sh, HT[s], LEN.upper, LEN.lower, ELB[s], K, ank);
+        if (s === 'r') gripW.copy(ank);
+        const wu = aimAlong(AX[s], v1.copy(K).sub(sh), new T.Quaternion()), wl = aimAlong(AX[s], v1.copy(ank).sub(K), new T.Quaternion());
+        W['upperarm_' + s].slerp(wu, aimK); W['lowerarm_' + s].slerp(wl, aimK); W['hand_' + s].slerp(wl, aimK);
+      }
+      // char space -> world
+      gripW.applyAxisAngle(UPV, yaw).add(pos); dirW.copy(dirC).applyAxisAngle(UPV, yaw);
+    }
     // ---- legs: two-bone IK onto the feet, knees toward the heading; cycled in place in a sprint
     fk();
     for (const f of feet) {
@@ -539,6 +561,9 @@ function create(o) {
     get x() { return pos.x; }, get z() { return pos.z; }, get mode() { return mode; }, get status() { return status; }, get following() { return follow; },
     U, get light() { return mode === 'dock' ? .35 : .5; },
     get goalX() { return goal.x; }, get speed() { return speedS; },
+    // aim(p): point the weapon at world point p (null lowers it); grip: where the right hand holds it, its pointing direction, how raised it is
+    aim(p) { if (p) { (aimP = aimP || new T.Vector3()).copy(p); if (mode === 'dock') wake(); } else aimP = null; },
+    recoil(k = 1) { kick = Math.min(1.5, kick + k); }, get grip() { return { p: gripW, d: dirW, k: aimK }; },
     update, follow: cmdFollow, dock, goTo, stroll, tend, release, loadModel, useModel, holder,
     dispose() { scene.remove(holder, shadow); if (smear) scene.remove(smear); if (dust) scene.remove(dust.m); mats.forEach(m => m.dispose()); }
   };
