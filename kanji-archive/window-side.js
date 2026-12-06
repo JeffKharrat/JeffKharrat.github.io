@@ -277,12 +277,30 @@ function supergraphics() {
   plank(1.6, .5, (g, w, h) => { g.strokeStyle = '#8a909c'; g.lineWidth = 3; g.beginPath(); g.arc(w * .1, h * 1.6, h * 1.45, -1.2, -.2); g.stroke(); g.fillStyle = '#8a909c'; g.font = `700 ${h * .12}px ${F}`; g.fillText('R 600 // ORBIT LINE', w * .4, h * .3); }, -1.6, .58, .004, 300, true);
 }
 /* the things that say people live here */
-let drone = null, board = null;
+let drone = null, board = null, sleeper = null, icom = null;
 function life() {
   // a timetable board hung from the ceiling, scrolling
   box(.02, .5, .02, M.steel, -5.6, 4.35, 1.7, false); box(.02, .5, .02, M.steel, -4.0, 4.35, 1.7, false); box(1.7, .3, .06, M.ink, -4.8, 3.95, 1.7);
-  const bt = canvasTex(2048, 64, (g, w, h) => { g.fillStyle = '#05070a'; g.fillRect(0, 0, w, h); g.fillStyle = '#CCFF00'; g.font = `700 34px ${F}`; g.fillText('NEXT // FRUTIGER HQ STATION 04 MIN   ·   LAP 0412   ·   ', 10, 44); g.font = `700 32px ${JP}`; g.fillText('次は 本社駅   ·   ', 1150, 44); g.fillStyle = '#EAEAEA'; g.font = `700 34px ${F}`; g.fillText('HULL 98%  ·  ', 1500, 44); });
-  bt.wrapS = THREE.RepeatWrapping; board = decal(1.62, .22, bt, -4.8, 3.95, 1.731); board.material.map.repeat.set(.45, 1);
+  const bt = canvasTex(2048, 64, () => {}); bt.wrapS = THREE.RepeatWrapping; board = decal(1.62, .22, bt, -4.8, 3.95, 1.731); board.material.map.repeat.set(.45, 1);
+  // an intercom high on the shrine pier: a grille, a call lamp, and a dot strip that spells out what it says
+  box(.34, .24, .08, M.dark, -1.6, 3.95, .04); box(.36, .03, .1, M.ink, -1.6, 4.085, .05, false);
+  decal(.26, .14, canvasTex(104, 56, g => { g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 104, 56); g.fillStyle = '#3a3e46'; for (let y = 6; y < 52; y += 7) for (let x = 6; x < 100; x += 7) g.fillRect(x, y, 4, 4); }), -1.63, 3.96, .081);
+  const lamp = box(.03, .03, .02, M.acid.clone(), -1.47, 4.02, .085, false);
+  const it = canvasTex(1024, 48, () => {}); it.wrapS = THREE.RepeatWrapping; const strip = decal(1.1, .09, it, -1.6, 3.74, .006); strip.material.map.repeat.set(.4, 1);
+  icom = { lamp, strip, cv: it.image, tex: it, say: null, t: 0, next: 9 };
+  // a passenger asleep on the bench under 4E: slumped back, head on the shoulder, breathing
+  sleeper = new THREE.Group(); const coat = lam(0x30343a), skin = lam(0x8c7a6a), dk = lam(0x1a1c20);
+  const sp = (geo, m, x, y, z, rx = 0, rz = 0, p = sleeper) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; o.receiveShadow = true; p.add(o); return o; };
+  const torso = new THREE.Group(); torso.position.set(0, .52, .45); torso.rotation.set(-.32, 0, .06); sleeper.add(torso);
+  sp(new THREE.BoxGeometry(.38, .5, .22), coat, 0, .25, 0, 0, 0, torso);
+  sp(new THREE.BoxGeometry(.4, .14, .26), lam(0x6a3a22), 0, .47, .01, 0, 0, torso);                    // a rust scarf
+  sp(new THREE.SphereGeometry(.105, 14, 10), skin, .07, .63, .03, .2, -.5, torso);
+  sp(new THREE.SphereGeometry(.112, 14, 8, 0, 6.3, 0, 1.4), dk, .08, .67, .03, .1, -.5, torso);        // a knit cap
+  for (const s2 of [-1, 1]) { sp(new THREE.BoxGeometry(.13, .12, .44), coat, s2 * .1, .56, .7, .1);            // thighs, shins, boots
+    sp(new THREE.BoxGeometry(.12, .44, .12), dk, s2 * .1 + s2 * .03, .3, .9, -.15); sp(new THREE.BoxGeometry(.13, .09, .22), M.ink, s2 * .13, .045, .97);
+    sp(new THREE.BoxGeometry(.09, .4, .1), coat, s2 * .2, .16, .05, 0, s2 * .1, torso); }                // arms hang loose
+  sp(new THREE.BoxGeometry(.2, .14, .08), lam(0x3d4236), -.32, .55, .62);                               // a bag beside them
+  sleeper.position.set(.55, 0, 0); IN.add(sleeper); sleeper.userData.torso = torso;
   // a planter by the shrine pier
   box(.7, .45, .34, M.ink, 4.8, .225, .45); leaves(4.62, .42, .45, .26, 4); leaves(4.95, .42, .42, .2, 3); leaves(4.8, .42, .55, .3, 3);
   // a maintenance cart with crates
@@ -291,7 +309,7 @@ function life() {
   plank(.36, .12, (g, w, h) => { g.fillStyle = '#EAEAEA'; g.font = `800 ${h * .7}px ${F}`; g.fillText('C-12', w * .05, h * .8); }, -6.82, .5, 2.791, 300);
   box(.04, .9, .04, M.steel, -6.1, .78, 2.38, false); box(.3, .04, .04, M.steel, -6.24, 1.22, 2.38, false);
   // things left on the benches
-  box(.06, .1, .06, lam(0xE4E4E0), -.4, .55, .55, false); box(.22, .03, .16, lam(0x2a4a6a), .3, .515, .5, false);
+  box(.06, .1, .06, lam(0xE4E4E0), -.4, .55, .55, false); box(.22, .03, .16, lam(0x2a4a6a), -.05, .515, .5, false);
   const helm = new THREE.Mesh(new THREE.SphereGeometry(.14, 16, 8, 0, 6.3, 0, 1.7), lam(0xD8D8D2)); helm.position.set(6.1, .5, .6); helm.castShadow = true; IN.add(helm);
   box(.2, .04, .03, M.ink, 6.1, .56, .74, false);
   // a cleaning drone doing its rounds
@@ -317,6 +335,43 @@ function buildDecals() {
   supergraphics(); life();
 }
 
+/* ---------- the deck's routine: a lap clock on the timetable, the intercom, the sleeper ---------- */
+// the lap count runs off the real clock, so every visit agrees: Frutiger HQ comes round every LAPS seconds
+const LAPS = 300, pad = (n, k = 2) => String(n).padStart(k, '0');
+const SAY = ['ご乗車ありがとうございます · THANK YOU FOR RIDING WITH FRUTIGER INDUSTRIES', 'ARCHIVE CREW: CAPSULE CYCLE CHECK AT 04:00 · 点検', 'PLEASE DO NOT TAP THE GLASS · 窓を叩かないでください',
+  'LOST PROPERTY: ONE HELMET, BENCH 4G · お忘れ物', 'PRESSURE HULL WORKS IN SECTOR 2 · 整備中', 'QUIET CAR · PLEASE LET THE SLEEPING SLEEP · 静粛に', 'DRINKS MACHINE 4D IS OUT OF 緑茶 · SORRY'];
+let lapLast = '', passing = 0, flipT = 0, sayN = 0;
+function paintBoard(msg, hot) {
+  const g = board.material.map.image.getContext ? board.material.map.image.getContext('2d') : null; if (!g) return; const w = 2048, h = 64;
+  g.fillStyle = hot ? '#CCFF00' : '#05070a'; g.fillRect(0, 0, w, h); g.fillStyle = hot ? '#05070a' : '#CCFF00'; g.font = `700 34px ${F}`; g.textBaseline = 'alphabetic';
+  let x = 10; for (const [s, jp, c] of msg) { if (c && !hot) g.fillStyle = c; g.font = jp ? `700 32px ${JP}` : `700 34px ${F}`; g.fillText(s, x, 44); x += g.measureText(s).width; g.fillStyle = hot ? '#05070a' : '#CCFF00'; }
+  board.material.map.needsUpdate = true;
+}
+function say(text) { icom.say = text; icom.t = 0; icom.next = 40 + Math.random() * 50; }
+function liveDeck(dt) {
+  const now = Date.now() / 1000, lap = Math.floor(now / LAPS), left = Math.ceil(LAPS - now % LAPS), lapN = pad(lap % 10000, 4);
+  // the timetable: a countdown to HQ; inside the last eight seconds it flips to PASSING, then the lap ticks over
+  const pass = left <= 8, key = pass ? 'P' + lapN : lapN + ':' + Math.floor(left / 60) + ':' + pad(left % 60);
+  if (pass && !passing) { flipT = .35; say(`NOW PASSING FRUTIGER HQ · 本社駅 通過中 · LAP ${pad((lap + 1) % 10000, 4)}`); }
+  if (!pass && passing) flipT = .35;
+  passing = pass;
+  if (key !== lapLast) { lapLast = key;
+    paintBoard(pass ? [['PASSING // FRUTIGER HQ   ·   '], ['本社駅 通過中   ·   ', 1], [`LAP ${lapN} → ${pad((lap + 1) % 10000, 4)}   ·   `]]
+      : [[`NEXT // FRUTIGER HQ  ${Math.floor(left / 60)}:${pad(left % 60)}   ·   `], ['次は 本社駅   ·   ', 1], [`LAP ${lapN}   ·   `], ['HULL 98%  ·  ', 0, '#EAEAEA']], pass && Math.floor(now * 2) % 2 === 0); }
+  if (pass && Math.floor(now * 4) % 2 !== Math.floor((now - dt) * 4) % 2) lapLast = '';      // the PASSING board blinks
+  if (flipT > 0) { flipT = Math.max(0, flipT - dt); board.scale.y = Math.abs(Math.cos((1 - flipT / .35) * Math.PI)); } else board.scale.y = 1;   // a split-flap turn
+  // the intercom: a crackle (lamp and lights stutter, static on the strip), then the line crawls past twice
+  icom.next -= dt; if (icom.next <= 0 && !icom.say) say(SAY[sayN++ % SAY.length]);
+  const g = icom.cv.getContext('2d'), W = icom.cv.width, Hh = icom.cv.height;
+  if (icom.say) { icom.t += dt; const crack = icom.t < .9;
+    g.fillStyle = '#05070a'; g.fillRect(0, 0, W, Hh);
+    if (crack) { for (let i = 0; i < 160; i++) { g.fillStyle = Math.random() < .5 ? '#3a3e46' : '#EAEAEA'; g.fillRect(Math.random() * W, Math.random() * Hh, 3, 3); } icom.strip.material.map.offset.x = 0; }
+    else { g.fillStyle = '#EAEAEA'; g.font = `700 30px ${JP}`; g.fillText(icom.say + '   ·   ', 8, 36); icom.strip.material.map.offset.x = ((icom.t - .9) * .09) % 1; }
+    icom.tex.needsUpdate = true; icom.lamp.material.color.setHex(crack ? (Math.random() < .5 ? 0xCCFF00 : 0x223300) : (Math.sin(icom.t * 8) > 0 ? 0xCCFF00 : 0x4a5a10));
+    icom.crack = crack; if (icom.t > 14) { icom.say = null; g.fillStyle = '#05070a'; g.fillRect(0, 0, W, Hh); icom.tex.needsUpdate = true; icom.lamp.material.color.setHex(0x223300); icom.crack = false; } }
+  // the sleeper breathes, slowly; now and then they shift
+  const tor = sleeper.userData.torso, b = Math.sin(t * 1.3); tor.scale.set(1 + b * .012, 1 + b * .02, 1 + b * .03); tor.rotation.z = .06 + Math.max(0, Math.sin(t * .05)) ** 30 * .12;
+}
 
 /* ---------- combat: MAINT. UNIT 01 on the deck with a gun, aiming at the pointer; placeholder practice targets ----------
    Everything here lives in ACT, which the light-shaft occlusion pass hides. The real raiders replace the targets later. */
@@ -386,7 +441,7 @@ function buildCombat() {
   RU.light = new THREE.PointLight(0xFFE9A8, 0, 7, 2); ACT.add(RU.light);
   for (let i = 0; i < 5; i++) { const T = makeTarget(i); spawn(T, true); TG.push(T); }
 }
-const segP = new THREE.Vector3(), cl = new THREE.Vector3();
+const segP = new THREE.Vector3(), cl = new THREE.Vector3(), dv = new THREE.Vector3();
 function fire() {
   const G = robot.grip; if (G.k < .7) return;
   shots++; robot.recoil(.9); flashT = .06; cool = .13;
@@ -425,7 +480,7 @@ function stepCombat(dt, ax, ay, wantFire, w) {
   for (const B of TR) { if (B.life <= 0) continue; B.life -= dt; segP.copy(B.p); B.p.addScaledVector(B.v, dt);
     let hit = false;
     for (const T of TG) { if (T.dead || T.in < .5) continue; const c = T.g.position, d = cl.copy(B.p).sub(segP), L2 = d.lengthSq();
-      const u = Math.max(0, Math.min(1, cl.copy(c).sub(segP).dot(d) / (L2 || 1))), q = segP.clone().addScaledVector(d, u);
+      const u = Math.max(0, Math.min(1, dv.copy(c).sub(segP).dot(d) / (L2 || 1))), q = segP.clone().addScaledVector(d, u);
       if (q.distanceTo(c) < .36) { T.hp--; T.hitT = .12; T.vx += B.v.x * .02; spark(q, 10, SPC.acid, .8); if (T.hp <= 0) kill(T, c.clone()); hit = true; break; } }
     if (!hit && B.p.z < .02) { const k = (segP.z - .02) / (segP.z - B.p.z || 1); B.p.lerpVectors(segP, B.p, k); impact(B.p, true); hit = true; }
     else if (!hit && (B.p.y < .01 || B.p.y > 4.5 || Math.abs(B.p.x) > HALL - .3)) { impact(B.p, false); hit = true; }
@@ -511,9 +566,11 @@ function frame(dt, { mx = 0, my = 0, k = 0, gl = 0, fade = 0, ax = .3, ay = 0, f
   speed += ((moving ? 1 : 0) - speed) * Math.min(1, dt * 1.2); dist += V * speed * dt;
   cards.forEach(c => c.U.uOff.value = (dist / c.wM) % 1);
   limbU.uSpin.value = -(dist / 40000) % 6.283; TIME.value = t;
-  if (drone) { const u = (t * .07) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-9 + p * 18, 0, 1.25 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
+  if (drone) { const u = (t * .07) % 2, p = u < 1 ? u : 2 - u; drone.position.set(-9 + p * 18, 0, 1.45 + Math.sin(t * .4) * .15); drone.rotation.y = u < 1 ? 0 : Math.PI; drone.userData.lamp.material.color.setHex(Math.sin(t * 6) > 0 ? 0xCCFF00 : 0x223300); }
   if (board) board.material.map.offset.x = (t * .05) % 1;
+  liveDeck(dt);
   flick.material.color.setScalar(reduce || (Math.sin(t * 23) > -.2 && Math.sin(t * 3.1) > -.6) ? .95 : .08);
+  if (icom && icom.crack && !reduce) strips.forEach((s2, i) => i !== 2 && s2.material.color.setScalar(Math.random() < .25 ? .55 : .95)); else if (icom) strips.forEach((s2, i) => i !== 2 && i !== 6 && s2.material.color.setScalar(.95));
   const ks = 1 - Math.pow(.006, dt);
   if (robot) { tx = clampP(robot.x * .85); stepCombat(dt, ax, ay, fire && k < .05, k < .05 ? w : 0); }
   cx += (tx - cx) * Math.min(1, dt * 6); smx += (mx - smx) * ks; smy += (my - smy) * ks;
@@ -550,7 +607,7 @@ function dispose() {
 return { build, frame, resize, dispose, cam,
   // pan: with the unit on the deck, a scroll walks it; the camera follows the unit
   pan: d => { if (robot) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.goalX + d))); else tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
-  get stats() { return { shots, downs }; },
+  get stats() { return { shots, downs }; }, get targets() { return TG.filter(T => !T.dead).map(T => T.g.position); },
   reset() { cx = tx = 0; smx = smy = 0; }, setMoving(v) { moving = v && !reduce; } };
 }
 window.KoyoWindow = { create };
