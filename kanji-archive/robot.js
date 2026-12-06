@@ -262,7 +262,7 @@ function create(o) {
 
   /* ---- state ---- */
   const pos = new T.Vector3(DOCK.x, 0, DOCK.z), vel = new T.Vector3(), goal = new T.Vector3(DOCK.x, 0, DOCK.z);
-  let yaw = 0, yawV = 0, mode = 'dock', follow = true, off = 0, offSet = false, phase = 0, speedS = 0, sprintK = 0, skidK = 0, dustT = 0, runK = 0, tendP = null, tendK = 0, dockK = 1, holdT = 0;
+  let pace = 0, yaw = 0, yawV = 0, mode = 'dock', follow = true, off = 0, offSet = false, phase = 0, speedS = 0, sprintK = 0, skidK = 0, dustT = 0, runK = 0, tendP = null, tendK = 0, dockK = 1, holdT = 0;
   let accS = 0, accC = 0, bank = 0, wakeT = 0, t0 = 0, status = 'charging', look = new T.Vector3(0, 1.6, 6), lookW = new T.Vector3();
   const feet = ['l', 'r'].map((s, i) => ({ s, i, sg: s === 'l' ? 1 : -1, plant: new T.Vector3(DOCK.x + (s === 'l' ? .1 : -.1), 0, DOCK.z), yaw: 0, sw: null, lift: 0, pitch: 0 }));
   const arm = { l: { sw: 0, v: 0 }, r: { sw: 0, v: 0 } };
@@ -303,11 +303,13 @@ function create(o) {
   const childOf = (p, q) => new T.Quaternion().copy(W[p]).multiply(q);
 
   /* ---- controller: where the unit wants to be ---- */
-  function cmdFollow(on) { follow = on; if (on && mode === 'dock') wake(); if (!on && mode === 'free') holdT = 0; }
+  function cmdFollow(on) { if (on) pace = 0; follow = on; if (on && mode === 'dock') wake(); if (!on && mode === 'free') holdT = 0; }
   function wake() { if (mode === 'dock') { mode = 'free'; wakeT = .55; } }
-  function dock() { follow = false; mode = 'todock'; tendP = null; goal.set(DOCK.x, 0, DOCK.z); }
-  function goTo(x) { if (mode === 'dock') wake(); mode = 'free'; follow = false; tendP = null; goal.set(x, 0, LANE); }
-  function tend(p) { if (mode === 'dock') wake(); mode = 'tend'; tendP = p; goal.set(p.cx + .98, 0, 2.08); }
+  function dock() { pace = 0; follow = false; mode = 'todock'; tendP = null; goal.set(DOCK.x, 0, DOCK.z); }
+  function goTo(x) { pace = 0; if (mode === 'dock') wake(); mode = 'free'; follow = false; tendP = null; goal.set(x, 0, LANE); }
+  function tend(p, v = 0) { pace = v; if (mode === 'dock') wake(); mode = 'tend'; tendP = p; goal.set(p.cx + .98, 0, 2.08); }
+  // a walk at a capped, unhurried speed (m/s): no run, no sprint, however far the goal
+  function stroll(x, v = 1.2) { goTo(x); pace = v; }
   function release() { if (mode === 'tend') { mode = 'free'; tendP = null; holdT = .8; } }
 
   function update(dt, t, io) {
@@ -324,12 +326,12 @@ function create(o) {
     if (wakeT > 0) wakeT -= dt;
     // ---- locomotion: steer toward the goal, with a dead zone so it is not glued to the cursor
     const dx = goal.x - pos.x, dz = goal.z - pos.z, dist = Math.hypot(dx, dz);
-    const precise = mode !== 'free', far = dist > 9;
+    const precise = mode !== 'free', far = dist > 9 && !pace;
     const moving = speedS > .05 || dist > (precise ? .04 : (vel.lengthSq() > .01 ? .25 : .75));
     let tvx = 0, tvz = 0;
     if (wakeT <= 0 && moving && dist > .015) {
       const fast = far || sprintK > .3, k = fast ? 3.2 : 1.9, top = fast ? 1e5 : (precise ? 4.2 : 4.6), sp = Math.min(top, dist * k, precise && !fast ? dist * 3 + .2 : 1e9);
-      tvx = dx / dist * sp; tvz = dz / dist * sp;
+      const sp2 = pace ? Math.min(sp, pace) : sp; tvx = dx / dist * sp2; tvz = dz / dist * sp2;
     }
     const acc = far || sprintK > .3 ? Math.max(60 + dist * 6, speedS * 12) : 7.5, ax = tvx - vel.x, az = tvz - vel.z, al = Math.hypot(ax, az), lim = acc * dt;
     const k2 = al > lim ? lim / al : 1; vel.x += ax * k2; vel.z += az * k2;
@@ -536,7 +538,8 @@ function create(o) {
   return {
     get x() { return pos.x; }, get z() { return pos.z; }, get mode() { return mode; }, get status() { return status; }, get following() { return follow; },
     U, get light() { return mode === 'dock' ? .35 : .5; },
-    update, follow: cmdFollow, dock, goTo, tend, release, loadModel, useModel, holder,
+    get goalX() { return goal.x; }, get speed() { return speedS; },
+    update, follow: cmdFollow, dock, goTo, stroll, tend, release, loadModel, useModel, holder,
     dispose() { scene.remove(holder, shadow); if (smear) scene.remove(smear); if (dust) scene.remove(dust.m); mats.forEach(m => m.dispose()); }
   };
 }

@@ -53,6 +53,8 @@ html,body{margin:0;height:100%;background:#060606}
 <script src="three.min.js"></script>
 <script src="koyo-tex.js"></script>
 <script src="robot.js"></script>
+<script>/* guest view: ?guest shows this archive read-only (no drill, no saves, nothing written to this browser) */
+window.KA_GUEST = new URLSearchParams(location.search).has('guest');</script>
 <script src="purge.js"></script>
 <script src="archive.js"></script>
 <script>
@@ -62,7 +64,7 @@ html,body{margin:0;height:100%;background:#060606}
 // the maintenance unit's body: null keeps the placeholder. To drop in a rigged .glb (see ROBOT-RIG-SPEC.md):
 // const ROBOT = { glb: 'robot/unit01.glb', height: 1.85, map: { pelvis: 'C_hips_JNT', head: 'C_head_JNT' } };
 const ROBOT = null;
-const KEY = 'ka.anki.v1', DAY = 864e5;
+const KEY = 'ka.anki.v1', DAY = 864e5, GUEST = window.KA_GUEST;
 const AWAKE2 = 10, AWAKE1 = 21, OVERDUE = 7;      // awake: 2+ words at 10+ d, or 1 word at 21+ d; tarnished: 7+ d overdue or lapsed
 const isKanji = c => /[㐀-䶿一-鿿豈-﫿]/.test(c);
 // FSRS forgetting curve (power law, decay -0.5). With S = interval, recall is 90% on the due date.
@@ -118,7 +120,9 @@ let api = null, snap = null;
 function run() {
   if (api) api.stop();
   const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
-  api = KanjiArchive.start(root, { base: '', live, robot: ROBOT, onImport: () => pick.click(), onSave: openSave, onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
+  const busy = () => document.getElementById('sv').classList.contains('on');
+  api = GUEST ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, busy })
+    : KanjiArchive.start(root, { base: '', live, robot: ROBOT, busy, onImport: () => pick.click(), onSave: openSave, onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
 }
 function take(text, from) {
   let s; try { s = JSON.parse(text); } catch (e) { say('That file is not JSON. Use the kanji-state.json written by anki_export.py.', true); return; }
@@ -132,10 +136,10 @@ pick.onchange = () => { const f = pick.files[0]; pick.value = ''; if (f) f.text(
 // drop the file anywhere
 const drop = document.getElementById('drop'); let depth = 0;
 const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
-addEventListener('dragenter', e => { if (!hasFile(e)) return; e.preventDefault(); depth++; drop.classList.add('on'); });
+addEventListener('dragenter', e => { if (GUEST || !hasFile(e)) return; e.preventDefault(); depth++; drop.classList.add('on'); });
 addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
 addEventListener('dragleave', e => { if (!hasFile(e)) return; if (--depth <= 0) { depth = 0; drop.classList.remove('on'); } });
-addEventListener('drop', e => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => take(t)); });
+addEventListener('drop', e => { if (!hasFile(e)) return; if (GUEST) { e.preventDefault(); return; } e.preventDefault(); depth = 0; drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => take(t)); });
 
 /* Drill save. Progress is the purge drill's clears: { kanji: ['2026-12-4', ...] }, two different days = certified.
    This browser keeps them in localStorage (purge.js). They are also kept in errata-save.json next to the page:
@@ -163,7 +167,7 @@ const Save = (() => {
   function status(t, cls) { state = t; const e = document.getElementById('svSt'); if (e) { e.textContent = t; e.className = 'st' + (cls ? ' ' + cls : ''); } }
   // read the published copy (no token needed); with a token, read the repo itself, which is fresher than the Pages copy
   async function pull() {
-    if (tok.get()) { try { const r = await gh('GET'); if (r.ok) { const j = await r.json(); return merge(JSON.parse(unb64(j.content))); } } catch (e) {} }
+    if (tok.get() && !GUEST) { try { const r = await gh('GET'); if (r.ok) { const j = await r.json(); return merge(JSON.parse(unb64(j.content))); } } catch (e) {} }
     try { const r = await fetch(FILE + '?t=' + Date.now(), { cache: 'no-store' }); return r.ok ? merge(await r.json()) : 0; } catch (e) { return 0; }
   }
   // write this browser's clears into the repo: read, merge, write with the sha; a race with another browser retries
@@ -182,6 +186,7 @@ const Save = (() => {
     lastPushed = k; return added;
   }
   async function push(manual) {
+    if (GUEST) return;
     if (!tok.get()) { if (manual) status('No token in this browser.', 'bad'); return; }
     if (busy) { again = true; return busy; }
     status('Syncing…');
@@ -236,7 +241,7 @@ function openSave() { Save.open(); }
 
 // a snapshot published next to the page (GitHub site) wins over the one this browser remembers when it is newer
 // the snapshot published next to the page is the default; one dropped in this browser wins only when it is newer
-snap = store.get(); if (snap && !valid(snap)) snap = null;
+snap = GUEST ? null : store.get(); if (snap && !valid(snap)) snap = null;
 const when = s => Date.parse(s && s.exported) || 0;
 // on the GitHub site the Anki add-on keeps kanji-state.json current, so look again now and then
 const latest = () => fetch('kanji-state.json?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -248,7 +253,7 @@ let checking = false;
 function recheck() {
   if (checking || document.hidden) return; checking = true;
   latest().then(s => { checking = false; if (!valid(s) || when(s) <= when(snap)) return;
-    snap = s; store.set(s); run(); say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
+    snap = s; if (!GUEST) store.set(s); run(); say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
 }
 document.addEventListener('visibilitychange', recheck);
 setInterval(recheck, 5 * 6e4);

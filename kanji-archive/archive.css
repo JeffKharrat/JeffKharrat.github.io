@@ -375,3 +375,15 @@
 #ka-root .pdsc button span{grid-column:1/-1;font-size:11px;line-height:1.35;color:var(--ink2);text-transform:none;letter-spacing:0}
 #ka-root .pdsc button[aria-pressed=true]{border-color:var(--wc);background:color-mix(in srgb,var(--wc) 14%,transparent)}
 #ka-root .pdsc button:disabled{opacity:.35;cursor:default}
+/* patrol: the unit's rounds, shown as a strip under the title while the view follows it */
+#ka-root #pat{position:fixed;left:50%;top:92px;transform:translate(-50%,-6px);display:flex;align-items:center;gap:12px;padding:7px 12px 6px 10px;background:rgba(6,6,6,.88);border:1px solid var(--line2);border-left:4px solid var(--front);font:600 11px/1 var(--mono);color:var(--ink);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .4s ease,transform .5s var(--ease)}
+#ka-root #pat b{font:800 11px/1 var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--front)}
+#ka-root #pat em{font-style:normal;letter-spacing:.04em}
+#ka-root #pat span{color:var(--ink2);letter-spacing:.04em}
+#ka-root.patrol #pat{opacity:1;transform:translate(-50%,0)}
+#ka-root.patrol #tip{display:none!important}
+#ka-root.drill #pat{display:none}
+/* guest view: read-only tag beside the title */
+#ka-root .title b sup.gst{background:var(--paper);color:var(--black)}
+#ka-root .title b sup.gst[hidden]{display:none}
+@media (max-width:760px){#ka-root #pat{top:auto;bottom:150px}#ka-root #pat span{display:none}}
