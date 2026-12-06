@@ -1336,7 +1336,7 @@ const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base,
   paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
 
 /* ================= port side: each vault seal rolls aside onto the observation deck across the spine (window-side.js) ================= */
-let win = null, SD = null, hoverGate = -1, sdHL = '';
+let win = null, SD = null, hoverGate = -1, sdHL = '', sdHurt = false;
 const sideEl = q('side'), sdS = q('sdS'), sdH = q('sdH'), WARM = col('#FFE6C2'), CL = new THREE.Vector3(), CT = new THREE.Vector3();
 const ease3 = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2, sm = u => u * u * (3 - 2 * u), cl01 = u => Math.max(0, Math.min(1, u));
 function enterSide(gi) {
@@ -1466,7 +1466,10 @@ renderer.setAnimationLoop(() => {
   if (SD && win && win.ready && (SD.ph === 'arrive' || SD.ph === 'win' || SD.ph === 'leave')) {
     const wk = SD.ph === 'win' ? (sdKeys.has(1) ? 1 : 0) - (sdKeys.has(-1) ? 1 : 0) : 0;
     win.frame(dt, { mx, my, k: SD.k, gl: glT, fade: SD.fade, ax: ptr.x, ay: ptr.y, fire: SD.ph === 'win' && !!sdrag, walk: wk });
-    const st = win.stats; if (st) { const sv = `TGT DOWN ${String(st.downs).padStart(2, '0')} · RNDS ${String(st.shots).padStart(3, '0')}`; if (sv !== sdHL) { sdHL = sv; sdH.textContent = sv; } } }
+    const st = win.stats; if (st) {
+      if (st.hurt && !sdHurt) glitch(st.down ? .9 : .3); sdHurt = st.hurt;
+      const sv = st.down ? 'UNIT DOWN · REBOOTING' : `UNIT ${String(st.hp).padStart(3, '0')}% · WAVE ${String(st.wave).padStart(2, '0')} · DOWN ${String(st.downs).padStart(2, '0')} · BREACH ${st.breach}${st.alert ? ' · ENGAGED' : ''}`;
+      if (sv !== sdHL) { sdHL = sv; sdH.textContent = sv; sdH.classList.toggle('hot', st.alert || st.down || st.hp < 35); } } }
   else { PU.uFade.value = SD ? SD.fade : 0; draw(); }
   if (purge && purge.active) purge.update(dt, t);
   if (wild) wild.update(dt);

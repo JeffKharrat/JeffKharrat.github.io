@@ -395,7 +395,7 @@ function liveDeck(dt) {
 /* ---------- combat: MAINT. UNIT 01 on the deck with a gun, aiming at the pointer; placeholder practice targets ----------
    Everything here lives in ACT, which the light-shaft occlusion pass hides. The real raiders replace the targets later. */
 const ACT = new THREE.Group(); scene.add(ACT);
-const LANE = 3.4, TZ = 2.0, XLIM = HALL - 2.5;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
+const LANE = 3.4, TZ = 1.9, XLIM = HALL - 2.5;                // the unit walks z = LANE; targets hover on the plane z = TZ, where aim rays land
 let robot = null, gun = null, walk = 0, firing = false, cool = 0, shots = 0, downs = 0, flashT = 0;
 const RU = { light: null }, aimP = new THREE.Vector3(), rayC = new THREE.Raycaster(), NDC = new THREE.Vector2(), PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TZ);
 const muzzle = new THREE.Vector3(), qG = new THREE.Quaternion(), ZF = new THREE.Vector3(0, 0, 1);
@@ -428,28 +428,19 @@ function chunk(p, v, size, col, life = 3) { const i = dn++ % ND, d = DB2[i]; d.p
 /* scorch marks where rounds hit the wall */
 const NSC = 36, scTex = canvasTex(64, 64, c => { const r = c.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.35, 'rgba(10,10,12,.7)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64); c.fillStyle = '#FF7a30'; c.fillRect(30, 30, 4, 4); });
 const SC = []; for (let i = 0; i < NSC; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false })); m.visible = false; ACT.add(m); SC.push(m); } let scn = 0;
-/* placeholder targets: hovering practice boards. Not the raiders: a stand-in to test aim, hits and kills */
-const TG = [], tgTex = canvasTex(256, 256, (c, w) => { c.fillStyle = '#E4E4E0'; c.fillRect(0, 0, w, w); c.lineWidth = 14;
-  [[100, '#0a0a0a'], [70, '#E4E4E0'], [46, '#0a0a0a'], [24, '#FF3300']].forEach(([r, f]) => { c.fillStyle = f; c.beginPath(); c.arc(128, 128, r, 0, 7); c.fill(); });
-  c.strokeStyle = '#0a0a0a'; c.lineWidth = 3; c.beginPath(); c.moveTo(128, 6); c.lineTo(128, 250); c.moveTo(6, 128); c.lineTo(250, 128); c.stroke();
-  c.fillStyle = '#0a0a0a'; c.font = `800 22px ${F}`; c.fillText('PRACTICE', 14, 30); c.font = `700 20px ${JP}`; c.fillText('演習標的', 150, 244); });
-function makeTarget(i) {
-  const g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(.56, .56), new THREE.MeshLambertMaterial({ map: tgTex }));
-  const rim = new THREE.Mesh(ext(octa(0, -.32, .64, .64, .14), .06), M.ink); rim.position.z = -.065; face.position.z = .001;
-  const pod = new THREE.Mesh(new THREE.BoxGeometry(.24, .1, .16), lam(0x2c3038)); pod.position.set(0, -.38, -.03);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, .02), M.acid.clone()); lamp.position.set(0, -.44, .05);
-  [rim, pod, face].forEach(o => o.castShadow = true); g.add(rim, face, pod, lamp); ACT.add(g);
-  return { g, face, lamp, hp: 3, dead: 0, hitT: 0, x0: 0, y0: 2, a: 1, w: .4, ph: i * 1.7, vx: 0, tilt: 0 };
+/* the raiders (raiders.js): Aero Division troopers. They walk for the far seal and only fight once fired upon */
+let RD = null, hp = 100, hurtT = 0, downT = 0;
+const AQUA = new THREE.Color(0x7FFFF4), WHITE2 = new THREE.Color(0xEEF3F6);
+function kill(p) {
+  flashT = Math.max(flashT, .15); spark(p, 40, SPC.hot, 1.4, 1); spark(p, 24, SPC.glass, 1.2, 1);
+  const cols = [WHITE2, new THREE.Color(0x19CFDC), new THREE.Color(0x7D8B98), new THREE.Color(0x1B2229)];
+  for (let k = 0; k < 14; k++) chunk(p, new THREE.Vector3((Math.random() - .5) * 5, 1 + Math.random() * 3, (Math.random() - .2) * 3), new THREE.Vector3(.05 + Math.random() * .14, .05 + Math.random() * .12, .03 + Math.random() * .06), cols[k % 4]);
 }
-function spawn(T, first) {
-  const cxr = robot ? robot.x : 0; let x; do { x = cxr + (Math.random() * 2 - 1) * 5.2; } while (Math.abs(x - cxr) < 1.4);
-  T.x0 = Math.max(-XLIM - 2, Math.min(XLIM + 2, x)); T.y0 = 1.2 + Math.random() * 2.5; T.a = .3 + Math.random() * 1.2; T.w = .25 + Math.random() * .5; T.hp = 3; T.dead = 0; T.hitT = 0;
-  T.in = first ? 1 : 0; T.g.visible = true; T.g.scale.setScalar(1); }
-function kill(T, p) {
-  T.dead = 2.6; T.g.visible = false; downs++; flashT = Math.max(flashT, .15);
-  spark(p, 40, SPC.hot, 1.4, 1); spark(p, 16, SPC.verm, 1);
-  const cols = [new THREE.Color(0xE4E4E0), new THREE.Color(0x0a0a0a), new THREE.Color(0xFF3300), new THREE.Color(0x2c3038)];
-  for (let k = 0; k < 12; k++) chunk(p, new THREE.Vector3((Math.random() - .5) * 5, 1 + Math.random() * 3, (Math.random() - .2) * 3), new THREE.Vector3(.05 + Math.random() * .12, .05 + Math.random() * .12, .02), cols[k % 4]);
+// a bolt lands on the unit: sparks, a stagger, integrity drops; at zero it goes down for a moment and the deck resets
+function hurt(dmg, p) {
+  if (downT > 0) return;
+  hp = Math.max(0, hp - dmg); hurtT = .35; robot.recoil(1.4); spark(p, 18, SPC.glass, 1.1); spark(p, 8, SPC.hot, .8);
+  if (hp <= 0) { downT = 2.4; robot.aim(null); }
 }
 function buildCombat() {
   if (!window.KoyoRobot) return;
@@ -458,7 +449,7 @@ function buildCombat() {
   RU.U = robot.U; RU.U.uKey.value.set(-.3, .75, .6); RU.U.uHaze.value.set(0x06070a);
   gun = makeGun(); gun.visible = false; ACT.add(gun);
   RU.light = new THREE.PointLight(0xFFE9A8, 0, 7, 2); ACT.add(RU.light);
-  for (let i = 0; i < 5; i++) { const T = makeTarget(i); spawn(T, true); TG.push(T); }
+  if (window.KoyoRaiders) { RD = KoyoRaiders.create({ scene: ACT, lane: TZ, hall: HALL, reduce, base: opts.base || '', wave: opts.wave }); RD.load().catch(e => console.warn('raiders:', e.message)); }
 }
 const segP = new THREE.Vector3(), cl = new THREE.Vector3(), dv = new THREE.Vector3();
 function fire() {
@@ -483,7 +474,7 @@ function stepCombat(dt, ax, ay, wantFire, w) {
   // aim: the pointer's ray onto the target plane
   NDC.set(ax, ay); rayC.setFromCamera(NDC, cam); if (!rayC.ray.intersectPlane(PLANE, aimP)) aimP.set(robot.x + 3, 2, TZ);
   aimP.y = Math.max(.15, Math.min(4.4, aimP.y));
-  robot.aim(aimP);
+  const down = downT > 0; if (down) { w = 0; wantFire = false; robot.aim(null); } else robot.aim(aimP);
   // walk
   if (w) robot.stroll(Math.max(-XLIM, Math.min(XLIM, robot.x + w * 1.6)), 3.2);
   else if (walk) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.x + robot.speed * .12 * walk)));
@@ -498,22 +489,16 @@ function stepCombat(dt, ax, ay, wantFire, w) {
   // tracers: swept against the targets, then the room
   for (const B of TR) { if (B.life <= 0) continue; B.life -= dt; segP.copy(B.p); B.p.addScaledVector(B.v, dt);
     let hit = false;
-    for (const T of TG) { if (T.dead || T.in < .5) continue; const c = T.g.position, d = cl.copy(B.p).sub(segP), L2 = d.lengthSq();
-      const u = Math.max(0, Math.min(1, dv.copy(c).sub(segP).dot(d) / (L2 || 1))), q = segP.clone().addScaledVector(d, u);
-      if (q.distanceTo(c) < .36) { T.hp--; T.hitT = .12; T.vx += B.v.x * .02; spark(q, 10, SPC.acid, .8); if (T.hp <= 0) kill(T, c.clone()); hit = true; break; } }
+    const rh = RD && RD.hit(segP, B.p);
+    if (rh) { spark(rh.p, 12, SPC.glass, .9); spark(rh.p, 6, SPC.hot, .7); if (rh.kill) { downs++; kill(rh.p.clone().setY(rh.e.root.position.y + rh.e.ty.h * .55)); } hit = true; }
     if (!hit && B.p.z < .02) { const k = (segP.z - .02) / (segP.z - B.p.z || 1); B.p.lerpVectors(segP, B.p, k); impact(B.p, true); hit = true; }
     else if (!hit && (B.p.y < .01 || B.p.y > 4.5 || Math.abs(B.p.x) > HALL - .3)) { impact(B.p, false); hit = true; }
     if (hit || B.life <= 0) { B.life = 0; B.m.visible = false; continue; }
     B.m.position.copy(B.p); B.m.quaternion.setFromUnitVectors(ZF, cl.copy(B.v).normalize()); }
-  // targets: hover and drift; a hit flashes and shoves them; dead ones come back after a beat
-  for (const T of TG) {
-    if (T.dead) { T.dead -= dt; if (T.dead <= 0) spawn(T); continue; }
-    T.in = Math.min(1, T.in + dt * 1.5); T.ph += dt; T.vx *= Math.pow(.05, dt); T.x0 += T.vx * dt;
-    const x = T.x0 + Math.sin(T.ph * T.w) * T.a, y = T.y0 + Math.sin(T.ph * 1.3) * .18 + (1 - T.in) * 2.5;
-    T.g.position.set(x, y, TZ); T.g.rotation.z = -T.vx * .3 + Math.sin(T.ph * .9) * .05; T.g.rotation.y = Math.sin(T.ph * .7) * .25;
-    T.hitT -= dt; T.face.material.emissive = T.face.material.emissive || new THREE.Color(); T.face.material.emissive.setScalar(T.hitT > 0 ? .8 : .22);
-    T.lamp.material.color.setHex(T.hp > 1 ? 0xCCFF00 : (Math.sin(t * 20) > 0 ? 0xFF3300 : 0x330800));
-    if (Math.abs(x - robot.x) > 9) spawn(T); }
+  // the raiders
+  if (RD) RD.update(dt, t, { rx: robot.x, rz: LANE, onHurt: hurt, onMiss: p => spark(p, 6, SPC.glass, .6) });
+  hurtT -= dt;
+  if (downT > 0) { downT -= dt; if (downT <= 0) { hp = 100; if (RD) RD.reset(); } }
   // sparks and debris
   for (let i = 0; i < NS; i++) { if (sp.life[i] <= 0) continue; sp.life[i] -= dt; const j = i * 3;
     if (sp.life[i] <= 0) { sp.p[j + 1] = -99; continue; } sp.v[j + 1] -= 9 * dt; for (let k = 0; k < 3; k++) sp.p[j + k] += sp.v[j + k] * dt; for (let k = 0; k < 3; k++) sp.c[j + k] *= Math.pow(.06, dt); }
@@ -529,7 +514,7 @@ function stepCombat(dt, ax, ay, wantFire, w) {
   strips.map((s, i) => [s, Math.abs(s.position.x - robot.x)]).sort((a, b) => a[1] - b[1]).slice(0, 8).forEach(([s]) => U.uL.value[j++].set(s.position.x, 4.2, 2.6, s.material.color.r > .5 ? 1 : 0));
   U.uN.value[0].set(robot.x, 2.2, .4, .7); U.uNC.value[0].set(0x9FB0C8);
   U.uN.value[1].set(muzzle.x, muzzle.y, muzzle.z, flashT > 0 ? 2.2 : 0); U.uNC.value[1].set(0xEFFFB0);
-  TG.slice(0, 5).forEach((T, i) => { U.uN.value[2 + i].set(T.g.position.x, T.g.position.y - .44, TZ + .1, T.dead ? 0 : .3); U.uNC.value[2 + i].set(0xCCFF00); });
+  for (let i = 0; i < 5; i++) { const e = RD && RD.live[i]; if (e && e.state !== 'gone') { U.uN.value[2 + i].set(e.x, e.root.position.y + e.ty.h * .85, TZ + .2, .35 * (e.fade ?? 1)); U.uNC.value[2 + i].set(0x7FFFF4); } else U.uN.value[2 + i].set(0, -50, 0, 0); }
   U.uCam.value.copy(cam.position);
 }
 
@@ -626,7 +611,7 @@ function dispose() {
 return { build, frame, resize, dispose, cam,
   // pan: with the unit on the deck, a scroll walks it; the camera follows the unit
   pan: d => { if (robot) robot.goTo(Math.max(-XLIM, Math.min(XLIM, robot.goalX + d))); else tx = clampP(tx + d); }, get panX() { return tx; }, set panX(v) { tx = clampP(v); },
-  get stats() { return { shots, downs }; }, get targets() { return TG.filter(T => !T.dead).map(T => T.g.position); },
+  get stats() { const r = RD ? RD.stats : {}; return { shots, downs, hp, wave: r.wave || 0, breach: r.breach || 0, alert: !!r.alert, hurt: hurtT > 0, down: downT > 0 }; }, get raiders() { return RD ? RD.live : []; },
   reset() { cx = tx = 0; smx = smy = 0; }, setMoving(v) { moving = v && !reduce; } };
 }
 window.KoyoWindow = { create };
