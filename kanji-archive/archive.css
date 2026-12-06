@@ -120,10 +120,12 @@
 
 /* ---------- loader / errors ---------- */
 #ka-root #err{position:fixed;inset:0;display:none;place-items:center;color:var(--ink2);padding:24px;text-align:center;background:var(--bg)}
-#ka-root #load{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:var(--bg);z-index:9;transition:opacity .5s ease,visibility 0s linear .5s}
+#ka-root #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3vh,28px);padding:24px;background:#060606;z-index:9;transition:opacity .5s ease,visibility 0s linear .5s}
 #ka-root #load.out{opacity:0;visibility:hidden}
 #ka-root .ld{width:min(560px,100%);display:grid;gap:10px}
-#ka-root .ld b{font:800 clamp(64px,13vw,150px)/.8 var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#ka-root .stg{width:min(1120px,100%,calc((100vh - 230px)*16/9));aspect-ratio:16/9;position:relative;cursor:pointer;flex:none}
+#ka-root .stg svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ka-root .ld b{font:800 clamp(40px,6vw,72px)/.8 var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 #ka-root .ld b small{font-size:.32em;letter-spacing:0;color:var(--acid);margin-left:6px}
 #ka-root .ld .bar{height:6px;background:var(--ghost);position:relative;overflow:hidden}
 #ka-root .ld .bar u{position:absolute;inset:0;background:var(--acid);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s ease}
