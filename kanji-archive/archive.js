@@ -1299,7 +1299,7 @@ function endDrill() {
 if (q('tDrill')) q('tDrill').onclick = () => startDrill(openWing);
 
 /* ================= wild mites (wild.js): paper mites roaming the wings outside drills, each carrying a dormant kanji ================= */
-const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base, proj, after: FX, canvas: C, cx: () => cx,
+const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base, proj, scene, after: FX, canvas: C, cx: () => cx,
   pods: () => VIS.pods, wingPods: wi => byWing[wi], wingOf: x => MODS[firstMod(Math.max(0, x))].wing ?? -1,
   onClear: k => refreshDrill(k), off: () => !!drilling || !entered || exiting,
   paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
