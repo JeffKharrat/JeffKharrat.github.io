@@ -79,14 +79,46 @@ function create(o) {
     ctx.strokeStyle = col; ctx.lineWidth = 2.5;
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(x + a * r, y + b * (r - 9)); ctx.lineTo(x + a * r, y + b * r); ctx.lineTo(x + a * (r - 9), y + b * r); ctx.stroke(); });
   }
+  /* The mites live in the 3D scene as two quads each (sprite + kanji card), depth-tested so foreground props, the unit and
+     pillars hide them. The 2D canvas only carries the hover brackets and the floating text. */
+  const T3 = window.THREE, PG = T3 && o.scene ? new T3.PlaneGeometry(1, 1) : null, TEX = {};
+  function sheetTex(type) {
+    if (!TEX[type]) { const t = new T3.Texture(IMG[type]); t.minFilter = T3.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; TEX[type] = t; }
+    return TEX[type];
+  }
+  function glyphTex(k) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), s = 128;
+    x.font = `700 ${s * .78}px "Noto Sans JP",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.globalAlpha = .6; x.fillStyle = COL.cyan; x.fillText(k, 64 - s * .03, 64 + s * .03); x.fillStyle = COL.hot; x.fillText(k, 64 + s * .03, 64 + s * .03);
+    x.globalAlpha = 1; x.fillStyle = COL.ink; x.fillText(k, 64, 64 + s * .03);
+    const t = new T3.CanvasTexture(c); t.minFilter = T3.LinearFilter; t.generateMipmaps = false; return t;
+  }
+  function meshes(e) {
+    if (e.m || !PG) return e.m; const im = IMG[e.type], tex = sheetTex(e.type).clone();
+    tex.repeat.set(1 / 8, 256 * (im.naturalWidth / 2048) / im.naturalHeight); tex.needsUpdate = true;
+    const body = new T3.Mesh(PG, new T3.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, alphaTest: .03 }));
+    const card = new T3.Mesh(PG, new T3.MeshBasicMaterial({ map: glyphTex(e.k), transparent: true, depthWrite: false }));
+    body.renderOrder = 1; card.renderOrder = 2; o.scene.add(body, card);
+    return e.m = { body, card, tex };
+  }
+  function unmesh(e) { if (!e.m) return; const { body, card, tex } = e.m; o.scene.remove(body, card); tex.dispose(); card.material.map.dispose(); body.material.dispose(); card.material.dispose(); e.m = null; }
+  function place3(e) {
+    const m = meshes(e); if (!m) return false;
+    const sh = A[e.type], r = rowOf(e), f = frameOf(e), size = e.sc * 1.8, gy = sh.ground || 230, fl = e.dir < 0 ? -1 : 1, a = Math.max(0, Math.min(1, e.a));
+    m.tex.offset.set(f / 8, 1 - (r.row + 1) * m.tex.repeat.y);
+    m.body.scale.set(size * fl, size, 1); m.body.position.set(e.x, (gy - 128) / 256 * size, e.z); m.body.material.opacity = a; m.body.visible = a > 0;
+    const p = (r.plates[f] || [])[0];
+    m.card.visible = !!p && a > 0;
+    if (p) { const ps = p[2] / 256 * size; m.card.scale.set(ps, ps, 1); m.card.position.set(e.x + (p[0] - 128) / 256 * size * fl, (gy - p[1]) / 256 * size, e.z + .01); m.card.material.opacity = p[3] * a; }
+    return true;
+  }
   function drawEnt(e) {
-    const g = geom(e), im = IMG[e.type], q = im.naturalWidth / 2048, a = Math.max(0, Math.min(1, e.a));
-    if (a <= 0) return;
-    ctx.save(); ctx.globalAlpha = a;
-    if (e.st === 'emerge') ctx.translate((Math.random() - .5) * 6 * (1 - a), 0);
-    if (g.fl) { ctx.translate(g.sx * 2, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(im, g.src[0] * q, g.src[1] * q, 256 * q, 256 * q, g.sx - 128 * g.s, g.sy - g.gy * g.s, 256 * g.s, 256 * g.s); ctx.restore();
-    g.plates.forEach(p => glyph(e.k, p.x, p.y, p.s, p.a * a));
+    const g = geom(e), a = Math.max(0, Math.min(1, e.a));
+    const in3 = place3(e); if (a <= 0) return;
+    if (!in3) { const im = IMG[e.type], q = im.naturalWidth / 2048; ctx.save(); ctx.globalAlpha = a;
+      if (g.fl) { ctx.translate(g.sx * 2, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(im, g.src[0] * q, g.src[1] * q, 256 * q, 256 * q, g.sx - 128 * g.s, g.sy - g.gy * g.s, 256 * g.s, 256 * g.s); ctx.restore();
+      g.plates.forEach(p => glyph(e.k, p.x, p.y, p.s, p.a * a)); }
     const p = g.plates[0];
     if (p && (hover === e || (ask && ask.e === e && !ask.done))) {
       brackets(p.x, p.y, Math.max(20, p.s * .8), COL.acid);
@@ -150,7 +182,7 @@ function create(o) {
 
   /* ---------- per frame ---------- */
   function clear() { if (drawn) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; } }
-  function reset() { ents.length = 0; floats.length = 0; close(); hover = null; clear(); }
+  function reset() { ents.forEach(unmesh); ents.length = 0; floats.length = 0; close(); hover = null; clear(); }
   function update(dt) {
     if (o.off()) { if (ents.length || ask) reset(); return; }
     const cx = o.cx(), wi = o.wingOf(cx);
@@ -169,9 +201,9 @@ function create(o) {
           if ((e.t -= dt) <= 0) { const r = Math.random(); if (r < .3) { e.st = 'pause'; setRow(e, 'idle'); e.t = rnd(.6, 1.8); } else { if (r < .55) e.dir = -e.dir; e.zt = rnd(ZMIN, ZMAX); e.t = rnd(1.5, 4); } } }
         else if (e.st === 'pause') { if ((e.t -= dt) <= 0) { e.st = 'walk'; setRow(e, 'move'); e.t = rnd(1.5, 4); if (Math.random() < .4) e.dir = -e.dir; } }
         else if (e.st === 'hit') { if (rowDone(e)) flee(e); }
-        else if (e.st === 'flee') { if (e.row === 'escape' && rowDone(e)) { ents.splice(i, 1); continue; } }
-        else if (e.st === 'caught') { if (rowDone(e)) { ents.splice(i, 1); continue; } }
-        if (Math.abs(e.x - cx) > FAR && e.st !== 'ask') ents.splice(i, 1); }
+        else if (e.st === 'flee') { if (e.row === 'escape' && rowDone(e)) { unmesh(e); ents.splice(i, 1); continue; } }
+        else if (e.st === 'caught') { if (rowDone(e)) { unmesh(e); ents.splice(i, 1); continue; } }
+        if (Math.abs(e.x - cx) > FAR && e.st !== 'ask') { unmesh(e); ents.splice(i, 1); } }
       if (ask && ask.done && (ask.t -= dt) <= 0) close();
     }
     floats.forEach(f => f.t += dt); for (let i = floats.length - 1; i >= 0; i--) if (floats[i].t > 1.3) floats.splice(i, 1);
