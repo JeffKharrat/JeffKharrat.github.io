@@ -36,6 +36,7 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
   <div id="cBody"></div>
   <div class="cA"><button id="cPrev">← Prev</button><button id="cNext">Next →</button><span class="sp"></span><kbd>← → step · esc close</kbd><button id="cTerm">Wing terminal</button></div>
 </div></div>
+<div id="side" aria-live="polite"><div class="sh"><span class="tg" id="sdT">N5</span><b>Observation deck</b><em>port side · 展望デッキ</em></div><button id="sdX" type="button" title="Back through the seal (Esc)">← Archive</button><p class="sk" id="sdS"></p><p class="hn">drag or scroll to walk the bays · esc to go back</p></div>
 <div id="err">The 3D view needs WebGL, which this browser could not start.</div>`;
 function start(root, cfg = {}) {
 const base = cfg.base || '';
@@ -106,10 +107,10 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#060606');
 const cam = new THREE.PerspectiveCamera(38, 1, .1, 120);
 /* post: print pass (ordered dither, chromatic offset, scan, grain) + glitch slices for transitions */
 const rt = new THREE.WebGLRenderTarget(4, 4, { samples: renderer.capabilities.isWebGL2 ? 2 : 0, depthBuffer: true });
-const PU = { tD: { value: rt.texture }, uTime: { value: 0 }, uPx: { value: 1 }, uGl: { value: 0 }, uOn: { value: 1 }, uFlash: { value: 0 }, uFront: { value: new THREE.Color('#D4FF2A') } };
+const PU = { tD: { value: rt.texture }, uTime: { value: 0 }, uPx: { value: 1 }, uGl: { value: 0 }, uOn: { value: 1 }, uFlash: { value: 0 }, uFade: { value: 0 }, uFront: { value: new THREE.Color('#D4FF2A') } };
 const postMat = new THREE.ShaderMaterial({ uniforms: PU, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-  fragmentShader: `uniform sampler2D tD; uniform float uTime, uPx, uGl, uOn, uFlash; uniform vec3 uFront; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tD; uniform float uTime, uPx, uGl, uOn, uFlash, uFade; uniform vec3 uFront; varying vec2 vUv;
 float h(float x){ return fract(sin(x * 91.17) * 43758.5453); }
 float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float b4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
@@ -132,7 +133,7 @@ void main(){
     c += (h(cell.x * 1.37 + cell.y * 57.13 + fract(uTime * 7.0) * 311.0) - 0.5) * 0.03;
   }
   c = mix(c, uFront, uFlash * 0.16 * (1.0 - smoothstep(0.0, 0.75, length(d))));
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c * (1.0 - uFade), 1.0);
 }` });
 const pScene = new THREE.Scene(), pCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const pQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat); pQuad.frustumCulled = false; pScene.add(pQuad);
@@ -539,13 +540,25 @@ MODS.forEach(m => {
     SB.add(ext(s, .85), mtx(0, 0, -.5), col(P.bone));
     torus(SB, dx, dy, .35, 1.97, .07, Math.PI * 2, 0, 0, 0, P.light);
     box(SB, a, a + 6, 0, 4.2, -1.05, -.78, P.deep);
-    SB.add(GEO.cyl, mtx(dx, dy, -.62, Math.PI / 2, 0, 0, 1.9, .3, 1.9), col(P.mid));
-    torus(GB, dx, dy, -.46, 1.62, .045, Math.PI * 2, 0, 0, 0, w.col);
-    torus(SB, dx, dy, -.46, 1.12, .07, Math.PI * 2, 0, 0, 0, P.steel);
-    SB.add(GEO.cyl, mtx(dx, dy, -.37, Math.PI / 2, 0, 0, .46, .2, .46), col(P.dark));
-    torus(GB, dx, dy, -.26, .3, .03, Math.PI * 2, 0, 0, 0, w.col);
-    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; SB.add(GEO.box, mtx(dx + Math.cos(t) * 1.0, dy + Math.sin(t) * 1.0, -.43, 0, 0, t, 1.0, .08, .06), col(P.dark)); }
-    for (let i = 0; i < 16; i++) { const t = i * Math.PI / 8; cyl(SB, [dx + Math.cos(t) * 1.74, dy + Math.sin(t) * 1.74, -.47], [dx + Math.cos(t) * 1.74, dy + Math.sin(t) * 1.74, -.36], .045, P.steel, GEO.cyl8); }
+    // the seal is its own piece: it rolls aside into the wall slot to open onto the observation deck (port side, window-side.js)
+    const dS = new Bucket(), dG = new Bucket();
+    dS.add(GEO.cyl, mtx(0, 0, -.62, Math.PI / 2, 0, 0, 1.9, .3, 1.9), col(P.mid));
+    torus(dG, 0, 0, -.46, 1.62, .045, Math.PI * 2, 0, 0, 0, w.col);
+    torus(dS, 0, 0, -.46, 1.12, .07, Math.PI * 2, 0, 0, 0, P.steel);
+    dS.add(GEO.cyl, mtx(0, 0, -.37, Math.PI / 2, 0, 0, .46, .2, .46), col(P.dark));
+    torus(dG, 0, 0, -.26, .3, .03, Math.PI * 2, 0, 0, 0, w.col);
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; dS.add(GEO.box, mtx(Math.cos(t) * 1.0, Math.sin(t) * 1.0, -.43, 0, 0, t, 1.0, .08, .06), col(P.dark)); }
+    for (let i = 0; i < 16; i++) { const t = i * Math.PI / 8; cyl(dS, [Math.cos(t) * 1.74, Math.sin(t) * 1.74, -.47], [Math.cos(t) * 1.74, Math.sin(t) * 1.74, -.36], .045, P.steel, GEO.cyl8); }
+    const door = new THREE.Group(); door.add(new THREE.Mesh(dS.geo(), mSolid), new THREE.Mesh(dG.geo(), mGlow)); door.position.set(dx, dy, 0); scene.add(door);
+    // behind the seal: daylight from the deck across the spine, cool off-white with the window bays as dark mullions
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(1.93, 40), new THREE.MeshBasicMaterial({ map: tex(canvas(512, 512, (ctx, W2, H2) => {
+      const g2 = ctx.createRadialGradient(W2 * .56, H2 * .42, 10, W2 / 2, H2 / 2, W2 * .55); g2.addColorStop(0, '#FFF6E6'); g2.addColorStop(.55, '#E2E2DC'); g2.addColorStop(1, '#6E7380');
+      ctx.fillStyle = g2; ctx.fillRect(0, 0, W2, H2); ctx.fillStyle = 'rgba(10,10,12,.82)';
+      for (const bx of [.04, .5, .96]) ctx.fillRect(W2 * bx - 22, 0, 44, H2);
+      ctx.fillRect(0, H2 * .8, W2, H2 * .2); ctx.fillRect(0, 0, W2, H2 * .1);
+      ctx.fillStyle = 'rgba(40,44,54,.5)'; for (let i = 0; i < 14; i++) { const x = (i * 97) % W2, bh = 40 + (i * 53) % 130; ctx.fillRect(x, H2 * .8 - bh, 24 + (i * 31) % 40, bh); } })) }));
+    glow.position.set(dx, dy, -.765); scene.add(glow);
+    const dHit = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, .4, 20), new THREE.MeshBasicMaterial()); dHit.rotation.x = Math.PI / 2; dHit.position.set(dx, dy, -.3); dHit.visible = false; scene.add(dHit);
     box(SB, a + 1.3, a + 4.7, 4.36, 5.4, .3, .45, P.dark);
     // hydraulic rams either side of the seal, a heavy lintel, cable conduit into the frame
     for (const s of [-1, 1]) { cyl(SB, [dx + s * 2.65, .25, .55], [dx + s * 2.2, 1.6, .55], .13, P.mid); cyl(SB, [dx + s * 2.2, 1.6, .55], [dx + s * 1.86, 2.55, .55], .055, P.steel);
@@ -569,7 +582,7 @@ MODS.forEach(m => {
     const scr = plane(termCanvas(m.wing), 0, .86, 0, .58, 0, { dim: .9 }); scr.rotation.x = -.55; scr.position.set(tx, 1.16 + Math.sin(.55) * .13, tz - .06 + Math.cos(.55) * .13);
     for (let i = 0; i < 3; i++) tube(SB, [[tx + (i - 1) * .1, .03, tz], [tx + (i - 1) * .2 - .3, .03, tz - .5], [tx - .5 + i * .15, .03, .7], [tx - .6 + i * .15, .3, .1]], .03, P.rubber, 16, 5);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.6, 1.0), new THREE.MeshBasicMaterial()); hit.position.set(tx, .8, tz); hit.visible = false; scene.add(hit);
-    TERMS.push({ wi: m.wing, hit, scr, x: tx, z: tz }); GATES.push({ wi: m.wing, x: dx });
+    TERMS.push({ wi: m.wing, hit, scr, x: tx, z: tz }); GATES.push({ wi: m.wing, x: dx, y: dy, door, glow, hit: dHit, open: 0, goal: 0 });
   } else {
     const cap = m.type === 'cap';
     box(SB, a, a + 6, 0, 4.2, -1.05, 0, P.bone);
@@ -1118,7 +1131,7 @@ backdrop(term, closeTerm);
 /* ================= input ================= */
 let mx = 0, my = 0, smx = 0, smy = 0, curWing = -1, hoverTerm = -1, hoverGuide = false;
 const guideOpen = () => !!(window.KoyoBestiary && KoyoBestiary.isOpen());
-on(window, 'wheel', e => { if (guideOpen()) return; if (drilling) { e.preventDefault(); return; } if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+on(window, 'wheel', e => { if (guideOpen()) return; if (SD) { e.preventDefault(); if (SD.ph === 'win') win.pan((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 16 : 1) * .006); return; } if (drilling) { e.preventDefault(); return; } if (isOpen(term) || isOpen(card) || !entered) return; e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   // the wheel can only run a short way ahead of the camera, so a hard flick never builds up a long, fast glide
   const lead = e.shiftKey ? TWMIN - 1 : 16, nt = target + d * (e.deltaMode ? 16 : 1) * (e.shiftKey ? .08 : .015);
   target = clampX(Math.max(cx - lead, Math.min(cx + lead, nt))); }, { passive: false });
@@ -1129,24 +1142,28 @@ function pick(x, y) {
   const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
   if (th) return { term: TERMS.findIndex(o => o.hit === th.object), pod: -1 };
   if (GUIDE.hit && Math.abs(GUIDE.x - cx) < 20 && ray.intersectObject(GUIDE.hit)[0]) return { term: -1, pod: -1, guide: true };
+  const gh = ray.intersectObjects(GATES.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
+  if (gh) return { term: -1, pod: -1, gate: GATES.findIndex(o => o.hit === gh.object) };
   const hit = ray.intersectObject(glassMesh)[0]; return { term: -1, pod: hit ? VIS.pods[hit.instanceId]?.i ?? -1 : -1 };
 }
-let drag = null, moved = 0;
+let drag = null, moved = 0, sdrag = null;
 // picking happens at press time, so a tap on a touch screen (no hover beforehand) opens what was tapped
-on(C, 'pointerdown', e => { if (drilling || !e.isPrimary || e.button > 0) return; if (wild && wild.press(e.clientX, e.clientY)) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
-on(C, 'pointerup', () => { const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag');
+on(C, 'pointerdown', e => { if (SD) { if (SD.ph === 'win' && e.isPrimary) { sdrag = { x: e.clientX, t: win.panX }; C.setPointerCapture(e.pointerId); C.classList.add('drag'); } return; } if (drilling || !e.isPrimary || e.button > 0) return; if (wild && wild.press(e.clientX, e.clientY)) return; drag = { x: e.clientX, y: e.clientY, t: target, ...pick(e.clientX, e.clientY) }; moved = 0; C.setPointerCapture(e.pointerId); });
+on(C, 'pointerup', () => { if (sdrag) { sdrag = null; C.classList.remove('drag'); return; } const d = drag, click = d && moved < 7; drag = null; C.classList.remove('drag'); if (SD) return;
   if (click && d.guide && window.KoyoBestiary) KoyoBestiary.open();
-  else if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
+  else if (click && d.term >= 0) openTerm(TERMS[d.term].wi); else if (click && d.gate >= 0) enterSide(d.gate); else if (click && d.pod >= 0) openCard(PODS[d.pod]);
   else if (click && robot) { const fx = laneX(d.x, d.y); if (robot.following) tapX = fx; else robot.goTo(fx); } });
-on(C, 'pointercancel', () => { drag = null; C.classList.remove('drag'); });
+on(C, 'pointercancel', () => { drag = null; sdrag = null; C.classList.remove('drag'); });
 on(C, 'pointerleave', e => { if (e.pointerType === 'mouse') ptrIn = false; });
 on(window, 'blur', () => { ptrIn = false; drag = null; });
 on(window, 'pointermove', e => {
   mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; ptr.set(mx, -my); ptrPos = [e.clientX, e.clientY];
   ptrIn = e.target === C && e.pointerType === 'mouse';   // no hover through the HUD, none from touch
+  if (sdrag && win) { win.panX = sdrag.t - (e.clientX - sdrag.x) / innerWidth * 9; return; }
   if (drag) { moved = Math.max(moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y)); if (moved > 6) C.classList.add('drag'); target = clampX(drag.t - (e.clientX - drag.x) * (12 / innerWidth)); }
 });
 on(window, 'keydown', e => { if (guideOpen()) return;
+  if (SD) { if (e.key === 'Escape') leaveSide(); else if (SD.ph === 'win' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); win.pan(e.key === 'ArrowLeft' ? -1.6 : 1.6); } return; }
   if (drilling) { if (e.key === 'Escape') endDrill(); return; }
   if (isOpen(card)) { if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
   if (isOpen(term)) { if (e.key === 'Tab') trap(e, term); if (e.key === 'Escape') { if (e.target === tQ && tQ.value) return; closeTerm(); } return; }
@@ -1156,8 +1173,8 @@ on(window, 'keydown', e => { if (guideOpen()) return;
   if (e.key === 'ArrowRight') target = clampX(target + step); if (e.key === 'ArrowLeft') target = clampX(target - step);
   const n = '12345'.indexOf(e.key); if (n >= 0) target = clampX(WSTART[n] + 3.6);
   // Enter: the wing terminal if one is close, else the capsule nearest the centre of the view
-  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); const tm = TERMS.find(o => Math.abs(o.x - cx) < 4);
-    if (tm) openTerm(tm.wi); else { let best = null, bd = 3; for (const p of VIS.pods) { const d = Math.abs(p.cx - cx); if (d < bd) { bd = d; best = p; } } if (best) openCard(best); } }
+  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); const tm = TERMS.find(o => Math.abs(o.x - cx) < 4), gi = GATES.findIndex(o => Math.abs(o.x - cx) < 1.2);
+    if (gi >= 0) enterSide(gi); else if (tm) openTerm(tm.wi); else { let best = null, bd = 3; for (const p of VIS.pods) { const d = Math.abs(p.cx - cx); if (d < bd) { bd = d; best = p; } } if (best) openCard(best); } }
 });
 let fxR = 1;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); sizeRT(); cam.aspect = w / h; cam.fov = w / h < 1 ? 60 : 38; cam.updateProjectionMatrix();
@@ -1194,7 +1211,7 @@ function overlay() {
   } else {
     LOBBY_LABELS.forEach(([x, y, z, t, c]) => { const [ax, ay, v] = proj(x, y, z); if (v) label(ax + 30, ay - 60, t, c, [ax, ay]); });
     if (GUIDE.hit) { const [ax, ay, v] = proj(GUIDE.x - .5, 3.7, .1); if (v) label(ax - 330, ay - 40, hoverGuide ? '[$access] OPEN ERRATA FIELD GUIDE ↵' : 'ERRATA FIELD GUIDE · ' + (narrow ? 'TAP' : 'CLICK'), '#FF2E6E', [ax, ay], hoverGuide); }
-    GATES.forEach(g => { const [ax, ay, v] = proj(g.x, 5.4, .45); if (!v) return; const wg = WINGS[g.wi]; label(ax + 40, Math.max(76, ay - 46), 'GATE ' + wg.id + ' · ' + wg.jp + ' · VAULT SEAL', wg.col, [ax, ay]); });
+    GATES.forEach((g, i) => { const [ax, ay, v] = proj(g.x, 5.4, .45); if (!v) return; const wg = WINGS[g.wi]; label(ax + 40, Math.max(76, ay - 46), hoverGate === i ? '[$access] OPEN SEAL · OBSERVATION DECK ↵' : 'GATE ' + wg.id + ' · ' + wg.jp + ' · VAULT SEAL', wg.col, [ax, ay], hoverGate === i); });
     TERMS.forEach((t, i) => { const [ax, ay, v] = proj(t.x, 1.5, t.z); if (!v) return; label(ax + 50, ay - 70, hoverTerm === i ? '[$access] OPEN WING TERMINAL ↵' : 'WING TERMINAL · ' + (narrow ? 'TAP' : 'CLICK / ENTER'), WINGS[t.wi].col, [ax, ay], hoverTerm === i); });
     if (!narrow) { let best = null, bd = 1e9; VIS.pods.forEach(p => { if (p.state !== 3) return; const d = Math.abs(p.cx - cx + 2); if (d < bd && d < 5) { bd = d; best = p; } });
       if (best) { const [ax, ay] = proj(best.cx - .4, 2.6, .2); label(ax - 300, ay - 30, `[!tarnished] ${WINGS[best.wi].id}-${best.num} · ${best.days} D UNTENDED`, RUST, [ax, ay]); } }
@@ -1278,7 +1295,7 @@ const poke = e => { idleT = 0; if (!patrol || e.type === 'pointermove') return; 
 on(window, 'pointerdown', poke, true); on(window, 'keydown', poke, true); on(window, 'pointermove', poke, true); on(window, 'wheel', poke, { capture: true, passive: false });
 function idleStep(dt) {
   if (patrol) { patrolStep(dt); return; }
-  if (!robot || !IDLE || !entered || drilling || exiting || isOpen(term) || isOpen(card) || guideOpen() || document.hidden || cfg.busy?.()) { idleT = 0; return; }
+  if (!robot || !IDLE || !entered || drilling || exiting || SD || isOpen(term) || isOpen(card) || guideOpen() || document.hidden || cfg.busy?.()) { idleT = 0; return; }
   if ((idleT += dt) > IDLE) startPatrol();
 }
 
@@ -1311,8 +1328,46 @@ if (q('tDrill')) q('tDrill').onclick = () => startDrill(openWing);
 /* ================= wild mites (wild.js): paper mites roaming the wings outside drills, each carrying a dormant kanji ================= */
 const wild = window.KoyoWild && window.KoyoPurge ? KoyoWild.create({ root, base, proj, scene, after: FX, canvas: C, cx: () => cx,
   pods: () => VIS.pods, wingPods: wi => byWing[wi], wingOf: x => MODS[firstMod(Math.max(0, x))].wing ?? -1,
-  onClear: k => refreshDrill(k), off: () => !!drilling || !entered || exiting,
+  onClear: k => refreshDrill(k), off: () => !!drilling || !entered || exiting || !!SD,
   paused: () => isOpen(term) || isOpen(card) || guideOpen() || document.hidden }) : null;
+
+/* ================= port side: each vault seal rolls aside onto the observation deck across the spine (window-side.js) ================= */
+let win = null, SD = null, hoverGate = -1;
+const sideEl = q('side'), sdS = q('sdS'), WARM = col('#FFE6C2'), CL = new THREE.Vector3(), CT = new THREE.Vector3();
+const ease3 = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2, sm = u => u * u * (3 - 2 * u), cl01 = u => Math.max(0, Math.min(1, u));
+function enterSide(gi) {
+  if (SD || !window.KoyoWindow || drilling || exiting) return;
+  if (patrol) stopPatrol();
+  const g = GATES[gi]; SD = { g, ph: 'open', t: 0, a: 0, k: 1, fade: 0 };
+  target = clampX(g.x); g.goal = 1; root.classList.add('side'); tip.style.display = 'none'; tipFor = -1; U.uHover.value = -1;
+  q('sdT').textContent = WINGS[g.wi].id; sdS.textContent = ''; glitch(.25);
+}
+function leaveSide() { if (!SD || SD.ph !== 'win') return; SD.ph = 'leave'; SD.t = 0; sideEl.classList.remove('on'); sdrag = null; }
+q('sdX').onclick = leaveSide;
+api.stopSide = () => { if (win) win.dispose(); };
+// open: the seal spins its bolts free and rolls aside · push: the view dollies into the light · hold: black while the deck is built (first time only)
+// arrive: the deck's view pulls back from the glass · leave / back / close: the same in reverse
+function stepSide(dt) {
+  const S = SD, g = S.g; S.t += dt;
+  if (S.ph === 'open') { if (S.t > (reduce ? .3 : 1.0)) { S.ph = 'push'; S.t = 0; } }
+  else if (S.ph === 'push') { const u = cl01(S.t / (reduce ? .3 : .8)); S.a = u; S.fade = cl01((u - .72) / .28); if (u > .5) glitch(.15 + .5 * (u - .5)); if (u >= 1) { S.ph = 'hold'; S.t = 0; } }
+  else if (S.ph === 'hold') { S.fade = 1;
+    if (!win) { win = KoyoWindow.create(renderer, { reduce }); }
+    if (!S.wait) { S.wait = 1; if (!win.ready) { sdS.textContent = '+ equalising pressure +'; sideEl.classList.add('busy'); }
+      setTimeout(() => win.build().then(() => { win.ready = true; S.ready = true; }), 60); }
+    if (S.ready) { S.ph = 'arrive'; S.t = 0; win.reset(); win.resize(); sideEl.classList.remove('busy'); sdS.textContent = ''; glitch(.7, 1); } }
+  else if (S.ph === 'arrive') { const u = cl01(S.t / (reduce ? .3 : 1.15)); S.k = 1 - u; S.fade = cl01(1 - S.t / .35); if (u >= 1) { S.ph = 'win'; sideEl.classList.add('on'); } }
+  else if (S.ph === 'win') { S.k = 0; S.fade = 0; }
+  else if (S.ph === 'leave') { const u = cl01(S.t / (reduce ? .3 : .7)); S.k = u; S.fade = cl01((u - .6) / .4); if (u > .5) glitch(.4); if (u >= 1) { S.ph = 'back'; S.t = 0; S.a = 1; glitch(.6, 1); } }
+  else if (S.ph === 'back') { const u = cl01(S.t / (reduce ? .3 : .95)); S.a = 1 - u; S.fade = cl01(1 - S.t / .3); if (u >= 1) { S.ph = 'close'; S.t = 0; g.goal = 0; } }
+  else if (S.ph === 'close') { S.a = 0; S.fade = 0; if (S.t > .35) { SD = null; root.classList.remove('side'); } }
+}
+// the seal: a quarter turn frees the bolts, then it rolls 3.95 m aside into the wall slot
+function stepDoors(dt) {
+  GATES.forEach(g => { if (g.open === g.goal) return; const r = reduce ? 4 : 1 / .95; g.open = g.goal > g.open ? Math.min(g.goal, g.open + dt * r) : Math.max(g.goal, g.open - dt * r);
+    const s1 = sm(cl01(g.open / .3)), s2 = sm(cl01((g.open - .3) / .7)), x = 3.95 * s2;
+    g.door.position.x = g.x + x; g.door.rotation.z = -s1 * Math.PI / 2 - x / 1.9; });
+}
 
 /* ================= loop ================= */
 const HOT = col('#FF2E6E'), BRANDC = col('#B6E020'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
@@ -1342,7 +1397,9 @@ renderer.setAnimationLoop(() => {
   lean = 0;
   const fov = innerWidth / innerHeight < 1 ? 60 : 38;
   if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  cam.position.set(cx + smx * .5, 2.45 - smy * .25, 10.6); cam.lookAt(cx + smx * .12, 2.15, 0);
+  cam.position.set(cx + smx * .5, 2.45 - smy * .25, 10.6); CT.set(cx + smx * .12, 2.15, 0);
+  if (SD) { stepSide(dt); if (SD && SD.a > 0) { const e = ease3(SD.a), g = SD.g; cam.position.lerp(CL.set(g.x, g.y, 1.2), e); CT.lerp(CL.set(g.x, g.y, -1), e); } }
+  cam.lookAt(CT); stepDoors(dt);
   U.uCam.value.copy(cam.position); U.uTime.value = t; PU.uTime.value = t;
   glT *= Math.pow(.004, dt); flT *= Math.pow(.02, dt); PU.uGl.value = glT; PU.uFlash.value = flT;
   if (focusT > 0) { focusT -= dt; if (focusT <= 0) U.uFocus.value = -1; }
@@ -1365,7 +1422,7 @@ renderer.setAnimationLoop(() => {
   VIS.pods.forEach(p => { const c = CAPS.get(p.i), o = c ? Math.max(0, c.o) : 0, z = .6 + o * OUT;
     if (lit(p) === 2) em.push([p.cx, 1.8, z, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, z, .18, ICE]);
     if (c) em.push([p.cx, 1.9, z + .5, .55 * o + .5 * c.ice, ICE]); });   // an opened capsule spills cold light
-  GATES.forEach(g => { if (Math.abs(g.x - cx) < 20) em.push([g.x, 2.1, .4, 1.15, WC[g.wi]]); });
+  GATES.forEach(g => { if (Math.abs(g.x - cx) < 20) { em.push([g.x, 2.1, .4, 1.15, WC[g.wi]]); if (g.open > .3) em.push([g.x, 2.1, -.1, 3.2 * (g.open - .3) / .7, WARM]); } });
   TERMS.forEach(tm => { if (Math.abs(tm.x - cx) < 20) em.push([tm.x, 1.3, tm.z + .3, .7, WC[tm.wi]]); });
   VIS.mods.forEach(m => { if (m.strip || m.type === 'gate') em.push([m.x0 + m.w / 2, 4.1, .4, .35, ICE]); if (m.type === 'lobby') LOBBY_EM.forEach(e => em.push(e));
     if (m.type === 'pod' && m.v === 2) em.push([m.x0 + 2.25, 4.9, .5, .45, BRANDC]);
@@ -1373,16 +1430,18 @@ renderer.setAnimationLoop(() => {
   em.sort((a, b) => Math.abs(a[0] - cx) / a[3] - Math.abs(b[0] - cx) / b[3]);
   for (let j = 0; j < 16; j++) { const e = em[j]; if (e) { U.uN.value[j].set(e[0], e[1], e[2], e[3]); U.uNC.value[j].copy(e[4]); } else U.uN.value[j].set(0, -50, 0, 0); }
   for (let i = 0; i < NM; i++) { if (!reduce) { mp[i * 3 + 1] += mv[i] * dt; if (mp[i * 3 + 1] > 5.5) mp[i * 3 + 1] = 0; } if (mp[i * 3] < cx - 20) mp[i * 3] += 40; else if (mp[i * 3] > cx + 20) mp[i * 3] -= 40; } mg.attributes.position.needsUpdate = true;
-  let hid = -1; hoverTerm = -1; hoverGuide = false;
-  if (ptrIn && !drag && !drilling && !isOpen(term) && !isOpen(card) && !(wild && wild.hovering)) {
+  let hid = -1; hoverTerm = -1; hoverGuide = false; hoverGate = -1;
+  if (ptrIn && !drag && !SD && !drilling && !isOpen(term) && !isOpen(card) && !(wild && wild.hovering)) {
     ray.setFromCamera(ptr, cam);
     const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
     if (th) hoverTerm = TERMS.findIndex(o => o.hit === th.object);
     else if (GUIDE.hit && Math.abs(GUIDE.x - cx) < 20 && ray.intersectObject(GUIDE.hit)[0]) hoverGuide = true;
-    else { const hit = ray.intersectObject(glassMesh)[0]; if (hit) hid = VIS.pods[hit.instanceId]?.i ?? -1; }
+    else { const gh = ray.intersectObjects(GATES.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
+      if (gh) hoverGate = GATES.findIndex(o => o.hit === gh.object);
+      else { const hit = ray.intersectObject(glassMesh)[0]; if (hit) hid = VIS.pods[hit.instanceId]?.i ?? -1; } }
   }
   TERMS.forEach((tt, i) => tt.scr.material.color.setScalar(i === hoverTerm ? 1.1 : .82 + .06 * Math.sin(t * 2 + i)));
-  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0 || hoverGuide || !!(wild && wild.hovering));
+  C.classList.toggle('pt', hoverTerm >= 0 || hid >= 0 || hoverGuide || hoverGate >= 0 || !!(wild && wild.hovering));
   U.uHover.value = hid;
   if (hid >= 0) { const p = PODS[hid], wg = WINGS[p.wi];
     if (tipFor !== hid) { tipFor = hid; tip.style.setProperty('--front', wg.col); tip.style.setProperty('--sc', sCol(p.state, p.wi));
@@ -1400,10 +1459,11 @@ renderer.setAnimationLoop(() => {
   if (av !== ariaLast) { ariaLast = av; mapEl.setAttribute('aria-valuenow', Math.round(cx)); mapEl.setAttribute('aria-valuetext', av); }
   setRd(0, WINGS[wi].id); setRd(1, String(m.i).padStart(3, '0')); setRd(2, cx.toFixed(1));
   if ((sigT -= dt) <= 0) { sigT = .12; sigU.forEach((u, i) => { u.style.height = (25 + 75 * Math.abs(Math.sin(t * (1.3 + i * .37) + i * 2.1)) * (reduce ? .6 : 1)).toFixed(0) + '%'; }); }
-  draw();
+  if (SD && win && win.ready && (SD.ph === 'arrive' || SD.ph === 'win' || SD.ph === 'leave')) win.frame(dt, { mx, my, k: SD.k, gl: glT, fade: SD.fade });
+  else { PU.uFade.value = SD ? SD.fade : 0; draw(); }
   if (purge && purge.active) purge.update(dt, t);
   if (wild) wild.update(dt);
-  const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${hoverGuide},${innerWidth},${isOpen(term) || isOpen(card)}`;
+  const ok = `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.fov.toFixed(2)},${lean.toFixed(3)},${view},${hoverTerm},${hoverGuide},${hoverGate},${!!SD},${innerWidth},${isOpen(term) || isOpen(card)}`;
   if (ok !== lastOv) { lastOv = ok; overlay(); }
   // first frame: same pose as the picture behind Anki's deck list, so the switch to live 3D is invisible
   if (!ready) { ready = true; let shot = null; if (cfg.onReady) try { shot = C.toDataURL('image/jpeg', .86); } catch (e) {} root.classList.add('live'); cfg.onReady?.(shot);
@@ -1412,7 +1472,7 @@ renderer.setAnimationLoop(() => {
 }
 
 function stop() {
-  alive = false;
+  alive = false; api.stopSide?.();
   for (const [t, ty, fn, o] of LST) t.removeEventListener(ty, fn, o);
   if (renderer) { renderer.setAnimationLoop(null); renderer.dispose(); renderer.forceContextLoss(); }
   root.innerHTML = ''; root.classList.remove('on');
