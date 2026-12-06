@@ -161,6 +161,8 @@ DATA.forEach((r, i) => {
   const tarn = st === 3 ? 1 : st === 2 ? Math.max(0, (days - 12) / 50) : 0;
   PODS.push({ k: r[0], wi: r[1], d: r, state: st, days, integ, tarn, freq: r[8] || 9999, src: i }); });
 // purge drill progress: ul = unlocked (the player confirmed they know it), clean = clean days since the last miss
+// how a capsule is drawn: a dormant kanji unlocked in the purge drill or by a wild mite lights up like an awake one
+const lit = p => p.state === 0 && p.ul ? 2 : p.state;
 const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { clean: 0, unlocked: false, ready: false, weak: false }; p.ul = st.unlocked; p.clean = st.clean; p.ready = st.ready && p.state === 0; p.weak = st.weak; };
 PODS.forEach(drillOf);
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
@@ -915,9 +917,10 @@ function refresh(cx) {
   pods.forEach((p, n) => {
     const wc = WC[p.wi], slot = podSlot.get(p.i) ?? 0;
     placePod(p, n);
-    setA(IM.kitS, 'aTint', n, TINT[p.state]); setA(IM.kitG, 'aWing', n, p.state === 3 ? col(RUST) : wc); setA(IM.kitG, 'aAux', n, LIGHT[p.state] || wc);
-    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, p.state); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); g.aCert.setX(n, p.ul ? 1 : 0); }
-    if (p.state === 2) { setI(decalMesh, nd, p.cx, .015, 1.55, QF, SC.set(1.9, 2.4, 1)); const g = decalMesh.geometry.attributes; g.aCol.setXYZ(nd, wc.r, wc.g, wc.b); nd++; }
+    const vs = lit(p);
+    setA(IM.kitS, 'aTint', n, TINT[vs]); setA(IM.kitG, 'aWing', n, vs === 3 ? col(RUST) : wc); setA(IM.kitG, 'aAux', n, LIGHT[vs] || wc);
+    for (const im of [glassMesh, plateMesh]) { const g = im.geometry.attributes; g.aCell.setX(n, slot); g.aState.setX(n, vs); g.aCol.setXYZ(n, wc.r, wc.g, wc.b); g.aId.setX(n, p.i); g.aTarn.setX(n, p.tarn); g.aCert.setX(n, p.ul ? 1 : 0); }
+    if (vs === 2) { setI(decalMesh, nd, p.cx, .015, 1.55, QF, SC.set(1.9, 2.4, 1)); const g = decalMesh.geometry.attributes; g.aCol.setXYZ(nd, wc.r, wc.g, wc.b); nd++; }
   });
   IM.kitS.count = IM.kitG.count = glassMesh.count = plateMesh.count = pods.length; decalMesh.count = nd;
   for (const im of [...IM.podS, ...IM.podG, IM.srvS, IM.srvG, IM.kitS, IM.kitG, IM.lamp, IM.fgS, IM.fgG, glassMesh, plateMesh, decalMesh, lampDisc]) {
@@ -1356,7 +1359,7 @@ renderer.setAnimationLoop(() => {
   const em = [];
   if (robot && Math.abs(robot.x - cx) < 20) em.push([robot.x, 1.75, robot.z + .25, robot.light, ICE]);
   VIS.pods.forEach(p => { const c = CAPS.get(p.i), o = c ? Math.max(0, c.o) : 0, z = .6 + o * OUT;
-    if (p.state === 2) em.push([p.cx, 1.8, z, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, z, .18, ICE]);
+    if (lit(p) === 2) em.push([p.cx, 1.8, z, .9, WC[p.wi]]); else if (p.state === 1) em.push([p.cx, 1.8, z, .18, ICE]);
     if (c) em.push([p.cx, 1.9, z + .5, .55 * o + .5 * c.ice, ICE]); });   // an opened capsule spills cold light
   GATES.forEach(g => { if (Math.abs(g.x - cx) < 20) em.push([g.x, 2.1, .4, 1.15, WC[g.wi]]); });
   TERMS.forEach(tm => { if (Math.abs(tm.x - cx) < 20) em.push([tm.x, 1.3, tm.z + .3, .7, WC[tm.wi]]); });
