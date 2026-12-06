@@ -6,9 +6,9 @@
 'use strict';
 const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></canvas><div class="vig"></div><canvas id="fx" aria-hidden="true"></canvas>
 <div class="frm" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
-<div id="load" role="status"><div class="ld"><p><span>紅葉工業 KŌYŌ INDUSTRIES // CRYO DECK 01</span><span class="jp2">漢字保管庫</span></p><b id="ldN">00<small>%</small></b><div class="bar"><u id="ldB"></u></div><p><span id="ldT">waking the deck</span><span>2,136 capsules</span></p></div></div>
+<div id="load" role="status"><div class="ld"><p><span>フルティガ FRUTIGER INDUSTRIES // CRYO DECK 01</span><span class="jp2">漢字保管庫</span></p><b id="ldN">00<small>%</small></b><div class="bar"><u id="ldB"></u></div><p><span id="ldT">waking the deck</span><span>2,136 capsules</span></p></div></div>
 <div class="top">
-  <div class="title"><b>Kanji Archive<sup>紅葉工業 · DECK 01</sup><sup class="gst" id="gst" hidden title="A read-only view of this archive: nothing you do here changes it">GUEST · READ-ONLY</sup></b><span>Kōyō Industries archival div. · 2,136 jōyō kanji · <em>[?dormant] [%stasis] [$awake] [!tarnished]</em></span></div>
+  <div class="title"><b>Kanji Archive<sup>フルティガ · DECK 01</sup><sup class="gst" id="gst" hidden title="A read-only view of this archive: nothing you do here changes it">GUEST · READ-ONLY</sup></b><span>Frutiger Industries archival div. · 2,136 jōyō kanji · <em>[?dormant] [%stasis] [$awake] [!tarnished]</em></span></div>
   <div class="read" id="read" aria-live="off"></div>
 </div>
 <div class="jp" aria-hidden="true"><span>漢</span><span>字</span><span>保</span><span>管</span><span>庫</span><small>cryo archive</small></div>
@@ -141,7 +141,7 @@ const glitch = (a = .6, f = 0) => { if (reduceM) return; glT = Math.max(glT, a);
 const P = { bone: '#C9C7BF', light: '#ADABA4', mid: '#585752', slate: '#3B3A37', dark: '#262523', deep: '#121211', black: '#080808', steel: '#8E8C86', ice: '#E4F0EE', frost: '#A3B9BE', rubber: '#1C1F25', rust: '#6E4A30', rustL: '#8C5F3C' };
 const WING = '#FF00FF', AUX = '#00FFFF';          // sentinel vertex colours, replaced per instance
 const col = h => new THREE.Color(h);
-const BRAND = '#A8291F', BRAND2 = '#7E1D16';
+const BRAND = '#C85A16', BRAND2 = '#8A3E10';
 
 /* ================= data: pods, modules ================= */
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -256,7 +256,7 @@ void main(){
   vec3 c = light(b, n, vW, aoAt(vW, n));
   gl_FragColor = vec4(haze(c, vW), 1.0);
 }`;
-/* decals: posters, signage, stencils and grime from the 紅葉工業 atlas; screen-door alpha keeps them sort-free */
+/* decals: posters, signage, stencils and grime from the フルティガ atlas; screen-door alpha keeps them sort-free */
 const vsDecal = `attribute vec4 aRect; attribute float aEmit; varying vec2 vUv; varying vec3 vW; varying vec3 vN; varying float vEmit;
 void main(){ vUv = mix(aRect.xy, aRect.zw, uv); vEmit = aEmit; mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position, 1.0); vW = w.xyz;
   vN = normalize(mat3(m) * vec3(0.0, 0.0, 1.0)); gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -398,7 +398,7 @@ function shell(S, G, a, w, r, opt = {}) {
   box(S, a, b, 4.34, H, -1.2, -.25, P.bone);
   box(S, a, b, 4.2, 4.34, -.5, .28, P.light);
   if (opt.strip) box(G, a + .1, b - .1, 4.17, 4.19, .12, .22, P.ice);
-  // 紅葉工業 livery: a vermilion band with an ink keyline along the upper wall
+  // フルティガ livery: a signal-orange band with an ink keyline along the upper wall
   box(S, a, b, 4.44, 4.58, -.25, -.235, BRAND); box(S, a, b, 4.6, 4.625, -.25, -.235, P.black);
   // ceiling cable tray on hangers, conduit pair along the top of the wall
   box(S, a, b, 5.86, 5.89, 2.2, 3.0, P.dark); box(S, a, b, 5.89, 5.97, 2.2, 2.23, P.mid); box(S, a, b, 5.89, 5.97, 2.97, 3.0, P.mid);
@@ -691,7 +691,7 @@ function lobby(m) {
 
 const staticS = new THREE.Mesh(SB.geo(), mSolid), staticG = new THREE.Mesh(GB.geo(), mGlow);
 
-/* ================= 紅葉工業 signage: one atlas, one instanced decal layer, laid out per module ================= */
+/* ================= フルティガ signage: one atlas, one instanced decal layer, laid out per module ================= */
 const KT = window.KoyoTex ? KoyoTex.build() : null;
 const decTex = KT ? new THREE.CanvasTexture(KT.canvas) : new THREE.Texture();
 decTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -731,7 +731,7 @@ function decalsFor(m) {
   } else if (m.type === 'gate') {
     d(L, POSTERS[m.wing % 4], a + .55, 2.25, .356, .8, 1.2, .3); d(L, POSTERS[(m.wing + 2) % 4], a + 5.5, 2.85, .356, .8, 1.2, .3);
     d(L, 'volt', a + .55, 3.45, .356, .42, .42, .1); d(L, 'exit', a + 5.5, 3.85, .356, .38, .38, .95);
-    d(L, 'bannerB', a + 3, 4.11, .625, 2.4, .3, .25); d(L, 'leaf', a + 1.5, .9, .356, .7, .7);
+    d(L, 'bannerB', a + 3, 4.11, .625, 2.4, .3, .25); d(L, 'mark', a + 1.5, .9, .356, .7, .7);
     d(L, 'arrow', a + 4.4, .85, .356, .55, .55);
   } else if (m.type === 'lobby') {
     d(L, 'logoWide', a + 6.2, 4.86, -.234, 8.0, 1.0, .55);
@@ -739,7 +739,7 @@ function decalsFor(m) {
     d(L, 'pMemory', a + 10.4, 2.55, .066, .8, 1.2, .3); d(L, 'pCapsule', a + 11.3, 2.55, .066, .8, 1.2, .3);
     d(L, 'notice', a + 7.25, 2.4, .105, .7, .35, .25); d(L, 'bannerA', a + 2.5, 3.98, .38, 2.4, .3, .4);
     d(L, 'walk', a + 6, .006, 2.1, 3.0, .5, 0, true); d(L, 'exit', a + .5, 3.6, .066, .36, .36, .95);
-    d(L, 'leaf', a + 9.7, .8, .066, .7, .7);
+    d(L, 'mark', a + 9.7, .8, .066, .7, .7);
   } else if (m.type === 'end') {
     d(L, 'bannerB', a + 3, 4.05, .02, 2.4, .3, .3); d(L, 'volt', a + .8, 2.6, .006, .5, .5, .1); d(L, 'streak', a + 1.4, 3.9, .004, .8, 1.6);
   }
@@ -957,7 +957,7 @@ const RD = [...read.querySelectorAll('b')], sigU = [...read.querySelectorAll('.s
 const setRd = (i, v) => { if (rdLast[i] !== v) { rdLast[i] = v; RD[i].textContent = v; } };
 /* ticker */
 const tk = WINGS.map((w, wi) => `<b>${w.id}</b> ${w.jp} · ${byWing[wi].length} capsules · ${byWing[wi].filter(p => p.state === 3).length} tarnished`).join(' &nbsp;//&nbsp; ');
-q('tickT').innerHTML = (`+++ <b>紅葉工業</b> KŌYŌ INDUSTRIES · ARCHIVAL SYSTEMS DIVISION · MEMORY IS INFRASTRUCTURE · 記憶は基盤である +++ &nbsp;//&nbsp; DECK 01 DECOMMISSIONED 2141.03.11 · ONE MAINTENANCE UNIT ON ROUNDS &nbsp;//&nbsp; KANJI ARCHIVE · ${LIVE ? 'LIVE FROM ' + esc(cfg.live.deck || 'ANKI') : 'SAMPLE STATES'} +++ &nbsp;//&nbsp; ` + tk + ' &nbsp;//&nbsp; ').repeat(2);
+q('tickT').innerHTML = (`+++ <b>フルティガ</b> FRUTIGER INDUSTRIES · ARCHIVAL SYSTEMS DIVISION · MEMORY IS INFRASTRUCTURE · 記憶は基盤である +++ &nbsp;//&nbsp; DECK 01 DECOMMISSIONED 2141.03.11 · ONE MAINTENANCE UNIT ON ROUNDS &nbsp;//&nbsp; KANJI ARCHIVE · ${LIVE ? 'LIVE FROM ' + esc(cfg.live.deck || 'ANKI') : 'SAMPLE STATES'} +++ &nbsp;//&nbsp; ` + tk + ' &nbsp;//&nbsp; ').repeat(2);
 /* wing banner */
 const ban = q('ban');
 function banner(wi) {

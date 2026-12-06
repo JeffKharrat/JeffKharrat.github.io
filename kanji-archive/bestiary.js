@@ -93,7 +93,7 @@ function build(root, base, onClose) {
   const st = document.createElement('style'); st.textContent = CSS; root.appendChild(st);
   const wrap = el('div', 'kb-wrap'); root.appendChild(wrap);
   const n = LIST.filter(o => o.id).length;
-  const top = el('div', 'kb-top', `<div class="t"><p class="kb-k">紅葉工業 · KANJI ARCHIVE · MAINT. UNIT 01 FIELD NOTES</p><h2>誤字体図鑑<small>ERRATA FIELD GUIDE · ${n} KNOWN</small></h2>
+  const top = el('div', 'kb-top', `<div class="t"><p class="kb-k">フルティガ · KANJI ARCHIVE · MAINT. UNIT 01 FIELD NOTES</p><h2>誤字体図鑑<small>ERRATA FIELD GUIDE · ${n} KNOWN</small></h2>
 <p>Errata are kanji data leaking out of capsules that fell out of sync. They crawl toward the unit's dock. Read each one back into its capsule with the mouse: meaning first, sometimes a reading. These are the ones seen in the purge drill so far. Click a creature to play its other animations.</p></div>`);
   if (onClose) { const x = el('button', 'kb-x', '✕ Close'); x.type = 'button'; x.onclick = onClose; top.appendChild(x); }
   wrap.appendChild(top);

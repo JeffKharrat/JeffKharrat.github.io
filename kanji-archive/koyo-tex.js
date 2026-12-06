@@ -34,7 +34,7 @@ function build() {
   const bar = (x, y, w, h, col, s) => { let r = s; c.fillStyle = col; for (let i = 0; i < w;) { r = (r * 9301 + 49297) % 233280; const bw = 1 + (r % 4) * 1.4; if ((r >> 3) & 1) c.fillRect(x + i, y, bw, h); i += bw + 1.6; } };
   const stripes = (x, y, w, h, a, b, p = 28) => { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = a; c.fillRect(x, y, w, h); c.fillStyle = b;
     for (let i = -h; i < w + h; i += p * 2) { c.beginPath(); c.moveTo(x + i, y + h); c.lineTo(x + i + p, y + h); c.lineTo(x + i + p + h, y); c.lineTo(x + i + h, y); c.fill(); } c.restore(); };
-  // emblem: the フルティガ mark. A ring (the moon) holds an F; the F's middle bar breaks out through the ring on both
+  // emblem: the フルティガ / FRUTIGER mark (concept A4). A ring (the moon) holds an F; the F's middle bar breaks out through the ring on both
   // sides as one straight rail with tie notches. Optional cut-corner plate behind it. bg must match what is underneath
   // (or be transparent, then the gaps are cut out of the alpha).
   function emblem(cx, cy, r, fg, bg, frame = true, rail = BRAND) {
@@ -45,7 +45,7 @@ function build() {
       c.fillStyle = bg; const r2 = r * .86, k2 = k * .86; c.beginPath(); c.moveTo(-r2 + k2, -r2); c.lineTo(r2 - k2, -r2); c.lineTo(r2, -r2 + k2); c.lineTo(r2, r2 - k2); c.lineTo(r2 - k2, r2); c.lineTo(-r2 + k2, r2); c.lineTo(-r2, r2 - k2); c.lineTo(-r2, -r2 + k2); c.closePath(); c.fill(); ext = r2; }
     const s = r * (frame ? .72 : 1) / 100; if (!frame) ext = 140 * s;
     c.strokeStyle = fg; c.lineWidth = 20 * s; c.beginPath(); c.arc(0, 0, 74 * s, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = fg; c.fillRect(-34 * s, -50 * s, 18 * s, 100 * s); c.fillRect(-34 * s, -50 * s, 68 * s, 18 * s);
+    c.fillStyle = fg; c.fillRect(-34 * s, -50 * s, 18 * s, 66 * s); c.fillRect(-34 * s, -50 * s, 68 * s, 18 * s);
     cut(-ext, -9 * s, ext * 2, 32 * s);
     c.fillStyle = rail; c.fillRect(-ext, -2 * s, ext * 2, 18 * s);
     for (let x = 101 * s; x + 5 * s < ext; x += 14 * s) { cut(x, 4 * s, 5 * s, 6 * s); cut(-x - 5 * s, 4 * s, 5 * s, 6 * s); }
@@ -67,22 +67,31 @@ function build() {
   function spray(w, h, k = .45) { c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = k; for (let i = 0; i < 2; i++) c.drawImage(NA, rnd() * -120, rnd() * -120, w + 240, h + 240); c.restore(); }
   const dots = (x, y, w, h, col, s0 = 2, s1 = 7, step = 14) => { c.fillStyle = col; for (let j = 0; j * step < h; j++) for (let i = 0; i * step < w; i++) { const r = s0 + (s1 - s0) * (j * step / h); c.beginPath(); c.arc(x + i * step + (j % 2) * step / 2, y + j * step, r / 2, 0, 7); c.fill(); } };
 
-  /* ---------- wordmark, wide (lobby mural) ---------- */
+  // the A4 lockup rail: the mark's rail carried on under the whole name, with tie notches all the way
+  function railLine(x0, x1, cy, k, bg, col, from) {
+    c.fillStyle = bg; c.fillRect(x0, cy - 9 * k, x1 - x0, 32 * k); c.fillStyle = col; c.fillRect(x0, cy - 2 * k, x1 - x0, 18 * k);
+    c.fillStyle = bg; for (let x = from; x + 5 * k < x1; x += 14 * k) c.fillRect(x, cy + 4 * k, 5 * k, 6 * k);
+  }
+  /* ---------- wordmark, wide (lobby mural): A4 lockup ---------- */
   clip(R.logoWide, (w, h) => {
-    c.fillStyle = INK; c.fillRect(0, 0, w, h); c.fillStyle = BRAND; c.fillRect(0, 0, 256, h);
-    emblem(128, 128, 96, INK, BRAND, false, INK);
-    txt('フルティガ', 290, 196, PAPER, `700 156px ${JP}`);
-    c.fillStyle = BRAND; c.fillRect(1100, 40, 6, 176);
-    txt('FRUTIGER INDUSTRIES', 1140, 120, PAPER, `800 72px ${DISP}`);
-    txt('ARCHIVAL SYSTEMS DIVISION · 記録保存部 · CRYO DECK 01', 1144, 172, GREY, `600 26px ${MONO}`);
-    bar(1144, 192, 860, 26, '#45443F', 31);
+    c.fillStyle = INK; c.fillRect(0, 0, w, h);
+    const k = 1.1, cx = 150, cy = 128;
+    emblem(cx, cy, 110, PAPER, INK, false, BRAND); railLine(cx + 100 * k, w, cy, k, INK, BRAND, cx + 101 * k);
+    txt('FRUTIGER', 300, 104, PAPER, `800 100px ${DISP}`);
+    txt('フルティガ', 302, 238, PAPER, `700 72px ${JP}`); txt('INDUSTRIES', 690, 232, GREY, `800 44px ${DISP}`);
+    txt('ARCHIVAL SYSTEMS DIVISION · 記録保存部 · CRYO DECK 01', 1200, 100, GREY, `600 24px ${MONO}`);
+    bar(1200, 172, 800, 44, '#45443F', 31);
     weather(w, h, .8, false);
   });
   /* ---------- livery banners ---------- */
   clip(R.bannerA, (w, h) => {
-    c.fillStyle = BRAND; c.fillRect(0, 0, w, h); emblem(64, 64, 46, INK, BRAND, true, PAPER);
-    txt('フルティガ', 130, 88, INK, `700 60px ${JP}`); txt('記録保存部 · DATA PERMANENCE', 460, 58, INK, `800 30px ${DISP}`);
-    txt('MEMORY IS INFRASTRUCTURE · 記憶は基盤である', 462, 98, BRAND2, `600 22px ${MONO}`);
+    c.fillStyle = BRAND; c.fillRect(0, 0, w, h);
+    const k = .44, cx = 60, cy = 64;
+    emblem(cx, cy, 44, INK, BRAND, false, INK); railLine(cx + 100 * k, w, cy, k, BRAND, INK, cx + 101 * k);
+    txt('FRUTIGER', 128, 52, INK, `800 40px ${DISP}`);
+    txt('フルティガ', 130, 110, INK, `700 30px ${JP}`); txt('INDUSTRIES', 290, 106, INK, `800 22px ${DISP}`);
+    txt('記録保存部 · DATA PERMANENCE', 560, 50, INK, `800 24px ${DISP}`);
+    txt('MEMORY IS INFRASTRUCTURE · 記憶は基盤である', 560, 106, BRAND2, `600 18px ${MONO}`);
     weather(w, h, .6, false);
   });
   clip(R.bannerB, (w, h) => {
