@@ -19,6 +19,7 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
 <div id="ban" aria-hidden="true"><div class="bx"><div class="bi" id="banI"></div><div class="bt"><b id="banJ"></b><span id="banS"></span></div></div><div class="bs"></div></div>
 <div class="ctl">
   <div class="grp" id="kaExitG"><span><i>00</i>Anki</span><div class="row"><button id="kaExit">← Decks</button><button id="kaLoad" title="Load a kanji-state.json made by anki_export.py, or drop the file anywhere on the page">Load deck</button><button id="kaClear" title="Forget the loaded deck and show sample states">Sample</button><button id="kaSave" title="Your purge drill progress: export, import, or keep it synced to GitHub">Save</button></div></div>
+  <div class="grp" id="gFindG"><span><i>⌕</i>Lookup</span><div class="row"><button id="kaFind" title="Search every kanji by kanji, reading or meaning (Space)">Search <kbd>space</kbd></button></div></div>
   <div class="grp"><span><i>01</i>Wing</span><div class="row" id="gWing"></div></div>
   <div class="grp map"><span id="mapL"><i>02</i>Deck</span><div id="map" role="slider" aria-label="Position along the deck" tabindex="0"></div></div>
   <div class="grp" id="gUnitG"><span><i>03</i>Unit 01 <em id="uSt" class="ust">charging</em></span><div class="row" id="gUnit">
@@ -31,10 +32,15 @@ const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></ca
   <div class="tb"><div class="tg" id="tGrid"></div><aside class="td" id="tDet" aria-live="polite"></aside></div>
   <div class="tf"><span>+ readings, meanings and examples: kanji database (KANJIDIC2 / JMdict by EDRDG, CC BY-SA 4.0) +</span><span id="tfS"></span></div>
 </div></div>
+<div id="srch" class="dlg" hidden><div class="sp2" role="dialog" aria-modal="true" aria-label="Search the archive">
+  <div class="sbar"><span class="sk" aria-hidden="true">検索</span><input id="sQ" type="search" placeholder="kanji · reading (ろく / roku) · meaning (water / eau)" aria-label="Search all 2,136 kanji" autocomplete="off" spellcheck="false" aria-controls="sR"><span class="sn" id="sN"></span></div>
+  <div class="sres" id="sR" role="listbox" aria-label="Results"></div>
+  <div class="sf"><span>↑ ↓ browse</span><span>enter open</span><span>esc close</span><span>space or / from anywhere</span></div>
+</div></div>
 <div id="card" class="dlg" hidden><div class="cp" role="dialog" aria-modal="true" aria-label="Kanji capsule">
   <div class="ch"><div class="cid" id="cId"></div><div class="ct" id="cT"></div><button class="x" id="cX" aria-label="Close">✕ Close</button></div>
   <div id="cBody"></div>
-  <div class="cA"><button id="cPrev">← Prev</button><button id="cNext">Next →</button><span class="sp"></span><kbd>← → step · esc close</kbd><button id="cTerm">Wing terminal</button></div>
+  <div class="cA"><button id="cBack" hidden>↩ Back</button><button id="cPrev">← Prev</button><button id="cNext">Next →</button><span class="sp"></span><kbd>← → step · space search · esc close</kbd><button id="cFind">⌕ Search</button><button id="cLoc">◎ Locate capsule</button><button id="cTerm">Wing terminal</button></div>
 </div></div>
 <div id="side" aria-live="polite"><div class="sh"><span class="tg" id="sdT">N5</span><b>Observation deck</b><em>port side · 展望デッキ</em></div><button id="sdX" type="button" title="Back through the seal (Esc)">← Archive</button><p class="sk" id="sdS"></p><p class="ct" id="sdH"></p><p class="hn">a / d or ← → to walk · aim with the pointer · click or hold to fire · esc to go back</p></div>
 <div id="err">The 3D view needs WebGL, which this browser could not start.</div>`;
@@ -998,7 +1004,7 @@ q('tfS').textContent = LIVE ? `Capsule states: live from ${cfg.live.deck} · awa
 let exiting = false;
 function exitArchive() {
   if (exiting || !cfg.onExit) return; exiting = true; cfg.onPos?.(cx);
-  if (isOpen(term)) closeTerm(); if (isOpen(card)) closeCard();
+  if (isOpen(term)) closeTerm(); if (isOpen(card)) closeCard(); if (isOpen(srch)) closeD(srch);
   entered = false; mx = my = 0; root.classList.remove('on');
   const far = Math.abs(cx - BGX) > 40; target = BGX;
   const t0 = performance.now(), wait = () => {
@@ -1084,14 +1090,51 @@ function detailHTML(p, full) {
   const br = cfg.onBrowse ? '<button class="kbr" type="button">Show in Anki browser</button>' : '';
   return `<div class="kd">${top}${yd}<div class="kd-cols">${read}${exs}</div>${stat}${br}${meta}</div>`;
 }
+/* ---- linked kanji: look-alikes and parts from the drill data, same radical, kanji in the words ---- */
+const KM = new Map(); PODS.forEach(p => KM.set(p.k, p));
+let LINK = null;
+const linkData = () => LINK || (LINK = fetch(`${base}drill/choices-drill.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(db => {
+  const la = {}, parts = {}, used = {};
+  for (const [k, v] of Object.entries(db.kanji || {})) { la[k] = [...(v[6] || '')]; parts[k] = [...(v[7] || '')]; for (const c of parts[k]) (used[c] || (used[c] = [])).push(k); }
+  return { la, parts, used }; }).catch(e => { LINK = null; throw e; }));
+const gloss = p => (p.d[4] || '').split(',')[0].trim();
+const kLink = (c, cls = '') => { const p = KM.get(c); return p ? `<a href="#" class="kl ${cls}" data-k="${esc(c)}" title="${esc(gloss(p))}">${esc(c)}</a>` : esc(c); };
+const wordLinks = (w, self) => [...w].map(c => c === self ? `<b class="cur">${esc(c)}</b>` : kLink(c)).join('');
+const tile = c => { const p = KM.get(c); return p ? `<a href="#" class="kl kt" data-k="${esc(c)}" style="--sc:${sCol(p.state, p.wi)}"><b>${esc(c)}</b><small>${esc(gloss(p))}</small><i>${WINGS[p.wi].id}</i></a>` : ''; };
+const tiles = (title, list) => { list = list.filter(c => KM.has(c)); return list.length ? `<div class="lk"><p class="kd-sec">${title}</p><div class="kts">${list.map(tile).join('')}</div></div>` : ''; };
+function fillLinks(el, p) {
+  const sameRad = PODS.filter(o => o !== p && o.d[10] === p.d[10]).sort((a, b) => a.freq - b.freq).slice(0, 12).map(o => o.k);
+  const put = L => { if (!el.isConnected) return;
+    const html = (L ? tiles('LOOKS LIKE', L.la[p.k] || []) + tiles('BUILT FROM', L.parts[p.k] || []) + tiles('APPEARS INSIDE', (L.used[p.k] || []).map(c => KM.get(c)).filter(Boolean).sort((a, b) => a.freq - b.freq).slice(0, 30).map(o => o.k)) : '')
+      + tiles(`SAME RADICAL ${KANGXI(p.d[10])}`, sameRad);
+    el.innerHTML = html || '<p class="kd-fr">no linked kanji</p>'; };
+  put(null); linkData().then(put, () => {});
+}
+function cardHTML(p) {
+  const w = WINGS[p.wi], d = p.d, ex = d[9] || [];
+  const rdRow = (lab, html) => `<div class="kf-r1"><span class="lab">${lab}</span><div>${html}</div></div>`;
+  const reads = rdRow('KUN', chips(d[3])) + rdRow('ON', chips(d[2])) + (d[13] ? rdRow('OTHER', chips(d[13], 'sm')) : '') + (d[14] ? rdRow('NAMES', chips(d[14], 'sm')) : '');
+  const facts = `<div class="facts"><span><b>${esc(d[6])}</b> strokes</span><span>radical <b class="kj">${KANGXI(d[10])}</b> #${esc(d[10])}</span><span>JLPT <b>${esc(d[12] || '—')}</b>${d[12] ? ' est.' : ''}${d[11] ? ' · old ' + esc(d[11]) + '級' : ''}</span><span>grade <b>${esc(d[7] === 'secondary' ? 'sec.' : d[7])}</b></span><span>freq <b>${d[8] ? '#' + esc(d[8]) : '—'}</b></span></div>`;
+  const words = `<div><p class="kd-sec">WORDS · ${ex.length}</p><div class="kw">${ex.map(e => `<div class="kwr${e[3] ? '' : ' rare'}"><span class="w">${wordLinks(e[0], p.k)}</span><span class="r">${esc(e[1])}</span><span class="g">${esc(e[2])}${e[3] ? '' : '<span class="tag">rare</span>'}</span></div>`).join('') || '<p class="kd-fr">no example words</p>'}</div></div>`;
+  const dueTxt = w => w[2] === 0 ? 'not studied yet' : w[2] === 1 ? 'learning' : w[2] === 3 ? 'relearning · lapsed' : w[3] > 0 ? 'overdue ' + w[3] + ' d' : w[3] === 0 ? 'due today' : 'due in ' + (-w[3]) + ' d';
+  const yd = p.words && p.words.length ? `<div><p class="kd-sec">IN YOUR DECK · ${esc(cfg.live.deck || '')}</p><div class="kw">${p.words.map(x => `<div class="kwr"><span class="w">${wordLinks(x[0], p.k)}</span><span class="r">${x[2] === 2 ? 'every ' + x[1] + ' d' : '—'}</span><span class="g">${dueTxt(x)}${x[4] ? '<span class="tag">' + x[4] + ' lapses</span>' : ''}</span></div>`).join('')}</div></div>`
+    : LIVE ? `<p class="kd-fr">No card in ${esc(cfg.live.deck || 'your deck')} contains ${esc(p.k)} yet.</p>` : '';
+  const stat = `<div class="stat"><span class="st">${STATE[p.state]}</span><span>${w.id}-${p.num}</span><span>${sdesc(p)}</span>
+    <span>integrity ${p.state ? p.integ + '%' : '—'}<i><u style="width:${p.integ}%"></u></i></span><span>tended ${ago(p.days)}</span><span class="${p.ul || p.ready ? 'cert' : ''}">purge drill ${p.ul ? (p.weak ? '◆ unlocked · needs work' : '◆ unlocked') : p.ready ? 'ready to unlock' : p.weak ? 'needs work' : p.state ? 'clean ' + p.clean + ' day' + (p.clean === 1 ? '' : 's') : 'clean ' + Math.min(p.clean, 2) + '/2 days'}</span></div>`;
+  const meta = `<div class="meta"><span>frequency ${d[8] ? '#' + esc(d[8]) + ' in newspapers' : 'outside top 2,500'}</span><span>jōyō ${d[15] ? 'added ' + esc(d[15]) : 'core list'}</span><span>table no. ${esc(d[16])}</span><span>KANJIDIC2 / JMdict (EDRDG, CC BY-SA 4.0) · KanjiVG</span></div>`;
+  const br = cfg.onBrowse ? '<button class="kbr" type="button">Show in Anki browser</button>' : '';
+  return `<div class="kd kf"><div class="kf-hero"><div class="kd-vis"><div class="dk">${esc(p.k)}</div><div class="so" data-i="${p.i}"></div></div>
+    <div class="kf-main"><p class="kf-mean">${esc(d[4])}</p><p class="kf-fr">${esc(d[5] || 'pas encore de sens en français')}</p><div class="kf-rd">${reads}</div>${facts}</div></div>
+    <div class="kf-cols"><div class="kf-l">${words}${yd}</div><div class="kf-rr"><div class="lnk">…</div>${stat}${br}</div></div>${meta}</div>`;
+}
 function hookDetail(root, p) {
   root.style.setProperty('--sc', sCol(p.state, p.wi)); root.style.setProperty('--wc', WINGS[p.wi].col);
   drawStrokes(root.querySelector('.so'), p); const kb = root.querySelector('.kbr'); if (kb) kb.onclick = () => cfg.onBrowse(p.k);
 }
 function showDet(p) {
   tDet.dataset.id = p.i; for (const b of tGrid.children) if (b.dataset.id) b.setAttribute('aria-pressed', +b.dataset.id === p.i);
-  tDet.innerHTML = detailHTML(p, false) + '<button id="tLoc">Locate capsule →</button>';
-  hookDetail(tDet, p);
+  tDet.innerHTML = detailHTML(p, false) + '<div class="row"><button id="tOpen">⤢ Full page</button><button id="tLoc">Locate capsule →</button></div>';
+  hookDetail(tDet, p); q('tOpen').onclick = () => openCard(p, { direct: true });
   q('tLoc').onclick = () => { closeTerm(); locate(p); };
 }
 const locate = p => { target = clampX(p.cx); U.uFocus.value = p.i; focusT = 7; glitch(.5); };
@@ -1100,31 +1143,112 @@ const card = q('card'), cBody = q('cBody'); let cardPod = null, cardFrom = null;
 let cardT = 0;
 // stand the camera where the foreground pillar does not hide the capsule
 const viewX = p => { const m = MODS[p.mod], px = m.x0 + m.w - 1; return m.fg && Math.abs(p.cx - px) < 1.3 ? p.cx - 1.6 : p.cx; };
-function openCard(p) {
-  const was = isOpen(card) || cardT; if (!was) cardFrom = document.activeElement;
+let cardHist = [];
+function openCard(p, o = {}) {
+  const was = isOpen(card) || cardT; if (!was) { cardFrom = document.activeElement; cardHist = []; }
+  if (o.push && cardPod && cardPod !== p) cardHist.push(cardPod);
+  q('cBack').hidden = !cardHist.length; card.classList.toggle('peek', !!o.peek);
   if (cardPod && cardPod !== p) capGoal(cardPod, 0); capGoal(p, 1);
-  cardPod = p; robot?.tend(p); card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
+  cardPod = p; if (!o.direct) robot?.tend(p); card.querySelector('.cp').style.setProperty('--wc', WINGS[p.wi].col);
   q('cId').textContent = WINGS[p.wi].id; q('cT').innerHTML = `<b>${WINGS[p.wi].id}-${p.num}</b><span>${STATE[p.state]}</span><span>${sdesc(p)}</span>`;
-  cBody.innerHTML = detailHTML(p, true); hookDetail(cBody, p); U.uFocus.value = p.i; focusT = 3;
+  cBody.innerHTML = cardHTML(p); hookDetail(cBody, p); fillLinks(cBody.querySelector('.lnk'), p); U.uFocus.value = p.i; focusT = 3;
   q('cPrev').disabled = p.i === 0; q('cNext').disabled = p.i === PODS.length - 1;
   if (was) { card.querySelector('.cp').scrollTop = 0; return; }
   // let the capsule unseal and glide out first when it is on screen, then the card
   const show = () => { cardT = 0; openD(card); q('cX').focus({ preventScroll: true }); };
-  if (reduceM || Math.abs(p.cx - cx) > 6) show(); else { target = clampX(viewX(p)); cardT = setTimeout(show, 520); }
+  if (o.direct || reduceM || Math.abs(p.cx - cx) > 6) show(); else { target = clampX(viewX(p)); cardT = setTimeout(show, 520); }
 }
 // steps through the whole deck in corridor order, crossing into the next wing at the ends
 function stepCard(dir) { const n = PODS[cardPod.i + dir]; if (n) { openCard(n); target = clampX(n.cx); glitch(.18); } }
-function closeCard() { clearTimeout(cardT); cardT = 0; capGoal(cardPod, 0); robot?.release(); closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
+function closeCard() { clearTimeout(cardT); cardT = 0; cardHist = []; capGoal(cardPod, 0); robot?.release(); closeD(card); if (cardFrom) cardFrom.focus?.({ preventScroll: true }); }
 q('cX').onclick = closeCard;
 q('cPrev').onclick = () => stepCard(-1);
 q('cNext').onclick = () => stepCard(1);
-q('cTerm').onclick = () => { const p = cardPod; closeCard(); openTerm(p.wi, p); };
+q('cTerm').onclick = () => { const p = cardPod; closeCard(); if (isOpen(srch)) closeSearch(); openTerm(p.wi, p); };
+const cardBack = () => { const p = cardHist.pop(); if (p) { openCard(p, { direct: true }); q('cBack').hidden = !cardHist.length; } };
+q('cBack').onclick = cardBack;
+q('cLoc').onclick = () => { const p = cardPod; closeCard(); if (isOpen(srch)) closeSearch(); if (isOpen(term)) closeTerm(); locate(p); };
+q('cFind').onclick = () => { closeCard(); openSearch(); };
+cBody.addEventListener('click', e => { const a = e.target.closest('.kl'); if (!a) return; e.preventDefault(); const p = KM.get(a.dataset.k); if (p) openCard(p, { direct: true, push: true }); });
 // backdrop closes only when the press also started on it (a tap that opened the card must not close it with its follow-up click)
 const backdrop = (el, close) => { let down = false; el.addEventListener('pointerdown', e => { down = e.target === el; }); el.addEventListener('click', e => { if (down && e.target === el) close(); down = false; }); };
 backdrop(card, closeCard);
+/* ================= search: Space (or /, Ctrl+K) from anywhere ================= */
+const srch = q('srch'), sQ = q('sQ'), sR = q('sR'), sN = q('sN');
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe');
+const toHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const RK = { a:'あ',i:'い',u:'う',e:'え',o:'お',ka:'か',ki:'き',ku:'く',ke:'け',ko:'こ',sa:'さ',si:'し',shi:'し',su:'す',se:'せ',so:'そ',ta:'た',ti:'ち',chi:'ち',tu:'つ',tsu:'つ',te:'て',to:'と',na:'な',ni:'に',nu:'ぬ',ne:'ね',no:'の',ha:'は',hi:'ひ',hu:'ふ',fu:'ふ',he:'へ',ho:'ほ',ma:'ま',mi:'み',mu:'む',me:'め',mo:'も',ya:'や',yu:'ゆ',yo:'よ',ra:'ら',ri:'り',ru:'る',re:'れ',ro:'ろ',wa:'わ',wo:'を',ga:'が',gi:'ぎ',gu:'ぐ',ge:'げ',go:'ご',za:'ざ',zi:'じ',ji:'じ',zu:'ず',ze:'ぜ',zo:'ぞ',da:'だ',di:'ぢ',du:'づ',de:'で',do:'ど',ba:'ば',bi:'び',bu:'ぶ',be:'べ',bo:'ぼ',pa:'ぱ',pi:'ぴ',pu:'ぷ',pe:'ぺ',po:'ぽ',
+  kya:'きゃ',kyu:'きゅ',kyo:'きょ',sha:'しゃ',shu:'しゅ',sho:'しょ',sya:'しゃ',syu:'しゅ',syo:'しょ',cha:'ちゃ',chu:'ちゅ',cho:'ちょ',tya:'ちゃ',tyu:'ちゅ',tyo:'ちょ',nya:'にゃ',nyu:'にゅ',nyo:'にょ',hya:'ひゃ',hyu:'ひゅ',hyo:'ひょ',mya:'みゃ',myu:'みゅ',myo:'みょ',rya:'りゃ',ryu:'りゅ',ryo:'りょ',gya:'ぎゃ',gyu:'ぎゅ',gyo:'ぎょ',ja:'じゃ',ju:'じゅ',jo:'じょ',jya:'じゃ',jyu:'じゅ',jyo:'じょ',zya:'じゃ',zyu:'じゅ',zyo:'じょ',bya:'びゃ',byu:'びゅ',byo:'びょ',pya:'ぴゃ',pyu:'ぴゅ',pyo:'ぴょ',dya:'ぢゃ',dyu:'ぢゅ',dyo:'ぢょ',
+  xtu:'っ',xtsu:'っ',ltu:'っ',xa:'ぁ',xi:'ぃ',xu:'ぅ',xe:'ぇ',xo:'ぉ',xya:'ゃ',xyu:'ゅ',xyo:'ょ',"n'":'ん','-':'ー' };
+function romaji(s) { let o = '', i = 0;
+  while (i < s.length) {
+    if (s[i] === 'n' && (s[i + 1] === undefined || !'aiueoyn\''.includes(s[i + 1]))) { o += 'ん'; i++; continue; }
+    if (s[i] === 'n' && s[i + 1] === 'n') { o += 'ん'; i += 2; continue; }
+    if (s[i] === s[i + 1] && /[bcdfghjkmpqrstvwxyz]/.test(s[i])) { o += 'っ'; i++; continue; }
+    if (s[i] === 't' && s[i + 1] === 'c') { o += 'っ'; i++; continue; }
+    let hit = 0; for (let L = 4; L >= 1; L--) { const k = RK[s.substr(i, L)]; if (k && s.length - i >= L) { o += k; i += L; hit = 1; break; } }
+    if (!hit) return null;
+  }
+  return o; }
+// one record per kanji: readings as hiragana (kun keeps the full word and its stem), meanings folded
+const SIDX = PODS.map(p => { const d = p.d, rd = [];
+  const add = (str, kind) => (str || '').split('、').filter(Boolean).forEach(r => { r = r.replace(/[（）]/g, ''); const h = toHira(r.replace(/[-.]/g, ''));
+    const m = h.match(/^(.*?)\((.*)\)$/); rd.push({ kind, show: r, full: m ? m[1] + m[2] : h, stem: m ? m[1] : h }); });
+  add(d[2], 'on'); add(d[3], 'kun'); add(d[13], 'other');
+  const gl = (str, lang) => (str || '').split(/[,;]/).map(g => g.trim()).filter(Boolean).map(g => ({ lang, show: g, f: fold(g) }));
+  return { p, rd, gl: gl(d[4], 'EN').concat(gl(d[5], 'FR')) }; });
+const CJK = /[㐀-鿿豈-﫿]/;
+function searchAll(raw) {
+  const qy = raw.trim(); if (!qy) return [];
+  if (CJK.test(qy)) { const seen = new Set(), out = [];
+    for (const c of qy) if (KM.has(c) && !seen.has(c)) { seen.add(c); out.push({ p: KM.get(c), why: 'kanji', s: 1000 }); }
+    if ([...qy].length > 1) for (const p of PODS) if (!seen.has(p.k) && (p.d[9] || []).some(e => e[0].includes(qy))) { seen.add(p.k); out.push({ p, why: 'in ' + qy, s: 10 }); }
+    return out; }
+  const f = fold(qy), kana = /^[぀-ヿー]+$/.test(qy) ? toHira(qy) : /^[a-z'\- ]+$/.test(f) ? romaji(f.replace(/\s+/g, '')) : null;
+  const re = new RegExp('(^|[^a-z0-9])' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const out = [];
+  for (const r of SIDX) { let best = 0, why = '';
+    if (kana) for (const x of r.rd) { const s = (x.full === kana ? 100 : x.stem === kana ? 92 : x.full.startsWith(kana) ? 46 : 0) - (x.kind === 'other' ? 30 : 0); if (s > best) { best = s; why = x.kind + ' ' + x.show; } }
+    if (f.length > 1 || !kana) for (const g of r.gl) { const s = g.f === f ? 120 : g.f.startsWith(f) ? 72 : re.test(g.f) ? 40 : 0; if (s > best) { best = s; why = g.lang + ' ' + g.show; } }
+    if (best) out.push({ p: r.p, why, s: best });
+  }
+  return out.sort((a, b) => b.s - a.s || a.p.freq - b.p.freq).slice(0, 120);
+}
+let sHits = [], sAct = 0, sFrom = null, sRaf = 0;
+function renderSearch() {
+  const qy = sQ.value; sHits = searchAll(qy); sAct = 0;
+  sN.textContent = qy.trim() ? (sHits.length >= 120 ? '120+' : sHits.length) + ' found' : '';
+  if (!qy.trim()) { sR.innerHTML = `<div class="sh0"><p>Type anything you would put in a dictionary.</p><div><kbd>六</kbd> a kanji, or paste a word <kbd>六月</kbd></div><div><kbd>ろく</kbd><kbd>roku</kbd><kbd>むっつ</kbd> a reading, kana or romaji</div><div><kbd>water</kbd><kbd>eau</kbd><kbd>école</kbd> an English or French meaning</div></div>`; return; }
+  if (!sHits.length) { sR.innerHTML = '<div class="sh0"><p>No kanji matches that. Try a shorter meaning or another reading.</p></div>'; return; }
+  sR.innerHTML = sHits.map((h, i) => { const p = h.p, d = p.d;
+    return `<div class="sr${i === 0 ? ' on' : ''}" role="option" id="sr${i}" aria-selected="${i === 0}" data-n="${i}" style="--wc:${WINGS[p.wi].col};--sc:${sCol(p.state, p.wi)}">
+      <b class="sk2">${esc(p.k)}</b><span class="smn"><span class="m1">${esc(d[4])}</span><span class="m2">${esc(d[5] || '')}</span></span>
+      <span class="srd"><span>${esc((d[3] || '').split('、').slice(0, 3).join('、'))}</span><span>${esc((d[2] || '').split('、').slice(0, 3).join('、'))}</span></span>
+      <span class="sw"><i>${WINGS[p.wi].id}</i><em>${SNAME[p.state]}</em><small>${esc(h.why)}</small></span></div>`; }).join('');
+  sQ.setAttribute('aria-activedescendant', 'sr0');
+}
+function setAct(n, scroll) { if (!sHits.length) return; n = Math.max(0, Math.min(sHits.length - 1, n));
+  sR.querySelector('.sr.on')?.classList.remove('on'); sR.querySelector('.sr[aria-selected=true]')?.setAttribute('aria-selected', 'false');
+  const el = q('sr' + n); el.classList.add('on'); el.setAttribute('aria-selected', 'true'); sQ.setAttribute('aria-activedescendant', 'sr' + n); sAct = n;
+  if (scroll) el.scrollIntoView({ block: 'nearest' }); }
+function openSearch() {
+  if (isOpen(srch)) { sQ.focus(); sQ.select(); return; }
+  sFrom = document.activeElement; if (!sQ.value) renderSearch(); openD(srch); sQ.focus({ preventScroll: true }); sQ.select();
+}
+function closeSearch() { closeD(srch); if (sFrom && !isOpen(card)) sFrom.focus?.({ preventScroll: true }); }
+const openHit = n => { const h = sHits[n]; if (h) openCard(h.p, { direct: true }); };
+sQ.oninput = () => { cancelAnimationFrame(sRaf); sRaf = requestAnimationFrame(renderSearch); };
+sQ.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); setAct(sAct + 1, true); } else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(sAct - 1, true); }
+  else if (e.key === 'PageDown') { e.preventDefault(); setAct(sAct + 8, true); } else if (e.key === 'PageUp') { e.preventDefault(); setAct(sAct - 8, true); }
+  else if (e.key === 'Enter') { e.preventDefault(); cancelAnimationFrame(sRaf); if (sQ.value && !sR.querySelector('.sr')) renderSearch(); openHit(sAct); } });
+sR.addEventListener('click', e => { const kb = e.target.closest('.sh0 kbd'); if (kb) { sQ.value = kb.textContent; renderSearch(); sQ.focus(); return; } const r = e.target.closest('.sr'); if (r) { setAct(+r.dataset.n); openHit(+r.dataset.n); } });
+sR.addEventListener('pointermove', e => { const r = e.target.closest('.sr'); if (r && +r.dataset.n !== sAct) setAct(+r.dataset.n); });
+q('kaFind').onclick = openSearch;
+backdrop(srch, closeSearch);
 function closeTerm() { closeD(term); openWing = -1; if (lastFocus) lastFocus.focus?.({ preventScroll: true }); }
 // on a phone the detail pane sits below a long grid, so a tap opens the capsule card over the terminal instead
-tGrid.onclick = e => { const b = e.target.closest('.cell'); if (!b) return; const p = PODS[+b.dataset.id]; showDet(p); if (innerWidth < 760) openCard(p); };
+tGrid.onclick = e => { const b = e.target.closest('.cell'); if (!b) return; const p = PODS[+b.dataset.id]; showDet(p); openCard(p, { direct: true }); };
 q('tX').onclick = closeTerm;
 backdrop(term, closeTerm);
 
@@ -1169,7 +1293,11 @@ on(window, 'blur', () => { sdKeys.clear(); sdrag = null; });
 on(window, 'keydown', e => { if (guideOpen()) return;
   if (SD) { if (e.key === 'Escape') leaveSide(); else if (SD.ph === 'win' && WALK[e.key.toLowerCase()]) { e.preventDefault(); sdKeys.add(WALK[e.key.toLowerCase()]); } return; }
   if (drilling) { if (e.key === 'Escape') endDrill(); return; }
-  if (isOpen(card)) { if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
+  const inField = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable;
+  if (!(wild && wild.asking) && !inField && ((e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) || (e.key === '/' && !e.ctrlKey && !e.metaKey)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+    e.preventDefault(); if (isOpen(card)) closeCard(); openSearch(); return; }
+  if (isOpen(card)) { if (e.key === 'Backspace' && cardHist.length) { e.preventDefault(); cardBack(); return; } if (e.key === 'Tab') trap(e, card); if (e.key === 'Escape') closeCard(); if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); } return; }
+  if (isOpen(srch)) { if (e.key === 'Tab') trap(e, srch); if (e.key === 'Escape') { e.preventDefault(); if (sQ.value) { sQ.value = ''; renderSearch(); } else closeSearch(); } return; }
   if (isOpen(term)) { if (e.key === 'Tab') trap(e, term); if (e.key === 'Escape') { if (e.target === tQ && tQ.value) return; closeTerm(); } return; }
   if (e.key === 'Escape') { exitArchive(); return; }
   if (e.target.tagName === 'INPUT' || e.target === mapEl || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -1248,7 +1376,7 @@ const patS = q('patS');
 const wingAt = x => { const m = MODS[firstMod(x)]; return m.wing ?? (m.type === 'lobby' ? 0 : 4); };
 function startPatrol() {
   if (!robot || patrol || drilling || exiting) return;
-  if (isOpen(term)) closeTerm(); if (isOpen(card)) closeCard();
+  if (isOpen(term)) closeTerm(); if (isOpen(card)) closeCard(); if (isOpen(srch)) closeD(srch);
   patrol = { follow: robot.following, dir: 1, ph: 'pick', t: 0, stops: 0, next: 3 + (Math.random() * 4 | 0), p: null, card: false, open: false, x: 0, wi: wingAt(robot.x) };
   robot.follow(false); root.classList.add('patrol'); unitBtns(); glitch(.25);
 }
@@ -1282,7 +1410,7 @@ function patrolStep(dt) {
   } else if (P.ph === 'walk') {
     if (Math.abs(robot.x - (P.p.cx + .98)) < .3 || P.t <= 0) {
       const roll = Math.random(); robot.tend(P.p, .9); P.ph = 'scan'; P.t = rr2(2.8, 4.6);
-      if (roll < .15) { P.card = true; P.t = rr2(5.5, 7.5); openCard(P.p); }
+      if (roll < .15) { P.card = true; P.t = rr2(5.5, 7.5); openCard(P.p, { peek: true }); }
       else if (roll < .5) { P.open = true; capGoal(P.p, 1); }
     }
   } else if (P.ph === 'scan') {
@@ -1435,7 +1563,7 @@ renderer.setAnimationLoop(() => {
   for (let j = 0; j < 16; j++) { const e = em[j]; if (e) { U.uN.value[j].set(e[0], e[1], e[2], e[3]); U.uNC.value[j].copy(e[4]); } else U.uN.value[j].set(0, -50, 0, 0); }
   for (let i = 0; i < NM; i++) { if (!reduce) { mp[i * 3 + 1] += mv[i] * dt; if (mp[i * 3 + 1] > 5.5) mp[i * 3 + 1] = 0; } if (mp[i * 3] < cx - 20) mp[i * 3] += 40; else if (mp[i * 3] > cx + 20) mp[i * 3] -= 40; } mg.attributes.position.needsUpdate = true;
   let hid = -1; hoverTerm = -1; hoverGuide = false; hoverGate = -1;
-  if (ptrIn && !drag && !SD && !drilling && !isOpen(term) && !isOpen(card) && !(wild && wild.hovering)) {
+  if (ptrIn && !drag && !SD && !drilling && !isOpen(term) && !isOpen(card) && !isOpen(srch) && !(wild && wild.hovering)) {
     ray.setFromCamera(ptr, cam);
     const th = ray.intersectObjects(TERMS.filter(o => Math.abs(o.x - cx) < 20).map(o => o.hit))[0];
     if (th) hoverTerm = TERMS.findIndex(o => o.hit === th.object);
