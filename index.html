@@ -222,16 +222,39 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .ft{position:relative;display:grid;gap:.7rem;align-content:start;height:100%;padding:calc(var(--pad) * .75);text-decoration:none;color:var(--ink)}
 .ft-m{position:relative;display:block;overflow:hidden;clip-path:polygon(0 0,calc(100% - 1rem) 0,100% 1rem,100% 100%,0 100%)}
 .ft-m .fill,.ft-m .slot{border:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .3s}
-.ft-m::after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid var(--line);transition:border-color .15s}
+.ft-m::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid var(--line);transition:border-color .15s}
 .ft-c{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.1rem .7rem;align-items:baseline}
 .ft-n{grid-row:1/3;font-size:.75rem;color:var(--accent);font-variant-numeric:tabular-nums}
 .ft-c b{font-weight:500;line-height:1.3;overflow-wrap:anywhere}
 .ft:hover .ft-m::after,.ft:focus-visible .ft-m::after{border-color:var(--accent)}
 .ft:hover .fill,.ft:focus-visible .fill{transform:scale(1.035)}
-.ft:hover b,.ft:focus-visible b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
+.ft:hover .ft-c b,.ft:focus-visible .ft-c b{color:var(--accent)}
+/* hover: a viewport frame locks on, one scan pass, a one-second charge bar, then a clip of the project plays */
+.ft-hud{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .18s steps(3)}
+.ft-hud::before{content:"";position:absolute;inset:.6rem;--b:var(--accent);transform:scale(1.07);transition:transform .24s steps(4);
+  background:
+    linear-gradient(var(--b),var(--b)) left top/.9rem 2px no-repeat,linear-gradient(var(--b),var(--b)) left top/2px .9rem no-repeat,
+    linear-gradient(var(--b),var(--b)) right top/.9rem 2px no-repeat,linear-gradient(var(--b),var(--b)) right top/2px .9rem no-repeat,
+    linear-gradient(var(--b),var(--b)) left bottom/.9rem 2px no-repeat,linear-gradient(var(--b),var(--b)) left bottom/2px .9rem no-repeat,
+    linear-gradient(var(--b),var(--b)) right bottom/.9rem 2px no-repeat,linear-gradient(var(--b),var(--b)) right bottom/2px .9rem no-repeat}
+.ft-scan{position:absolute;left:0;right:0;top:0;height:2px;opacity:0;background:var(--accent);
+  box-shadow:0 0 0 .5px var(--accent),0 0 1.2rem .3rem color-mix(in srgb,var(--accent) 30%,transparent)}
+.ft-tag{position:absolute;left:.95rem;top:.85rem;padding:.12rem .45rem;font-size:.625rem;line-height:1.5;letter-spacing:.12em;text-transform:uppercase;
+  font-variant-numeric:tabular-nums;color:var(--ink);background:color-mix(in srgb,var(--ground) 86%,transparent);border:1px solid var(--accent)}
+.ft-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--accent);transform:scaleX(0);transform-origin:0 50%}
+.ft-v{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;clip-path:inset(0 0 100% 0)}
+.ft:hover .ft-hud,.ft:focus-visible .ft-hud{opacity:1}
+.ft:hover .ft-hud::before,.ft:focus-visible .ft-hud::before{transform:none}
+.ft:hover .ft-scan,.ft:focus-visible .ft-scan{animation:ft-scan .7s steps(14) both}
+.ft-m.has-v:hover .ft-bar,.ft:focus-visible .ft-m.has-v .ft-bar{transform:scaleX(1);transition:transform 1s steps(10)}
+.ft-m.live .ft-bar{opacity:0}
+.ft-m.live .ft-v{opacity:1;clip-path:inset(0);transition:clip-path .3s steps(6);animation:ft-in .3s steps(3)}
+@keyframes ft-scan{0%{top:0;opacity:1}85%{opacity:1}100%{top:calc(100% - 2px);opacity:0}}
+@keyframes ft-in{0%{transform:translateX(-8px);filter:saturate(1.8) contrast(1.2)}34%{transform:translateX(5px)}67%{transform:translateX(-2px)}100%{transform:none;filter:none}}
+@media (hover:none){.ft-hud,.ft-v{display:none}}
 .ft:focus-visible{outline-offset:-3px}
 .feat-cta{display:flex;margin:var(--pad);max-width:26rem}
-@media (prefers-reduced-motion:reduce){.ft-m .fill{transition:none}.ft:hover .fill{transform:none}}
+@media (prefers-reduced-motion:reduce){.ft-m .fill{transition:none}.ft:hover .fill{transform:none}.ft:hover .ft-scan,.ft-m.live .ft-v{animation:none}.ft-m.live .ft-v{transition:none}}
 @media (min-width:64rem){
   .feat{background:none}
   .feat-h{background:var(--ground)}
@@ -1398,7 +1421,7 @@ const T = {
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'Isart Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
-    'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
+    'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
     'run.k': 'The path', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at Isart. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
@@ -1449,7 +1472,7 @@ const T = {
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'Isart Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
-    'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
+    'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
     'run.k': '軌跡', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'Isart在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
@@ -1685,10 +1708,41 @@ function renderFeatured() {
   const ids = SITE.featured && SITE.featured.length ? SITE.featured : PROJECTS.slice(0, 5).map(p => p.id);
   ids.map(id => PROJECTS.find(p => p.id === id)).filter(Boolean).forEach((p, i) => {
     const li = mk('li', i ? '' : 'feat-big'), a = link(mk('a', 'ft'), 'p-' + p.id), cap = mk('span', 'ft-c');
-    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), p.year].filter(Boolean).join(' · ')));
-    const m = mk('span', 'ft-m'); m.append(frame(p.thumb, i ? 'clip' : 'sq', true, L(p.title)));
+    a.dataset.glitch = '';
+    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', 't', L(p.title)), mk('span', 'label', [L(p.kind), p.year].filter(Boolean).join(' · ')));
+    const m = mk('span', 'ft-m'), hud = mk('span', 'ft-hud');
+    hud.setAttribute('aria-hidden', 'true');
+    const clip = (p.media || []).find(x => typeof x.src === 'string' && /\.(mp4|webm)$/i.test(x.src));
+    hud.append(mk('i', 'ft-scan'), mk('span', 'ft-tag', 'ID ' + String(i + 1).padStart(2, '0') + (clip ? ' · ' + tr('ft.prev') : '')), mk('i', 'ft-bar'));
+    m.append(frame(p.thumb, i ? 'clip' : 'sq', true, L(p.title)), hud);
+    if (clip) { m.classList.add('has-v'); peek(a, m, hud.querySelector('.ft-tag'), clip.src); }
     a.append(m, cap); li.append(a); box.append(li);
   });
+}
+/* A selected-work tile, held for a second with a mouse (or focused from the keyboard), plays a few seconds from inside
+   the project: the first video in its media list, from a little way in, muted and looping. Loaded only when asked for. */
+const HOVER = matchMedia('(hover:hover) and (pointer:fine)');
+function peek(a, m, tag, src) {
+  let v = null, timer = 0, on = false, raf = 0, base = tag.textContent;
+  const live = () => { if (!on || !v) return; v.play().then(() => { if (on) { m.classList.add('live'); count(); } }).catch(() => {}); };
+  const count = () => { if (!on || !v) return; tag.textContent = 'REC · F ' + String(Math.floor(v.currentTime * 24)).padStart(4, '0'); raf = requestAnimationFrame(count); };
+  const start = () => {
+    if (on || !HOVER.matches && !a.matches(':focus-visible')) return;
+    on = true;
+    if (!v) {
+      v = mk('video', 'ft-v'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+      v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+      v.addEventListener('loadedmetadata', () => { if (isFinite(v.duration)) v.currentTime = Math.min(v.duration * .12, 6); }, { once: true });
+      v.src = src; m.prepend(v);
+    }
+    timer = setTimeout(() => { if (v.readyState >= 2) live(); else v.addEventListener('canplay', live, { once: true }); }, 1000);
+  };
+  const stop = () => {
+    on = false; clearTimeout(timer); cancelAnimationFrame(raf); tag.textContent = base;
+    m.classList.remove('live'); if (v) v.pause();
+  };
+  a.addEventListener('pointerenter', start); a.addEventListener('pointerleave', stop);
+  a.addEventListener('focus', start); a.addEventListener('blur', stop);
 }
 function renderResearch() {
   const p = PROJECTS.find(q => inCat(q, 'research')), w = $('#rwin');
