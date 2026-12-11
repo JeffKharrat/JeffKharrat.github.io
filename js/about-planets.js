@@ -632,7 +632,7 @@ const prevB = document.getElementById('run-prev'), nextB = document.getElementBy
 function hud(s) {
   TL.forEach(b => { if (+b.dataset.stop === s) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   if (prevB) { prevB.disabled = s <= 0; nextB.disabled = s >= 6; }
-  const cs = TL.find(b => +b.dataset.stop === s); if (cs && TAP.matches) cs.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const cs = TL.find(b => +b.dataset.stop === s); if (cs && TAP.matches) tl.scrollLeft = Math.max(0, cs.offsetLeft - (tl.clientWidth - cs.offsetWidth) / 2);   // sideways only, never moves the page
   const hk = TAP.matches ? 'run.hint2' : 'run.hint';
   if (s === 0) { hudN.textContent = '—'; hudT.dataset.i18n = hk; hudT.textContent = T(hk, TAP.matches ? 'Swipe or use the arrows to follow the path' : 'Scroll to follow the path'); }
   else if (s === 6) { hudN.textContent = '✦'; hudT.dataset.i18n = 'run.sp'; hudT.textContent = cap.textContent; }
