@@ -51,14 +51,15 @@ html,body{margin:0;height:100%;background:#060606}
 .cctv-page.live #cam .ns{opacity:0}
 @keyframes camRec{to{visibility:hidden}}
 @keyframes camRoll{to{top:100%}}
-@media (max-width:420px),(max-height:260px){#cam{font-size:10px}#cam b{font-size:12px}#cam .hide-s{display:none}}
+@media (max-width:420px),(max-height:260px){.cctv-page #cam{font-size:10px}#cam b{font-size:12px}#cam .hide-s{display:none}}
+@media (max-width:320px){.cctv-page #cam{font-size:8px;letter-spacing:.05em}#cam b{font-size:10px}#cam .c{gap:1px}#cam .tl,#cam .tr{top:8px}#cam .bl,#cam .br{bottom:8px}#cam .tl,#cam .bl{left:10px}#cam .tr,#cam .br{right:10px}#cam .brk{inset:5px}#cam .brk::before,#cam .brk::after,#cam .brk i::before,#cam .brk i::after{width:10px;height:10px}#cam .rec i{width:6px;height:6px}#camN{display:grid}#camN .sep,#camS{display:none}#cam .ns span{padding:3px 6px}}
 @media (prefers-reduced-motion:reduce){#cam .roll{display:none}#cam .rec i{animation:none}}
 </style>
 </head>
 <body>
 <div id="ka-root"></div>
 <div id="cam" aria-hidden="true"><div class="ns"><canvas width="96" height="54"></canvas><span>Acquiring signal</span></div><div class="vg"></div><div class="scan"></div><div class="roll"></div><div class="brk"><i></i></div>
-<div class="c tl"><b>CAM 01</b><span>Cryo deck 01 · 漢字保管庫</span></div>
+<div class="c tl"><b>CAM 01</b><span class="hide-s">Cryo deck 01 · 漢字保管庫</span></div>
 <div class="c tr"><span class="rec"><i></i>REC</span><span id="camT">----.--.-- --:--:--</span></div>
 <div class="c bl"><span id="camU">Unit 01 waking</span><span class="dim hide-s">フルティガ Frutiger Industries · archival div.</span></div>
 <div class="c br"><span id="camN"></span><span class="dim" id="camS"></span></div></div>
@@ -121,7 +122,7 @@ const Cam = (() => {
   if (!CCTV) return { update() {} };
   document.documentElement.classList.add('cctv-page');
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const tick = () => { const p = Object.fromEntries(fmt.formatToParts(new Date()).map(x => [x.type, x.value])); $('camT').textContent = `${p.year}.${p.month}.${p.day} ${p.hour}:${p.minute}:${p.second} JST`; };
+  const tick = () => { const p = Object.fromEntries(fmt.formatToParts(new Date()).map(x => [x.type, x.value])); $('camT').innerHTML = `<span class="hide-s">${p.year}.${p.month}.${p.day} </span>${p.hour}:${p.minute}:${p.second} JST`; };
   tick(); setInterval(tick, 1000);
   // static until the first frame of the corridor is up
   const nc = document.querySelector('#cam .ns canvas'), nx = nc.getContext('2d'), img = nx.createImageData(nc.width, nc.height);
@@ -131,7 +132,7 @@ const Cam = (() => {
   new MutationObserver(() => { if (root.classList.contains('live')) document.documentElement.classList.add('live'); }).observe(root, { attributes: true, attributeFilter: ['class'] });
   return { update(m) {
     if (m.unit) $('camU').textContent = 'Unit 01 · ' + m.unit;
-    if (m.counts) { const [, st, aw, ta] = m.counts; $('camN').innerHTML = `<span class="aw">Awake ${aw}</span> · Stasis ${st} · <span class="ta">Tarnished ${ta}</span>`;
+    if (m.counts) { const [, st, aw, ta] = m.counts; $('camN').innerHTML = `<span class="aw">Awake ${aw}</span><span class="sep"> · </span><span>Stasis ${st}</span><span class="sep"> · </span><span class="ta">Tarnished ${ta}</span>`;
       $('camS').textContent = snap && snap.exported ? 'Anki sync ' + snap.exported.slice(5, 16).replace('T', ' ') : 'sample states'; }
   } };
 })();
