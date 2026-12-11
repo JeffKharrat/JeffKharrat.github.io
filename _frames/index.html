@@ -1,8 +1,12 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phone frames</title>
-<style>body{margin:0;padding:12px;background:#222;font:12px monospace;color:#ccc;display:flex;gap:16px;flex-wrap:wrap}
-figure{margin:0}iframe{border:0;background:#fff;display:block}</style>
+<style>body{margin:0;padding:12px;background:#222;font:12px monospace;color:#ccc}
+iframe{border:0;background:#fff;display:block}</style>
 <script>
-const q=new URLSearchParams(location.search), w=+(q.get('w')||390), h=+(q.get('h')||844), src=q.get('src')||'../index.html';
-document.write(`<figure><figcaption>${w}×${h} ${src}</figcaption><iframe width="${w}" height="${h}" src="${src}"></iframe></figure>`);
+const q=new URLSearchParams(location.search), w=+(q.get('w')||390), h=+(q.get('h')||844), src=q.get('src')||'../index.html', y=+(q.get('y')||0), act=q.get('act');
+document.write(`<div>${w}×${h} y=${y} ${act||''}</div><iframe id="f" width="${w}" height="${h}" src="${src}"></iframe>`);
+const f=document.getElementById('f');
+f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,wn=f.contentWindow;
+ if(act){const el=d.querySelector(act); if(el) el.click();}
+ setTimeout(()=>wn.scrollTo(0,y),act?1500:0);}catch(e){document.body.append(String(e))}},+(q.get('wait')||2500));
 </script>
