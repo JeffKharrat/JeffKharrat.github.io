@@ -208,6 +208,45 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes mq{to{transform:translateX(-50%)}}
 .band-l{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.6rem;padding:1.1rem var(--pad) 1rem;font-size:.875rem;letter-spacing:.06em;text-transform:uppercase}
 
+/* ---------- selected work: the essentials first. One large tile and four small ones on the page's four columns ---------- */
+.feat{position:relative;z-index:4;background:var(--ground);border-top:1px solid var(--line)}
+.feat-h{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.25rem;padding:1rem var(--pad);border-bottom:1px solid var(--line)}
+.feat-h h2{margin-right:auto}
+.feat-led{font-size:.75rem}
+.feat-all{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;font-size:.8125rem;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+.feat-all:hover span:first-child,.feat-all:focus-visible span:first-child{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
+.feat-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.feat-g li{min-width:0;border-bottom:1px solid var(--line)}
+.feat-g li:nth-child(even){border-right:1px solid var(--line)}
+.feat-g .feat-big{grid-column:1/-1;border-right:0}
+.ft{position:relative;display:grid;gap:.7rem;align-content:start;height:100%;padding:calc(var(--pad) * .75);text-decoration:none;color:var(--ink)}
+.ft-m{position:relative;display:block;overflow:hidden;clip-path:polygon(0 0,calc(100% - 1rem) 0,100% 1rem,100% 100%,0 100%)}
+.ft-m .fill,.ft-m .slot{border:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .3s}
+.ft-m::after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid var(--line);transition:border-color .15s}
+.ft-c{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.1rem .7rem;align-items:baseline}
+.ft-n{grid-row:1/3;font-size:.75rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.ft-c b{font-weight:500;line-height:1.3;overflow-wrap:anywhere}
+.ft:hover .ft-m::after,.ft:focus-visible .ft-m::after{border-color:var(--accent)}
+.ft:hover .fill,.ft:focus-visible .fill{transform:scale(1.035)}
+.ft:hover b,.ft:focus-visible b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
+.ft:focus-visible{outline-offset:-3px}
+.feat-cta{display:flex;margin:var(--pad);max-width:26rem}
+.latest{display:none}   /* the Selected work above now carries the newest projects */
+@media (prefers-reduced-motion:reduce){.ft-m .fill{transition:none}.ft:hover .fill{transform:none}}
+@media (min-width:64rem){
+  .feat{background:none}
+  .feat-h{background:var(--ground)}
+  .feat-g{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
+  .feat-g li{border-right:1px solid var(--line);background:color-mix(in srgb,var(--ground) 88%,transparent)}
+  .feat-g li:nth-child(3),.feat-g li:nth-child(5){border-right:0}
+  .feat-g .feat-big{grid-column:1/3;grid-row:1/3;border-right:1px solid var(--line)}
+  .feat-g .feat-big .ft{padding:var(--pad)}
+  .feat-g .feat-big .ft-c b{font-family:var(--display);font-weight:700;font-size:clamp(1.6rem,2.4vw,2.4rem);text-transform:uppercase;line-height:1}
+  .feat-g .feat-big .fill{aspect-ratio:16/11}
+  .feat-cta{display:none}
+  .feat + .reveal .mark,.feat + .reveal .stage{margin-top:0}
+}
+
 /* ---------- reveal: intro, pinned stage, side, strip, inside, latest ---------- */
 .reveal{position:relative}
 .intro,.side,.inside,.latest{background:var(--ground)}
@@ -533,6 +572,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .tl li[data-run] b::after{content:"";display:inline-block;width:.42em;height:.42em;margin-left:.55em;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:translateY(-.12em) rotate(-45deg);opacity:0;transition:opacity .15s}
 .tl li[data-run]:hover b::after,.tl li[data-run]:focus-visible b::after{opacity:1}
 @media (max-width:40rem){.run-tl{right:var(--pad)}}
+.run-nav{display:none}
 /* the planets (js/about-planets.js): seven stops of scroll (the map, five planets, the spark), always dark, the panel on the left third */
 .run[data-planets]{height:calc((100vh - var(--hdr)) * 7);height:calc((100svh - var(--hdr)) * 7)}
 .run[data-planets] .run-st{background:#050608;color:#E9EBF0}
@@ -768,6 +808,23 @@ body[data-view="page"] .lore--bg{display:none}
   /* reel: edge to edge, the video as wide as the phone */
   .reel{width:100%;margin:auto 0;border-width:1px 0}
   .reel .dlg-b{padding:0}
+  /* phones: no 3D figure and no intro. The home page is the ID card, the selected work, then the rest */
+  .stage,.modes,.mark,.side{display:none!important}
+  .ticks{display:none}
+  .feat{border-top:0}
+  .feat-h{padding-block:.75rem}
+  .feat-h .feat-led{display:none}
+  .feat-g .feat-big .ft-c b{font-family:var(--display);font-weight:700;font-size:1.5rem;text-transform:uppercase;line-height:1}
+  .feat-g .feat-big .fill{aspect-ratio:4/3}
+  .feat-cta{width:calc(100% - var(--pad) * 2);max-width:none;justify-content:center;min-height:48px}
+  /* About, the path: one screen, moved by swipe, arrows or the stops (no long scroll) */
+  .run[data-planets]:not(.run--flat){height:auto}
+  .run[data-planets]:not(.run--flat) .run-st{position:relative;top:auto;touch-action:pan-y}
+  .run-nav{display:flex;position:absolute;right:var(--pad);top:.75rem;gap:.4rem;z-index:3}
+  .run-nav .sq{width:44px;height:44px;display:grid;place-items:center;color:#E9EBF0;border:1px solid #343945;background:rgba(22,25,32,.85)}
+  .run-nav .sq:disabled{opacity:.35}
+  .run-nav svg{width:1.1rem;height:1.1rem}
+  .run-hud{right:calc(var(--pad) + 6.5rem)}
 }
 @keyframes sheet-up{from{transform:translateY(100%)}}
 @media (max-width:63.99rem) and (prefers-reduced-motion:reduce){.sheet[open]{animation:none}}
@@ -841,6 +898,17 @@ body[data-view="page"] .lore--bg{display:none}
         <div class="mq disp" aria-hidden="true">
           <span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span><span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span>
         </div>
+      </section>
+
+      <!-- the essentials first: the best projects, straight to their pages and to Work -->
+      <section class="row feat" aria-labelledby="feat-h">
+        <div class="feat-h">
+          <h2 class="label" id="feat-h" data-i18n="feat.title">Selected work</h2>
+          <p class="led feat-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
+          <a class="feat-all" href="#work" data-route="work"><span data-i18n="latest.all">See all work</span><span aria-hidden="true">&rarr;</span></a>
+        </div>
+        <ul class="feat-g" id="feat" role="list"></ul>
+        <a class="btn feat-cta" href="#work" data-route="work" data-glitch><span class="t" data-i18n="feat.cta">Browse all work</span></a>
       </section>
 
       <div class="reveal row" id="reveal">
@@ -1026,6 +1094,7 @@ body[data-view="page"] .lore--bg{display:none}
           <p class="run-sp label" id="run-sp" data-i18n="run.sp">Frame 0</p>
           <button type="button" class="run-spb" id="run-spb" hidden><span class="vh" data-i18n="run.spb">Enter the spark</span></button>
           <div class="run-hud"><span class="label"><span data-i18n="run.k">The path</span> <span id="run-n">—</span></span><b id="run-t" data-i18n="run.hint">Scroll to follow the path</b></div>
+          <div class="run-nav"><button type="button" class="sq" id="run-prev" aria-label="Previous stop" data-i18n-aria="run.prev"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.5 4 6.5 10l6 6"/></svg></button><button type="button" class="sq" id="run-next" aria-label="Next stop" data-i18n-aria="run.next"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7.5 4 6 6-6 6"/></svg></button></div>
           <nav class="run-tl" id="run-tl" aria-label="Path stops"><button type="button" data-stop="0" data-i18n="run.map">Map</button><button type="button" data-run="0">2025 TUT</button><button type="button" data-run="1">2023 Miraculous</button><button type="button" data-run="2">2023 Zag</button><button type="button" data-run="3">2022 Mathematic</button><button type="button" data-run="4">2020 Isart</button><button type="button" data-run="5">✦</button></nav>
         </div>
       </section>
@@ -1089,7 +1158,7 @@ body[data-view="page"] .lore--bg{display:none}
 <script src="js/moon-holo.js?v=2"></script>
 <script src="js/moon-scan.js?v=1"></script>
 <script src="js/about-gen.js?v=12"></script>
-<script type="module" src="js/about-planets.js?v=28"></script>
+<script type="module" src="js/about-planets.js?v=29"></script>
 <script src="js/node-editor.js?v=8" defer></script>
 <script src="js/graphs-fiffy.js?v=3" defer></script>
 <script src="js/flower-wave.js?v=3" defer></script>
@@ -1110,8 +1179,9 @@ const SITE = {
     skeleton: { dark: 'media/stage/oni_dark_skeleton.webm', light: 'media/stage/oni_light_skeleton.webm' },
     controls: { dark: 'media/stage/oni_dark_controls.webm', light: 'media/stage/oni_light_controls.webm' },
     reel: 'https://youtu.be/siUl_4TZB5U' },   // reel: a YouTube link or a video file
-  intro: 'always', // the intro behind the home page: 'always' plays on every load, 'once' once per browser, 'off' never
+  intro: 'off',    // the intro behind the home page behind the home page: 'always' plays on every load, 'once' once per browser, 'off' never
   intros: ['origin', 'bloom', 'gimbal', 'matrix', 'hyper', 'hopf'],   // intros to pick from at random on each load (never the same one twice in a row)
+  featured: ['fiffy-flower', 'amari', 'proto', 'creature-rig', 'miraculous'],   // the home page's Selected work, best first (the first one shows large)
   cast: 'Proto',   // the character the origin assembles: shown on the rack label and in the last caption
   cv: 'media/cv/Kharrat_Jean-Francois_Rirekisho_2026-11.pdf',   // Japanese rirekisho, Nov 2026
   ball: 'scan',     // the HUD tile: 'scan' (Kiroku Line survey globe, click opens the Kanji Archive), 'moon' (moon hologram, hover shows the labels), or the lookdev ball: 'wire', 'powder', 'xray' or 'dither'
@@ -1300,7 +1370,7 @@ const T = {
     'rw.head': 'Research', 'rw.live': 'In progress', 'rw.go': 'Open research', 'rw.n': 'Tokyo University of Technology',
     'rw.s1': 'Tag', 'rw.s1d': 'Joint chains labelled as modules in Maya', 'rw.s2': 'Export', 'rw.s2d': 'A manifest saved inside the FBX',
     'rw.s3': 'Import', 'rw.s3d': 'The skeleton arrives in Unreal Engine 5.6', 'rw.s4': 'Build', 'rw.s4d': 'A Control Rig rebuilt automatically',
-    'latest.title': 'Latest additions', 'latest.all': 'See all work', 'slot.todo': 'add file',
+    'latest.title': 'Latest additions', 'latest.all': 'See all work', 'feat.title': 'Selected work', 'feat.cta': 'Browse all work', 'slot.todo': 'add file',
     'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research', 'cat.studio': 'Studio work', 'pj.visit': 'Official site',
     'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph',
     'st.live': 'Work in progress', 'st.last': 'Last milestone', 'st.next': 'Next', 'pj.type': 'Type', 'pj.year': 'Date', 'pj.time': 'Time spent', 'pj.role': 'Role', 'pj.rig': 'Rig by', 'pj.soft': 'Software',
@@ -1310,7 +1380,7 @@ const T = {
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'Isart Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
-    'run.k': 'The path', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
+    'run.k': 'The path', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at Isart. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
     'run.b2': 'Internship in Paris, at the studio that became Miraculous Corp while I was there. Modelling, rigging, layout and lookdev in Maya, Unreal Engine and Photoshop. My first look at how a real-time engine fits into a professional animation pipeline, and the start of the two-year work-study that followed.',
@@ -1350,7 +1420,7 @@ const T = {
     'rw.head': '研究', 'rw.live': '進行中', 'rw.go': '研究を見る', 'rw.n': '東京工科大学',
     'rw.s1': 'タグ付け', 'rw.s1d': 'Mayaでジョイントチェーンをモジュールとして設定', 'rw.s2': '書き出し', 'rw.s2d': 'マニフェストをFBXに埋め込み',
     'rw.s3': '読み込み', 'rw.s3d': 'スケルトンをUnreal Engine 5.6へ', 'rw.s4': '構築', 'rw.s4d': 'Control Rigを自動で再構築',
-    'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'slot.todo': 'ファイル未設定',
+    'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'feat.title': '代表作', 'feat.cta': '作品一覧へ', 'slot.todo': 'ファイル未設定',
     'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究', 'cat.studio': 'スタジオ作品', 'pj.visit': '公式サイト',
     'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ',
     'st.live': '制作中', 'st.last': '直近の到達点', 'st.next': '次の目標', 'pj.type': '種別', 'pj.year': '制作日', 'pj.time': '制作期間', 'pj.role': '担当', 'pj.rig': 'リグ提供', 'pj.soft': '使用ソフト',
@@ -1360,7 +1430,7 @@ const T = {
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'Isart Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
-    'run.k': '軌跡', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
+    'run.k': '軌跡', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'Isart在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
     'run.b2': 'パリでのインターンシップ。在籍中にこのスタジオがMiraculous Corpへと移行しました。Maya、Unreal Engine、Photoshopでモデリング、リギング、レイアウト、ルックデヴを担当。リアルタイムエンジンがプロのアニメーションパイプラインにどう組み込まれるのかを初めて学んだ場であり、その後2年間のアルタナンスにつながりました。',
@@ -1440,7 +1510,7 @@ function setLang(l, chosen) {
   $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   if (chosen) store.set('lang-choice', lang);   // only a real click is remembered; otherwise the browser language decides each visit
   renderLinks();
-  renderLatest(); renderResearch();
+  renderLatest(); renderFeatured(); renderResearch();
   renderView(current);
 }
 $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
@@ -1587,6 +1657,16 @@ function renderLatest() {
     const a = link(mk('a', 'card'), 'p-' + p.id);
     a.append(frame(p.thumb, 'clip', true, L(p.title)), mk('h3', '', L(p.title)), mk('span', 'label', L(p.kind)));
     box.append(a);
+  });
+}
+function renderFeatured() {
+  const box = $('#feat'); if (!box) return; box.textContent = '';
+  const ids = SITE.featured && SITE.featured.length ? SITE.featured : PROJECTS.slice(0, 5).map(p => p.id);
+  ids.map(id => PROJECTS.find(p => p.id === id)).filter(Boolean).forEach((p, i) => {
+    const li = mk('li', i ? '' : 'feat-big'), a = link(mk('a', 'ft'), 'p-' + p.id), cap = mk('span', 'ft-c');
+    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), p.year].filter(Boolean).join(' · ')));
+    const m = mk('span', 'ft-m'); m.append(frame(p.thumb, i ? 'clip' : 'sq', true, L(p.title)));
+    a.append(m, cap); li.append(a); box.append(li);
   });
 }
 function renderResearch() {
@@ -1952,7 +2032,7 @@ function setMode(m) {
 /* Stage clips load one at a time: the first on arrival, each next one just before the scroll reaches it. */
 function want(i) {
   const v = vids[i];
-  if (!useVideo || !v || v.dataset.on) return;
+  if (!useVideo || !v || v.dataset.on || narrowMq.matches) return;   // phones have no stage: no clips to download
   v.dataset.on = '1'; v.src = srcFor(srcs[i]);
   v.addEventListener('loadedmetadata', () => { if (i) v.currentTime = vids[0].currentTime; v.play().catch(() => { /* autoplay refused: stays on first frame */ }); }, { once: true });
 }
@@ -2034,6 +2114,7 @@ $$('#steps [data-step]').forEach(b => b.addEventListener('click', () => {
   scrollTo({ top: range.s0 + p * (range.s1 - range.s0), behavior: still.matches ? 'auto' : 'smooth' });
 }));
 $('#tour-auto').addEventListener('click', () => tourAuto(!TOUR.auto));
+narrowMq.addEventListener('change', () => { if (!narrowMq.matches) { want(0); resize(); kick(); } });
 tourAuto(TOUR.auto);
 /* arrow keys move along the four layer buttons */
 $('#steps').addEventListener('keydown', e => {
