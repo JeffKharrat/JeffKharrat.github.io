@@ -623,7 +623,7 @@ body[data-view="page"] .lore--bg{display:none}
      and the four layers are switched with the buttons under it (they also play on their own until one is tapped).
    - The main navigation moves to a tab bar at the bottom, under the thumb; the header keeps the logo, language and theme.
    - Touch targets are at least 44px. */
-.modes,.tabbar,.hdr-theme{display:none}
+.modes,.tabbar,.hdr-theme,.m-id,.m-ct,.pj-more{display:none}
 @media (max-width:63.99rem){
   :root{--tabbar:3.75rem;--safe-b:env(safe-area-inset-bottom,0px)}
   html{scroll-padding-top:calc(var(--hdr) + .75rem)}
@@ -708,7 +708,69 @@ body[data-view="page"] .lore--bg{display:none}
   /* overlays */
   .reel{width:calc(100% - 1rem)}
   .dlg-h .sq{width:3rem;height:3rem}
+
+  /* ---------- mobile-first pass ----------
+     The phone layout is its own design, read top to bottom by a recruiter's thumb:
+     who and what first, then the rig, then the work; contact as a sheet from the bottom. */
+
+  /* home: an ID card before the stage, with the status and the three things people open */
+  .m-id{display:grid;gap:.9rem;padding:1.1rem var(--pad) 1.2rem;background:var(--ground)}
+  .m-id .led{font-size:.75rem;padding:.4rem .75rem .4rem .6rem}
+  .m-id-t{font-size:clamp(1.75rem,8.4vw,2.6rem);line-height:.95}
+  .m-id-t span{display:block}
+  html:lang(ja) .m-id-t{font-size:clamp(1.45rem,6.6vw,2.1rem);line-height:1.1}
+  .m-id-l{color:var(--ink-2);font-size:.9375rem;line-height:1.45}
+  .m-id-a{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:.5rem}
+  .m-id-a .btn{min-height:48px;padding:.5rem .6rem;gap:.45rem;font-size:.8125rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .m-id-a .btn svg{width:.9rem;height:.9rem;flex:none}
+  .m-id-a .btn[hidden]{display:none}
+  .m-id-a:has(.btn[hidden]){grid-template-columns:1fr 1fr}
+  .band,.band + .gap-row,.m-id + .gap-row{display:none}             /* the marquee only showed a cropped word here; the ID card says it whole */
+  .reveal{--stage-h:max(14rem,min(clamp(19rem,50vh,36rem),calc(100vh - var(--hdr) - var(--tabbar) - 3.5rem)));
+    --stage-h:max(14rem,min(clamp(19rem,50svh,36rem),calc(100svh - var(--hdr) - var(--tabbar) - 3.5rem)))}
+  .intro p{max-width:none;font-size:1.0625rem}
+  .intro > .btn{display:none}                                      /* the reel is already one tap away in the ID card and the tab bar */
+  .credits > .c-site{display:none}                                 /* the tab bar is the site menu */
+
+  /* work: the filters in one row that scrolls sideways, so the first tiles show without scrolling */
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(var(--pad) * -1);padding:0 var(--pad) .15rem;scroll-padding-inline:var(--pad);
+    scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 var(--pad),#000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 var(--pad),#000 calc(100% - 2.5rem),transparent)}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;scroll-snap-align:start;min-height:44px}
+  .pg-head{padding-top:1.6rem;gap:1rem}
+  .gcap b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+  /* project: title, facts as a two-column card, the summary's first lines, then the media */
+  .proj{gap:1.1rem}
+  .proj-info h1{font-size:clamp(1.9rem,8.5vw,2.6rem)}
+  .proj-info .pin > p:first-child .btn{min-height:40px;padding:.35rem .8rem;font-size:.75rem}
+  .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem 1rem;padding:.9rem 1rem;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 60%,transparent)}
+  .facts div{grid-template-columns:none;gap:.15rem}
+  .facts dt{font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase}
+  #pj-sum{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;line-height:1.55}
+  #pj-sum.open{display:block}
+  .pj-more{display:inline-flex;align-self:start;align-items:center;min-height:44px;margin-top:-.8rem;padding:0;color:var(--ink);
+    text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.15em;text-underline-offset:.3em;font-size:.875rem}
+  .pj-more[hidden]{display:none}
+  .proj-media{gap:1.4rem}
+
+  /* contact: a sheet that rises from the bottom, with the email one tap away */
+  .sheet{margin:auto 0 0;width:100%;height:auto;max-height:calc(100svh - 2.5rem);border-width:1px 0 0;overflow:auto;
+    padding-bottom:var(--safe-b);box-shadow:0 -3px 0 var(--accent)}
+  .sheet[open]{animation:sheet-up .32s cubic-bezier(.2,.8,.2,1)}
+  .sheet .dlg-b{gap:1.25rem}
+  .m-ct{display:grid;gap:.5rem;margin-top:.9rem}
+  .m-ct .btn{min-height:48px}
+  .m-ct .btn[hidden]{display:none}
+  .sheet .links a{min-height:44px}
+
+  /* reel: edge to edge, the video as wide as the phone */
+  .reel{width:100%;margin:auto 0;border-width:1px 0}
+  .reel .dlg-b{padding:0}
 }
+@keyframes sheet-up{from{transform:translateY(100%)}}
+@media (max-width:63.99rem) and (prefers-reduced-motion:reduce){.sheet[open]{animation:none}}
 
 /* software strip: one row that scrolls sideways and loops (items are doubled in JS; hover pauses it) */
 .strip{display:block;overflow:hidden}
@@ -761,6 +823,17 @@ body[data-view="page"] .lore--bg{display:none}
   <div class="grid">
     <main id="home">
       <h1 class="sr" data-i18n="h1">Jeff Kharrat, character rigging and technical animation</h1>
+      <!-- narrow screens only: who, the status and the three things a recruiter opens, before anything else -->
+      <section class="row m-id" aria-labelledby="mid-t">
+        <p class="led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
+        <h2 class="disp m-id-t" id="mid-t"><span data-i18n="hero.role1">Character rigging</span> <span data-i18n="hero.role2">Technical animation</span></h2>
+        <p class="m-id-l" data-i18n="mid.lede">Production rigs in Maya and Unreal Engine, based in Tokyo.</p>
+        <div class="m-id-a">
+          <button class="btn" type="button" data-open="dlg-reel"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span data-i18n="nav.reel">Reel</span></button>
+          <a class="btn btn--line" href="#work" data-route="work"><span data-i18n="nav.work">Work</span></a>
+          <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" hidden><span data-i18n="mid.cv">Résumé</span></a>
+        </div>
+      </section>
       <div class="row gap-row"></div>
 
       <section class="row band" aria-label="Role">
@@ -986,6 +1059,7 @@ body[data-view="page"] .lore--bg{display:none}
     <div>
       <p class="label" data-i18n="ct.email">Email</p>
       <p class="mail"><b id="mail">jeanfkh@gmail.com</b><button class="btn btn--line" type="button" id="copy"><span data-i18n="ct.copy">Copy</span></button></p>
+      <p class="m-ct"><a class="btn btn--wide" id="mailto" href="#"><span data-i18n="ct.write">Write an email</span></a><a class="btn btn--line btn--wide" data-cv href="#" target="_blank" rel="noopener" hidden><span data-i18n="ab.cv">Résumé (Japanese rirekisho), PDF</span></a></p>
     </div>
     <div><p class="label" data-i18n="ct.links">Elsewhere</p><ul class="links" data-links></ul></div>
     <div><p class="label" data-i18n="ct.where">Based in</p><p data-i18n="ct.loc">Tokyo, Japan (JST, UTC+9)</p></div>
@@ -1245,6 +1319,7 @@ const T = {
     'ab.fr': 'French, native', 'ab.en': 'English, professional (TOEIC 885)', 'ab.ja': 'Japanese, intermediate (around JLPT N3–N2)', 'ab.kendo': 'Kendo, bonsai, nature walks, Japanese history',
         'ft.site': 'Site', 'ft.find': 'Find me', 'ft.theme': 'Light / dark', 'ft.top': 'Back to top',
     'ct.title': 'Contact', 'ct.email': 'Email', 'ct.copy': 'Copy', 'ct.copied': 'Copied', 'ct.links': 'Elsewhere',
+    'mid.lede': 'Production rigs in Maya and Unreal Engine, based in Tokyo.', 'mid.cv': 'Résumé', 'ct.write': 'Write an email', 'pj.more': 'Read more', 'pj.less': 'Show less',
     'ct.where': 'Based in', 'ct.loc': 'Hachioji, Tokyo (JST, UTC+9)', 'ct.avail': 'Availability', 'ct.close': 'Close', 'ct.todo': 'add link',
     'rl.title': 'Reel', 'rl.slot': 'Reel slot: 16:9, H.264 MP4',
     'pg.note': 'Temporary page', 'pg.back': 'Back to home'
@@ -1294,6 +1369,7 @@ const T = {
     'ab.fr': 'フランス語（ネイティブ）', 'ab.en': '英語（ビジネスレベル、TOEIC 885点）', 'ab.ja': '日本語（中級、JLPT N3〜N2程度）', 'ab.kendo': '剣道、盆栽、自然散策、日本史',
         'ft.site': 'サイト', 'ft.find': 'リンク', 'ft.theme': 'ライト / ダーク', 'ft.top': 'ページ上部へ',
     'ct.title': '連絡先', 'ct.email': 'メール', 'ct.copy': 'コピー', 'ct.copied': 'コピーしました', 'ct.links': 'その他のリンク',
+    'mid.lede': 'MayaとUnreal Engineで制作向けのリグを作っています。東京在住。', 'mid.cv': '履歴書', 'ct.write': 'メールを送る', 'pj.more': '続きを読む', 'pj.less': '閉じる',
     'ct.where': '拠点', 'ct.loc': '東京都八王子市（JST, UTC+9）', 'ct.avail': '稼働状況', 'ct.close': '閉じる', 'ct.todo': 'リンク未設定',
     'rl.title': 'デモリール', 'rl.slot': 'リール枠：16:9、H.264 MP4',
     'pg.note': '仮ページ', 'pg.back': 'ホームに戻る'
@@ -1401,6 +1477,7 @@ function renderLinks() {
   }
   cv.hidden = !SITE.cv;
   $$('[data-cv]').forEach(a => { if (SITE.cv) a.href = SITE.cv; a.hidden = !SITE.cv; });
+  const mt = $('#mailto'); if (mt) { mt.href = 'mailto:' + SITE.email; mt.hidden = !SITE.email; }
 }
 $('#copy').addEventListener('click', async e => {
   const lab = $('span', e.currentTarget);
@@ -1456,10 +1533,12 @@ function openDlg(id) {
     }
   }
   if (!d.open) d.showModal();
+  $$('.tabbar a').forEach(a => { if (a.dataset.open === id) a.setAttribute('aria-current', 'page'); else if (a.hasAttribute('aria-current')) { a.removeAttribute('aria-current'); a.dataset.was = '1'; } });
 }
 $$('dialog').forEach(d => {
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => {
+    $$('.tabbar a').forEach(a => { if (a.dataset.open) a.removeAttribute('aria-current'); if (a.dataset.was) { a.setAttribute('aria-current', 'page'); delete a.dataset.was; } });
     const v = $('video', d); if (v) v.pause();
     const f = $('iframe', d);
     if (f) { const n = document.createElement('video'); n.id = 'reel-video'; n.controls = true; n.playsInline = true; n.hidden = true; f.replaceWith(n); }
@@ -1552,6 +1631,16 @@ $$('[data-soft]').forEach(n => softify(n, n.dataset.soft));
 { const t = $('.strip-t'); if (t) [...t.children].forEach(li => { const c = li.cloneNode(true); c.setAttribute('aria-hidden', 'true'); t.append(c); }); }
 
 const NE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="5" height="4"/><rect x="10" y="10" width="5" height="4"/><path d="M6 4c4 0 0 8 4 8"/></svg>';
+/* narrow screens: a long project summary shows its first lines, with Read more under it, so the media is close to the title */
+function clampSum() {
+  const s = $('#pj-sum'); let b = $('#pj-more');
+  if (!b) {
+    b = mk('button', 'pj-more'); b.id = 'pj-more'; b.type = 'button'; s.after(b);
+    b.addEventListener('click', () => { const o = s.classList.toggle('open'); b.textContent = tr(o ? 'pj.less' : 'pj.more'); b.setAttribute('aria-expanded', String(o)); });
+  }
+  s.classList.remove('open'); b.textContent = tr('pj.more'); b.setAttribute('aria-expanded', 'false'); b.hidden = true;
+  requestAnimationFrame(() => { b.hidden = !(s.scrollHeight > s.clientHeight + 2); });
+}
 function renderProject(p) {
   $('#pj-title').textContent = L(p.title);
   const facts = $('#pj-facts'); facts.textContent = '';
@@ -1568,6 +1657,7 @@ function renderProject(p) {
     $('#pj-st-n').hidden = !p.status.note;
   }
   $('#pj-sum').textContent = L(p.summary);
+  clampSum();
   const lk = $('#pj-links'); lk.textContent = ''; lk.hidden = !(p.links && p.links.length);   // links: external pages (opens in a new tab)
   (p.links || []).forEach(x => {
     const a = mk('a', 'btn btn--line'); a.href = x.href; a.target = '_blank'; a.rel = 'noopener';
@@ -4312,6 +4402,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { me
 const h0 = location.hash.slice(1);
 if (h0 !== 'home' && known(h0)) show(h0);
 else $$('.tabbar a[data-route="home"]').forEach(a => a.setAttribute('aria-current', 'page'));
+if (h0 === 'contact') openDlg('dlg-contact');
 resize(); draw(performance.now()); kick();
 if (lore) lore.wake();
 })();
