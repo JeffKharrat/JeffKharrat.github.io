@@ -8,5 +8,5 @@ document.write(`<div>${w}×${h} y=${y} ${act||''}</div><iframe id="f" width="${w
 const f=document.getElementById('f');
 f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,wn=f.contentWindow;
  if(act){const el=d.querySelector(act); if(el) el.click();}
- setTimeout(()=>wn.scrollTo(0,y),act?1500:0);}catch(e){document.body.append(String(e))}},+(q.get('wait')||2500));
+ setTimeout(()=>{const t=q.get('to'); const te=t&&d.querySelector(t); if(te) te.scrollIntoView(); else wn.scrollTo(0,y);},act?1500:0);}catch(e){document.body.append(String(e))}},+(q.get('wait')||2500));
 </script>
