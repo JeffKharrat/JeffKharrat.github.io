@@ -231,7 +231,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .ft:hover b,.ft:focus-visible b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
 .ft:focus-visible{outline-offset:-3px}
 .feat-cta{display:flex;margin:var(--pad);max-width:26rem}
-.latest{display:none}   /* the Selected work above now carries the newest projects */
 @media (prefers-reduced-motion:reduce){.ft-m .fill{transition:none}.ft:hover .fill{transform:none}}
 @media (min-width:64rem){
   .feat{background:none}
@@ -324,6 +323,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rwin:hover .go,.rwin:focus-visible .go{filter:brightness(1.12)}
 .rwin:hover .rwin-v{text-shadow:2px 0 0 color-mix(in srgb,var(--accent) 45%,transparent),-2px 0 0 color-mix(in srgb,var(--ink) 25%,transparent)}
 @media (prefers-reduced-motion:reduce){.rwin-live i{animation:none}}
+/* Kanji Archive: the planet in a card of its own, as a personal project */
+.kwin{min-height:0;grid-template-rows:auto auto 1fr auto}
+.kwin .tile{width:100%;border-bottom:1px solid var(--line)}
+.kw-c{display:grid;gap:.55rem;align-content:start;padding:1rem .9rem 1.1rem}
+.kw-c > span{font-size:.8125rem;line-height:1.5;color:var(--ink-2)}
+/* under the research card: availability and a way to get in touch */
+.hire{display:grid;gap:.9rem;margin-top:1.4rem;padding:1.1rem .9rem;border:1px solid var(--line);background:color-mix(in srgb,var(--ground) 82%,transparent);backdrop-filter:blur(6px)}
+.hire-d{line-height:1.5;max-width:34ch}
+.hire-b{display:flex;flex-wrap:wrap;gap:.6rem}
+.hire-b .btn{flex:1 1 9rem;justify-content:center}
 .card h3{font-size:1.0625rem;font-weight:500;line-height:1.35}
 .slot{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/10;border:1px solid var(--line);padding:.75rem;text-align:center;
   font-size:.75rem;color:var(--ink-2);background:var(--panel);isolation:isolate}
@@ -334,7 +343,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 @media (min-width:64rem){
   .reveal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto auto auto}
-  .intro{grid-column:1;grid-row:1;min-height:30rem;padding-block:2.5rem}
+  .intro{grid-column:1;grid-row:1;min-height:max(30rem,calc(100vh - var(--hdr) - 3rem));min-height:max(30rem,calc(100svh - var(--hdr) - 3rem));padding-block:2.5rem}   /* tall enough that the software bar starts below the figure's feet */
   .intro,.side,.inside,.latest{background:none}
   .mark{grid-column:2;grid-row:1}
   .mark,.stage{margin-top:-4.5rem}
@@ -349,7 +358,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .strip li:nth-of-type(n):last-child{border-right:0}
   .inside{grid-column:1;grid-row:3;min-height:135vh;min-height:135svh}
   .latest{grid-column:4;grid-row:3}
-  .pin{position:sticky;top:calc(var(--hdr) + 2rem)}
   .rwin{min-height:min(30rem,calc(100svh - var(--hdr) - 17rem))}
 }
 @media (min-width:64rem) and (max-width:99.99rem){
@@ -809,7 +817,7 @@ body[data-view="page"] .lore--bg{display:none}
   .reel{width:100%;margin:auto 0;border-width:1px 0}
   .reel .dlg-b{padding:0}
   /* phones: no 3D figure and no intro. The home page is the ID card, the selected work, then the rest */
-  .stage,.modes,.mark,.side{display:none!important}
+  .stage,.modes,.mark,.side,.hire{display:none!important}
   .ticks{display:none}
   .feat{border-top:0}
   .feat-h{padding-block:.75rem}
@@ -953,7 +961,12 @@ body[data-view="page"] .lore--bg{display:none}
         </div>
 
         <div class="side">
-          <a class="tile brk ball-tile" href="kanji-archive/" aria-label="Open the Kanji Archive"><canvas id="gimbal"></canvas><canvas id="ball" aria-hidden="true"></canvas></a>
+          <a class="rwin kwin" href="kanji-archive/" aria-labelledby="kw-t">
+            <span class="rwin-h"><span data-i18n="kw.head">Personal project</span><span lang="ja">漢字 / 02</span></span>
+            <span class="tile brk ball-tile"><canvas id="gimbal"></canvas><canvas id="ball" aria-hidden="true"></canvas></span>
+            <span class="kw-c"><b class="rwin-t" id="kw-t" data-i18n="kw.t">Kanji Archive</b><span data-i18n="kw.d">A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.</span></span>
+            <span class="rwin-f"><span data-i18n="kw.k">Japanese study</span><span class="go"><span data-i18n="kw.go">Enter the archive</span><span aria-hidden="true">&rarr;</span></span></span>
+          </a>
         </div>
 
         <div class="strip">
@@ -981,12 +994,17 @@ body[data-view="page"] .lore--bg{display:none}
               </span>
               <span class="rwin-f"><span id="rwin-n"></span><span class="go"><span data-i18n="rw.go">Open research</span><span aria-hidden="true">&rarr;</span></span></span>
             </a>
+            <div class="hire">
+              <p class="led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
+              <p class="hire-d" data-i18n="hire.d">Looking for character rigging and technical animation roles in Japan.</p>
+              <p class="hire-b"><a class="btn" data-mailto href="#" data-glitch><span class="t" data-i18n="ct.write">Write an email</span></a><a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" hidden><span data-i18n="mid.cv">Résumé</span></a></p>
+            </div>
           </div>
         </section>
 
         <section class="latest" aria-labelledby="latest-h">
           <div class="pin">
-            <h2 class="label" id="latest-h" data-i18n="latest.title">Latest additions</h2>
+            <h2 class="label" id="latest-h" data-i18n="more.title">More work</h2>
             <div class="cards" id="latest-cards"></div>
             <a class="btn btn--line" href="#work" data-route="work" data-glitch><span class="t" data-i18n="latest.all">See all work</span></a>
           </div>
@@ -1181,7 +1199,7 @@ const SITE = {
     reel: 'https://youtu.be/siUl_4TZB5U' },   // reel: a YouTube link or a video file
   intro: 'off',    // the intro behind the home page behind the home page: 'always' plays on every load, 'once' once per browser, 'off' never
   intros: ['origin', 'bloom', 'gimbal', 'matrix', 'hyper', 'hopf'],   // intros to pick from at random on each load (never the same one twice in a row)
-  featured: ['fiffy-flower', 'amari', 'proto', 'creature-rig', 'miraculous'],   // the home page's Selected work, best first (the first one shows large)
+  featured: ['creature-rig', 'fiffy-flower', 'amari', 'proto', 'miraculous'],   // the home page's Selected work, best first (the first one shows large)
   cast: 'Proto',   // the character the origin assembles: shown on the rack label and in the last caption
   cv: 'media/cv/Kharrat_Jean-Francois_Rirekisho_2026-11.pdf',   // Japanese rirekisho, Nov 2026
   ball: 'scan',     // the HUD tile: 'scan' (Kiroku Line survey globe, click opens the Kanji Archive), 'moon' (moon hologram, hover shows the labels), or the lookdev ball: 'wire', 'powder', 'xray' or 'dither'
@@ -1380,6 +1398,7 @@ const T = {
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'Isart Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
+    'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
     'run.k': 'The path', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at Isart. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
@@ -1430,6 +1449,7 @@ const T = {
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'Isart Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
+    'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
     'run.k': '軌跡', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'Isart在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
@@ -1547,7 +1567,7 @@ function renderLinks() {
   }
   cv.hidden = !SITE.cv;
   $$('[data-cv]').forEach(a => { if (SITE.cv) a.href = SITE.cv; a.hidden = !SITE.cv; });
-  const mt = $('#mailto'); if (mt) { mt.href = 'mailto:' + SITE.email; mt.hidden = !SITE.email; }
+  $$('#mailto,[data-mailto]').forEach(mt => { mt.href = 'mailto:' + SITE.email; mt.hidden = !SITE.email; });
 }
 $('#copy').addEventListener('click', async e => {
   const lab = $('span', e.currentTarget);
@@ -1653,7 +1673,8 @@ function frame(src, shape, quiet, alt) {
 function link(node, route) { node.href = '#' + route; node.dataset.route = route; return node; }
 function renderLatest() {
   const box = $('#latest-cards'); box.textContent = '';
-  PROJECTS.slice(0, 2).forEach(p => {
+  const fe = SITE.featured || [];
+  PROJECTS.filter(p => !fe.includes(p.id) && !inCat(p, 'research')).slice(0, 3).forEach(p => {
     const a = link(mk('a', 'card'), 'p-' + p.id);
     a.append(frame(p.thumb, 'clip', true, L(p.title)), mk('h3', '', L(p.title)), mk('span', 'label', L(p.kind)));
     box.append(a);
