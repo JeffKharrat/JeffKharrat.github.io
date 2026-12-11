@@ -1,7 +1,7 @@
 /* Kanji Archive: a cryo-deck corridor holding the 2,136 jōyō kanji.
    KanjiArchive.start(root, cfg) builds it inside `root`; the returned object's stop() frees the renderer and listeners.
    cfg: base (asset url prefix), live ({deck, kanji:{k:{s,d,i,t,w}}} from Anki, else sample states), startX, onExit, onPos(x), onBrowse(kanji),
-   guest (read-only view: no drill), idle (seconds without input before the unit starts its patrol, 0 = never), busy() (true while a page dialog is open). */
+   guest (read-only view: no drill), cctv (security-camera feed: guest, no HUD, patrol from the start, 12 fps, no input), idle (seconds without input before the unit starts its patrol, 0 = never), busy() (true while a page dialog is open). */
 (function () {
 'use strict';
 const MARKUP = `<canvas id="c" aria-label="Kanji archive corridor, live 3D"></canvas><div class="vig"></div><canvas id="fx" aria-hidden="true"></canvas>
@@ -55,7 +55,8 @@ root.id = 'ka-root'; root.innerHTML = MARKUP;
   if (!g.querySelector('button')) g.remove();
   function q0(id) { return root.querySelector('#' + id); } }
 const api = { stop, snapshot: () => null };
-const GUEST = !!cfg.guest;
+const GUEST = !!cfg.guest || !!cfg.cctv, CCTV = !!cfg.cctv;
+if (CCTV) root.classList.add('cctv');
 if (GUEST) { root.classList.add('guest'); root.querySelector('#gst').hidden = false; }
 const WINGS = [
   { id: 'N5', jp: '第五区画', col: '#D4FF2A', awake: .72, tarn: .32 },
@@ -75,7 +76,7 @@ const C = q('c'), FX = q('fx'), fx = FX.getContext('2d'), loadEl = q('load');
 try { renderer = new THREE.WebGLRenderer({ canvas: C, antialias: false, powerPreference: 'high-performance' }); } catch (e) { q('err').style.display = 'grid'; loadEl.remove(); return api; }
 const ldN = q('ldN'), ldB = q('ldB'), ldT = q('ldT');
 // the フルティガ logo sting plays on the loading screen; the deck opens once it has landed and the data is in (click skips ahead)
-const sting = window.FrutigerSting ? FrutigerSting.mount(q('ldS'), { reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
+const sting = window.FrutigerSting && !CCTV ? FrutigerSting.mount(q('ldS'), { reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
 loadEl.addEventListener('click', () => sting && sting.skip());
 let ldShown = 0, ldGoal = 0;
 const ldStep = () => { if (!alive || !loadEl.isConnected) return; ldShown += (ldGoal - ldShown) * .18; if (ldGoal - ldShown < .002) ldShown = ldGoal;
@@ -177,6 +178,7 @@ const drillOf = p => { const st = window.KoyoPurge ? KoyoPurge.status(p.k) : { c
 const lit = p => p.state;
 const sdesc = p => p.own ? 'known · unlocked here' : SDESC[p.state];
 PODS.forEach(drillOf);
+cfg.onCam?.({ counts: [0, 1, 2, 3].map(st => PODS.filter(p => p.state === st).length) });
 const byWing = WINGS.map((_, wi) => PODS.filter(p => p.wi === wi).sort((a, b) => a.freq - b.freq || a.src - b.src));
 PODS.length = 0; byWing.forEach(l => l.forEach((p, j) => { p.i = PODS.length; p.num = String(j + 1).padStart(4, '0'); PODS.push(p); }));
 const MODS = []; let X = 0;
@@ -1410,7 +1412,7 @@ function patrolStep(dt) {
   } else if (P.ph === 'walk') {
     if (Math.abs(robot.x - (P.p.cx + .98)) < .3 || P.t <= 0) {
       const roll = Math.random(); robot.tend(P.p, .9); P.ph = 'scan'; P.t = rr2(2.8, 4.6);
-      if (roll < .15) { P.card = true; P.t = rr2(5.5, 7.5); openCard(P.p, { peek: true }); }
+      if (roll < .15 && !CCTV) { P.card = true; P.t = rr2(5.5, 7.5); openCard(P.p, { peek: true }); }
       else if (roll < .5) { P.open = true; capGoal(P.p, 1); }
     }
   } else if (P.ph === 'scan') {
@@ -1420,10 +1422,10 @@ function patrolStep(dt) {
   else if (P.ph === 'warp') { if ((Math.abs(robot.x - P.x) < .6 && robot.speed < .4) || P.t <= 0) { P.ph = 'pause'; P.t = rr2(.8, 1.6); } }
   if (P.ph !== 'warp' && !cardT && !isOpen(card)) target = clampX(robot.x + P.dir * .9);
   const s = P.ph === 'scan' ? (P.card ? 'reading ' + P.p.k : 'scanning ' + WINGS[P.p.wi].id + '-' + P.p.num) : P.ph === 'warp' ? 'heading to wing ' + WINGS[P.wi].id : 'on rounds in ' + WINGS[P.wi].id;
-  if (patS.textContent !== 'Unit 01 ' + s) patS.textContent = 'Unit 01 ' + s;
+  if (patS.textContent !== 'Unit 01 ' + s) { patS.textContent = 'Unit 01 ' + s; cfg.onCam?.({ unit: s }); }
 }
 // any input counts as presence; while patrolling, a press, key or wheel only takes control back and does nothing else
-const poke = e => { idleT = 0; if (!patrol || e.type === 'pointermove') return; stopPatrol(); if (e.type === 'wheel') e.preventDefault(); e.stopPropagation(); };
+const poke = e => { if (CCTV) return; idleT = 0; if (!patrol || e.type === 'pointermove') return; stopPatrol(); if (e.type === 'wheel') e.preventDefault(); e.stopPropagation(); };
 on(window, 'pointerdown', poke, true); on(window, 'keydown', poke, true); on(window, 'pointermove', poke, true); on(window, 'wheel', poke, { capture: true, passive: false });
 function idleStep(dt) {
   if (patrol) { patrolStep(dt); return; }
@@ -1505,12 +1507,15 @@ function stepDoors(dt) {
 const HOT = col('#FF2E6E'), BRANDC = col('#B6E020'), clock = new THREE.Clock(), LC = new THREE.Color(), ON = col('#E4F0EE'), ICE = col('#A9CDD6');
 let tw = null; const TWMIN = 24;
 let vel = 0, lean = 0, tipFor = -2, zone = '', sigT = 0, mkLast = '', ariaLast = '';
+let camF = 0;
 renderer.setAnimationLoop(() => {
   if (!alive) return;
-  const raw = clock.getDelta(), dt = Math.min(raw, .05), t = clock.elapsedTime;
+  // camera feed: a choppy 12 frames a second, like a real security camera, and far lighter on the page around it
+  if (CCTV) { const n = performance.now(); if (n - camF < 1000 / 12) return; camF = n; }
+  const raw = clock.getDelta(), dt = Math.min(raw, CCTV ? .1 : .05), t = clock.elapsedTime;
   // keep the frame rate: drop the render resolution when frames get slow, raise it again when there is headroom
   ema += (Math.min(raw, .1) * 1000 - ema) * .08; tune += raw;
-  if (tune > 1) { const nd = ema > 19 && dpr > .6 ? Math.max(.6, dpr - .25) : ema < 11.5 && dpr < maxDpr && t > 8 ? Math.min(maxDpr, dpr + .25) : dpr;
+  if (tune > 1 && !CCTV) { const nd = ema > 19 && dpr > .6 ? Math.max(.6, dpr - .25) : ema < 11.5 && dpr < maxDpr && t > 8 ? Math.min(maxDpr, dpr + .25) : dpr;
     if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); sizeRT(); } tune = 0; }
   // long trips (wing buttons, map, locate) are timed ease-in-out moves that arrive in under a second at any distance;
   // short ones (wheel, drag, arrows) follow closely with a gentle speed cap, so input is tracked without a whip

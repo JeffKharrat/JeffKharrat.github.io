@@ -28,10 +28,40 @@ html,body{margin:0;height:100%;background:#060606}
 #sv input:focus{outline:none;border-color:#D4FF2A}
 #sv .st{margin-top:8px;font-size:12px;color:#8E8D86}#sv .st.ok{color:#D4FF2A}#sv .st.bad{color:#FF2E6E}
 #sv .x{float:right;padding:6px 9px}
+/* security-camera feed (?cctv): the corridor as Unit 01 patrols it, with a camera overlay; nothing here can be clicked */
+#cam{display:none}
+.cctv-page #cam{display:block;position:fixed;inset:0;z-index:2147483590;pointer-events:none;color:#ECEAE3;font:600 12px/1.25 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 0 6px rgba(0,0,0,.9)}
+#cam .c{position:absolute;display:grid;gap:3px;max-width:48%}
+#cam .tl{left:14px;top:12px}#cam .tr{right:14px;top:12px;text-align:right}#cam .bl{left:14px;bottom:12px}#cam .br{right:14px;bottom:12px;text-align:right}
+#cam b{font:800 15px/1 Tektur,sans-serif;letter-spacing:.06em}
+#cam .rec{display:inline-flex;align-items:center;gap:6px;color:#FF2E6E}
+#cam .rec i{width:9px;height:9px;border-radius:50%;background:#FF2E6E;animation:camRec 1.2s steps(2,start) infinite}
+#cam .dim{color:#8E8D86;font-weight:400}
+#cam .aw{color:#D4FF2A}#cam .ta{color:#C0703E}
+#cam .brk{position:absolute;inset:8px;border:0}
+#cam .brk::before,#cam .brk::after,#cam .brk i::before,#cam .brk i::after{content:"";position:absolute;width:18px;height:18px;border:2px solid rgba(236,234,227,.75)}
+#cam .brk::before{left:0;top:0;border-width:2px 0 0 2px}#cam .brk::after{right:0;top:0;border-width:2px 2px 0 0}
+#cam .brk i::before{left:0;bottom:0;border-width:0 0 2px 2px}#cam .brk i::after{right:0;bottom:0;border-width:0 2px 2px 0}
+#cam .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+#cam .roll{position:absolute;left:0;right:0;height:22%;top:-22%;background:linear-gradient(180deg,transparent,rgba(236,234,227,.05),transparent);animation:camRoll 7s linear infinite}
+#cam .vg{position:absolute;inset:0;background:radial-gradient(120% 95% at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
+#cam .ns{position:absolute;inset:0;display:grid;place-items:center;background:#060606;transition:opacity .6s}
+#cam .ns canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55;image-rendering:pixelated}
+#cam .ns span{position:relative;padding:6px 10px;background:#060606;border:1px solid #ECEAE3}
+.cctv-page.live #cam .ns{opacity:0}
+@keyframes camRec{to{visibility:hidden}}
+@keyframes camRoll{to{top:100%}}
+@media (max-width:420px),(max-height:260px){#cam{font-size:10px}#cam b{font-size:12px}#cam .hide-s{display:none}}
+@media (prefers-reduced-motion:reduce){#cam .roll{display:none}#cam .rec i{animation:none}}
 </style>
 </head>
 <body>
 <div id="ka-root"></div>
+<div id="cam" aria-hidden="true"><div class="ns"><canvas width="96" height="54"></canvas><span>Acquiring signal</span></div><div class="vg"></div><div class="scan"></div><div class="roll"></div><div class="brk"><i></i></div>
+<div class="c tl"><b>CAM 01</b><span>Cryo deck 01 · 漢字保管庫</span></div>
+<div class="c tr"><span class="rec"><i></i>REC</span><span id="camT">----.--.-- --:--:--</span></div>
+<div class="c bl"><span id="camU">Unit 01 waking</span><span class="dim hide-s">フルティガ Frutiger Industries · archival div.</span></div>
+<div class="c br"><span id="camN"></span><span class="dim" id="camS"></span></div></div>
 <div id="drop" aria-hidden="true"><div><b>+ DROP DECK +</b>kanji-state.json from anki_export.py</div></div>
 <div id="note" role="status"></div>
 <input id="pick" type="file" accept=".json,application/json" hidden>
@@ -56,11 +86,14 @@ html,body{margin:0;height:100%;background:#060606}
 <script src="robot.js"></script>
 <script src="raiders.js"></script>
 <script>/* guest view: ?guest shows this archive read-only (no drill, no saves, nothing written to this browser) */
-window.KA_GUEST = new URLSearchParams(location.search).has('guest');</script>
+const KA_Q = new URLSearchParams(location.search);
+window.KA_CCTV = KA_Q.has('cctv');   // ?cctv: the security-camera feed shown on the home page (read-only, like ?guest)
+window.KA_GUEST = KA_Q.has('guest') || window.KA_CCTV;</script>
 <script src="purge.js"></script>
 <script src="bestiary.js"></script>
 <script src="wild.js"></script>
 <script src="window-side.js"></script>
+<script src="anki-states.js"></script>
 <script src="archive.js"></script>
 <script>
 (() => {
@@ -69,49 +102,9 @@ window.KA_GUEST = new URLSearchParams(location.search).has('guest');</script>
 // the maintenance unit's body: null keeps the placeholder. To drop in a rigged .glb (see ROBOT-RIG-SPEC.md):
 // const ROBOT = { glb: 'robot/unit01.glb', height: 1.85, map: { pelvis: 'C_hips_JNT', head: 'C_head_JNT' } };
 const ROBOT = null;
-const KEY = 'ka.anki.v1', DAY = 864e5, GUEST = window.KA_GUEST;
-const AWAKE2 = 10, AWAKE1 = 21, OVERDUE = 7;      // awake: 2+ words at 10+ d, or 1 word at 21+ d; tarnished: 7+ d overdue or lapsed
-const isKanji = c => /[㐀-䶿一-鿿豈-﫿]/.test(c);
-// FSRS forgetting curve (power law, decay -0.5). With S = interval, recall is 90% on the due date.
-const recall = (t, S) => Math.pow(1 + 19 / 81 * Math.max(0, t) / Math.max(S, .5), -.5);
-
-function compute(snap, now = Date.now()) {
-  const by = {};
-  for (const c of snap.cards) {
-    const [expr, type, ivl, lapses, last, maxIvl] = c;   // type: 0 new, 1 learning, 2 review, 3 relearning; last: unix s of last review or 0
-    const seen = new Set();
-    for (const ch of expr) if (isKanji(ch) && !seen.has(ch)) { seen.add(ch); (by[ch] || (by[ch] = [])).push(c); }
-  }
-  const out = {};
-  for (const k in by) {
-    let studied = 0, newest = -1, rsum = 0, nowN = 0, nowLong = 0, wasN = 0, wasLong = 0, stale = 0;
-    const words = [];
-    for (const [expr, type, ivl, lapses, last, maxIvl] of by[k]) {
-      const since = last ? Math.floor((now - last * 1000) / DAY) : -1;
-      const over = type === 2 && last ? since - ivl : 0;
-      words.push([expr, ivl, type, over, lapses]);
-      if (type === 0 || !last) continue;
-      studied++; if (newest < 0 || since < newest) newest = since;
-      rsum += recall(since, type === 2 ? ivl : 1);
-      if (maxIvl >= AWAKE2) { wasN++; if (maxIvl >= AWAKE1) wasLong++; }
-      if (type === 2 && ivl >= AWAKE2) {
-        if (over >= OVERDUE) stale++;
-        else { nowN++; if (ivl >= AWAKE1) nowLong++; }
-      }
-    }
-    const was = wasN >= 2 || wasLong >= 1, awake = nowN >= 2 || nowLong >= 1;
-    let s = studied ? 1 : 0;
-    if (was && (!awake || stale)) s = 3; else if (awake) s = 2;
-    const integ = studied ? Math.round(rsum / studied * 100) : 0;
-    words.sort((a, b) => b[1] - a[1]);
-    out[k] = { s, d: newest, i: integ, t: s === 3 ? 1 : s === 2 ? Math.max(0, Math.min(1, (newest - 12) / 50)) : 0, w: words.slice(0, 12) };
-  }
-  return out;
-}
-
-function valid(snap) {
-  return snap && typeof snap === 'object' && /^kanji-archive-anki\/1$/.test(snap.format || '') && Array.isArray(snap.cards);
-}
+const KEY = 'ka.anki.v1', DAY = 864e5, GUEST = window.KA_GUEST, CCTV = window.KA_CCTV;
+// the state rules live in anki-states.js, shared with the Discord report that runs on GitHub
+const { compute, valid } = window.KanjiArchiveStates;
 const store = {
   get() { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { return false; } },
@@ -122,11 +115,32 @@ function say(t, bad) { note.textContent = t; note.className = 'on' + (bad ? ' ba
 
 const root = document.getElementById('ka-root'), pick = document.getElementById('pick');
 let api = null, snap = null;
+/* camera overlay (?cctv): archive time in Tokyo, what Unit 01 is doing, pod counts and the last Anki sync */
+const Cam = (() => {
+  const $ = id => document.getElementById(id);
+  if (!CCTV) return { update() {} };
+  document.documentElement.classList.add('cctv-page');
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const tick = () => { const p = Object.fromEntries(fmt.formatToParts(new Date()).map(x => [x.type, x.value])); $('camT').textContent = `${p.year}.${p.month}.${p.day} ${p.hour}:${p.minute}:${p.second} JST`; };
+  tick(); setInterval(tick, 1000);
+  // static until the first frame of the corridor is up
+  const nc = document.querySelector('#cam .ns canvas'), nx = nc.getContext('2d'), img = nx.createImageData(nc.width, nc.height);
+  const noise = () => { if (document.documentElement.classList.contains('live')) return; for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255 | 0; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; } nx.putImageData(img, 0, 0); setTimeout(noise, 70); };
+  noise();
+  setTimeout(() => { if (!document.documentElement.classList.contains('live')) document.querySelector('#cam .ns span').textContent = 'No signal'; }, 25000);
+  new MutationObserver(() => { if (root.classList.contains('live')) document.documentElement.classList.add('live'); }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  return { update(m) {
+    if (m.unit) $('camU').textContent = 'Unit 01 · ' + m.unit;
+    if (m.counts) { const [, st, aw, ta] = m.counts; $('camN').innerHTML = `<span class="aw">Awake ${aw}</span> · Stasis ${st} · <span class="ta">Tarnished ${ta}</span>`;
+      $('camS').textContent = snap && snap.exported ? 'Anki sync ' + snap.exported.slice(5, 16).replace('T', ' ') : 'sample states'; }
+  } };
+})();
 function run() {
   if (api) api.stop();
   const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
   const busy = () => document.getElementById('sv').classList.contains('on');
-  api = GUEST ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, busy })
+  api = CCTV ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, cctv: true, idle: .1, maxDpr: 1, onCam: Cam.update })
+    : GUEST ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, busy })
     : KanjiArchive.start(root, { base: '', live, robot: ROBOT, busy, onImport: () => pick.click(), onSave: openSave, onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
 }
 function take(text, from) {
@@ -258,7 +272,7 @@ let checking = false;
 function recheck() {
   if (checking || document.hidden) return; checking = true;
   latest().then(s => { checking = false; if (!valid(s) || when(s) <= when(snap)) return;
-    snap = s; if (!GUEST) store.set(s); run(); say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
+    snap = s; if (!GUEST) store.set(s); run(); if (!CCTV) say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
 }
 document.addEventListener('visibilitychange', recheck);
 setInterval(recheck, 5 * 6e4);

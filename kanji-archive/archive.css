@@ -520,3 +520,10 @@
   #ka-root #sQ{font-size:20px;min-height:60px}
 }
 #ka-root .sh0 kbd{cursor:pointer}#ka-root .sh0 kbd:hover{border-color:var(--acid);color:var(--acid)}
+
+/* security-camera feed (?cctv): the same view of the corridor with every control and panel taken away; the feed's own
+   overlay (time, REC, readouts) is drawn by index.html on top */
+#ka-root.cctv .top,#ka-root.cctv .jp,#ka-root.cctv .tick,#ka-root.cctv #leg,#ka-root.cctv #tip,#ka-root.cctv #pat,
+#ka-root.cctv #ban,#ka-root.cctv .ctl,#ka-root.cctv .frm,#ka-root.cctv #term,#ka-root.cctv #srch,#ka-root.cctv #card{display:none!important}
+#ka-root.cctv{cursor:default}
+#ka-root.cctv #load{display:none}
