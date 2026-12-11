@@ -624,17 +624,27 @@ function pick(x, y) {
 /* ================= the page: panels, HUD, timeline, scroll ================= */
 function panels(k) { panelsEl.forEach((el, i) => el.classList.toggle('on', i === k)); }
 const T = (key, fb) => typeof window.__tr === 'function' ? window.__tr(key) : fb;   // the site's dictionary, in the current language
+/* Narrow screens (the site's phone layout): the section is one screen and the stop is picked by swipe, the arrows or the
+   stops along the bottom, not by a long scroll. */
+const TAP = matchMedia('(max-width:63.99rem)');
+let tapStop = 0;
+const prevB = document.getElementById('run-prev'), nextB = document.getElementById('run-next');
 function hud(s) {
   TL.forEach(b => { if (+b.dataset.stop === s) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
-  if (s === 0) { hudN.textContent = '—'; hudT.dataset.i18n = 'run.hint'; hudT.textContent = T('run.hint', 'Scroll to follow the path'); }
+  if (prevB) { prevB.disabled = s <= 0; nextB.disabled = s >= 6; }
+  const cs = TL.find(b => +b.dataset.stop === s); if (cs && TAP.matches) cs.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const hk = TAP.matches ? 'run.hint2' : 'run.hint';
+  if (s === 0) { hudN.textContent = '—'; hudT.dataset.i18n = hk; hudT.textContent = T(hk, TAP.matches ? 'Swipe or use the arrows to follow the path' : 'Scroll to follow the path'); }
   else if (s === 6) { hudN.textContent = '✦'; hudT.dataset.i18n = 'run.sp'; hudT.textContent = cap.textContent; }
   else { hudN.textContent = PLANETS[s - 1].num + ' / 05'; delete hudT.dataset.i18n; hudT.textContent = title(s - 1); }
 }
 let WIN0 = null, WINR = null;
 const span = () => sec.offsetHeight - box.offsetHeight;
 const progress = () => { const r = sec.getBoundingClientRect(), top = hdr ? hdr.getBoundingClientRect().bottom : 0; return cl((top - r.top) / Math.max(1, span())); };
-const stopOfScroll = () => Math.round(progress() * 6);
+const stopOfScroll = () => TAP.matches ? tapStop : Math.round(progress() * 6);
 function goStop(s) {                                                    // jump the scroll to a stop; the camera plays the move
+  s = cl(s, 0, 6);
+  if (TAP.matches) { tapStop = s; want = s; hud(s); kick(); return; }   // phones: no scroll, the camera just goes
   const top = sec.getBoundingClientRect().top + scrollY - (hdr ? hdr.getBoundingClientRect().bottom : 0) + s / 6 * span();
   scrollTo({ top, behavior: 'instant' }); want = s; kick();
 }
@@ -645,6 +655,17 @@ document.querySelectorAll('li[data-run]').forEach(el => {
   el.addEventListener('click', go);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
 });
+if (prevB) { prevB.addEventListener('click', () => goStop(tapStop - 1)); nextB.addEventListener('click', () => goStop(tapStop + 1)); }
+let sw = null;                                                          // a sideways swipe on the stage moves one stop
+box.addEventListener('pointerdown', e => { if (TAP.matches && e.isPrimary) sw = [e.clientX, e.clientY, performance.now()]; });
+box.addEventListener('pointerup', e => {
+  if (!sw || !TAP.matches) return; const dx = e.clientX - sw[0], dy = e.clientY - sw[1], dt = performance.now() - sw[2]; sw = null;
+  if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 900 && !e.target.closest('.run-tl,.run-nav,.run-p')) goStop(tapStop + (dx < 0 ? 1 : -1));
+});
+box.addEventListener('pointercancel', () => { sw = null; });
+box.addEventListener('keydown', e => { if (!TAP.matches || e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); goStop(tapStop + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); goStop(tapStop - 1); } });
+TAP.addEventListener('change', () => { if (TAP.matches) tapStop = cur || 0; setSnap(); resize(); want = scrollWant(); hud(want); kick(); });
 const scrollWant = () => stopOfScroll();
 addEventListener('scroll', () => { if (active()) { want = scrollWant(); kick(); } }, { passive: true });
 const mouse = { x: 0, y: 0, sx: 0, sy: 0, px: -1, py: -1 };
@@ -687,7 +708,7 @@ new ResizeObserver(() => { resize(); kick(); }).observe(box);
 const about = () => !sec.closest('[hidden]');
 let onScreen = false, raf = 0, started = false;
 const active = () => onScreen && about() && !document.hidden;
-function setSnap() { document.documentElement.classList.toggle('run-snap-on', about()); }
+function setSnap() { document.documentElement.classList.toggle('run-snap-on', about() && !TAP.matches); }
 document.addEventListener('viewchange', () => { setSnap(); resize(); want = scrollWant(); kick(); });
 document.addEventListener('visibilitychange', kick);
 document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (started) hud(mv ? mv.a : cur); }, 0)));   // the HUD follows the language
