@@ -756,7 +756,7 @@ body[data-view="page"] .lore--bg{display:none}
   .proj-media{gap:1.4rem}
 
   /* contact: a sheet that rises from the bottom, with the email one tap away */
-  .sheet{margin:auto 0 0;width:100%;height:auto;max-height:calc(100svh - 2.5rem);border-width:1px 0 0;overflow:auto;
+  .sheet{inset:auto 0 0;margin:0;width:100%;height:fit-content;max-height:calc(100svh - 2.5rem);border-width:1px 0 0;overflow:auto;
     padding-bottom:var(--safe-b);box-shadow:0 -3px 0 var(--accent)}
   .sheet[open]{animation:sheet-up .32s cubic-bezier(.2,.8,.2,1)}
   .sheet .dlg-b{gap:1.25rem}
