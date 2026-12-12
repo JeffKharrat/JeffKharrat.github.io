@@ -16,14 +16,18 @@ module.exports = {
   showTarnished: true,      // an awake capsule that frosted over (overdue or a lapse)
   showBackToLearning: true, // a capsule that went back a step
 
+  // ── The daily kanji study post (part of the daily report) ──────────────────────────────
+  studyPost: true,          // lead the daily report with a weak kanji: big picture, readings and words behind spoilers
+  studyNext: 2,             // how many more weak kanji come under it as "Next up" (0 to 5)
+
   // ── The daily report ──────────────────────────────────────────────────────────────────
   dailyReport: true,        // one report a day
-  dailyCounts: true,        // Awake / Stasis / Tarnished totals, with the change since yesterday
-  dailyWings: true,         // how much of N5, N4, N3, N2 and N1 is awake
+  dailyCounts: true,        // Awake / Stasis / Tarnished totals (drawn as graphs in the study picture when studyPost is on)
+  dailyWings: true,         // how much of N5, N4, N3, N2 and N1 is awake (also in the study picture)
   dailyFrosting: true,      // awake capsules that will tarnish soon if you don't review them
   dailyTarnishedList: true, // every capsule that is tarnished right now
   dailyCardsReviewed: true, // how many Anki cards you reviewed in 24 hours
-  dailyCamera: true,        // a still frame from CAM 01
+  dailyCamera: true,        // a still frame from CAM 01 (small, in the archive status part, when studyPost is on)
 
   // ── Looks ─────────────────────────────────────────────────────────────────────────────
   maxKanjiListed: 12,       // how many kanji a line lists before "+ the rest"

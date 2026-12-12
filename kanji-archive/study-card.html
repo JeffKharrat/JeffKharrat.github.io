@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=1200">
+<title>Kanji Archive · study file</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<!-- The picture in the daily Discord post (.github/kanji-archive/report.js takes a screenshot of #card).
+     It reads the same files as the archive: kanji.json, kanji-state.json (from the Anki add-on) and errata-save.json.
+     Optional hash: #t=<ms time>&h=<awake counts of the last days, comma separated>. Readings and meanings are left out
+     on purpose: the post hides them behind Discord spoilers, so the picture works as a quiz. -->
+<style>
+:root{--bg:#060606;--panel:#0D0D0C;--line:#2E2D2A;--ink:#ECEAE3;--dim:#8E8D86;--acid:#D4FF2A;--hot:#FF2E6E;--rust:#C0703E;--ice:#7FC8D8;--ghost:#1A1A18}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--bg)}
+body{width:1200px;height:630px;overflow:hidden;color:var(--ink);font:400 22px/1.25 "M PLUS 1 Code","Noto Sans JP",monospace;letter-spacing:.04em}
+#card{position:relative;width:1200px;height:630px;display:grid;grid-template-columns:560px 1fr;gap:0;background:
+  radial-gradient(120% 90% at 20% 40%,#12140B 0,transparent 60%),var(--bg);overflow:hidden}
+#card::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.brk{position:absolute;inset:14px;pointer-events:none}
+.brk::before,.brk::after,.brk i::before,.brk i::after{content:"";position:absolute;width:26px;height:26px;border:3px solid rgba(236,234,227,.7)}
+.brk::before{left:0;top:0;border-width:3px 0 0 3px}.brk::after{right:0;top:0;border-width:3px 3px 0 0}
+.brk i::before{left:0;bottom:0;border-width:0 0 3px 3px}.brk i::after{right:0;bottom:0;border-width:0 3px 3px 0}
+.hd{font:800 22px/1 Tektur,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.lab{font-size:17px;color:var(--dim);letter-spacing:.14em;text-transform:uppercase}
+.l{position:relative;padding:40px 0 40px 44px;display:grid;grid-template-rows:auto 1fr auto;border-right:1px solid var(--line)}
+.l .top{display:flex;justify-content:space-between;align-items:baseline;padding-right:34px}
+.l .top .hd{color:var(--acid)}
+.big{position:relative;display:grid;place-items:center;align-self:center;justify-self:center;width:400px;height:400px;margin-top:4px}
+.big::before{content:"";position:absolute;inset:0;border:1px solid var(--line);background:
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat,
+  radial-gradient(closest-side,rgba(212,255,42,.08),transparent)}
+.big b{position:relative;font:700 330px/1 "Noto Sans JP",sans-serif;color:var(--ink);text-shadow:0 0 28px rgba(212,255,42,.35),0 0 2px rgba(236,234,227,.6)}
+.big.hot b{text-shadow:0 0 30px rgba(255,46,110,.45),0 0 2px rgba(236,234,227,.6)}
+.big .tag{position:absolute;left:10px;top:8px;font-size:16px;color:var(--dim)}
+.big .tag2{position:absolute;right:10px;bottom:8px;font-size:16px;color:var(--dim)}
+.l .ft{display:flex;gap:26px;align-items:end;padding-right:34px}
+.meter{display:flex;gap:5px}.meter i{width:22px;height:12px;background:var(--ghost);border:1px solid var(--line)}
+.meter i.on{background:var(--hot);border-color:var(--hot);box-shadow:0 0 8px rgba(255,46,110,.6)}
+.r{position:relative;padding:40px 44px 40px 40px;display:grid;grid-template-rows:auto auto 1fr;gap:20px}
+.words{display:grid;gap:12px}
+.w{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;padding:10px 14px;border:1px solid var(--line);background:rgba(13,13,12,.85)}
+.w b{font:700 40px/1.05 "Noto Sans JP",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w .lp{display:grid;justify-items:end;gap:5px;font-size:16px;color:var(--dim)}
+.pips{display:flex;gap:4px}.pips i{width:10px;height:10px;border-radius:50%;background:var(--ghost);border:1px solid var(--line)}
+.pips i.on{background:var(--hot);border-color:var(--hot)}
+.w.ok .pips i.on{background:var(--rust);border-color:var(--rust)}
+.hud{display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:center;padding-top:18px;border-top:1px solid var(--line)}
+.ring{position:relative;width:190px;height:190px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring .c b{font:800 40px/1 Tektur,sans-serif;color:var(--acid)}
+.ring .c span{font-size:14px;color:var(--dim);letter-spacing:.12em}
+.side{display:grid;gap:12px}
+.leg{display:flex;gap:18px;font-size:17px}.leg span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;background:currentColor}
+.leg .a{color:var(--acid)}.leg .s{color:var(--ice)}.leg .t{color:var(--rust)}
+.leg em{font-style:normal;color:var(--ink)}
+.wing{display:grid;grid-template-columns:42px 1fr 56px;align-items:center;gap:10px;font-size:17px}
+.wing .bar{position:relative;height:14px;background:var(--ghost);border:1px solid var(--line);display:flex;overflow:hidden}
+.wing .bar i{height:100%}.wing .bar .a{background:var(--acid)}.wing .bar .s{background:var(--ice);opacity:.8}.wing .bar .t{background:var(--rust)}
+.wing .p{text-align:right;color:var(--dim)}
+.spark{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:16px;color:var(--dim)}
+.spark svg{width:100%;height:34px}
+.none{color:var(--dim);font-size:20px;padding:12px 0}
+</style>
+</head>
+<body>
+<div id="card">
+  <div class="brk"><i></i></div>
+  <section class="l">
+    <div class="top"><span class="hd">Study file</span><span class="lab" id="date">----.--.--</span></div>
+    <div class="big" id="big"><span class="tag" id="tag">CAPSULE</span><b id="kj">・</b><span class="tag2" id="tag2"></span></div>
+    <div class="ft">
+      <div><div class="lab">Recall risk</div><div class="meter" id="meter"></div></div>
+      <div><div class="lab">Forgotten</div><div class="hd" id="lapses">0×</div></div>
+      <div><div class="lab">Weak list</div><div class="hd" id="rank">#-</div></div>
+    </div>
+  </section>
+  <section class="r">
+    <div class="lab">Your words · 自分の単語</div>
+    <div class="words" id="words"></div>
+    <div class="hud">
+      <div class="ring" id="ring"></div>
+      <div class="side">
+        <div class="leg" id="leg"></div>
+        <div id="wings"></div>
+        <div class="spark" id="spark"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="anki-states.js"></script>
+<script src="study-pick.js"></script>
+<script>
+(async () => {
+  const H = new URLSearchParams(location.hash.slice(1)), T = +H.get('t') || Date.now(), hist = (H.get('h') || '').split(',').filter(Boolean).map(Number);
+  const get = f => fetch(f, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [db, snap, save] = await Promise.all([get('kanji.json'), get('kanji-state.json'), get('errata-save.json')]);
+  const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const K = window.KanjiStudy, WINGS = ['N5', 'N4', 'N3', 'N2', 'N1'];
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(T));
+  $('date').textContent = d.replace(/-/g, '.') + ' JST';
+  if (db) {
+    const { picks } = K.pick(db, snap, save, T), p = picks[0], P = K.pods(db, snap, save, T), n = K.count(P);
+    if (p) {
+      $('kj').textContent = p.k;
+      $('big').classList.toggle('hot', p.state === 3);
+      $('tag').textContent = ['DORMANT', 'STASIS', 'AWAKE', 'TARNISHED'][p.state] + ' · ' + WINGS[p.row[1]];
+      $('tag2').textContent = (p.row[6] ? p.row[6] + ' STROKES' : '');
+      $('lapses').textContent = p.lapses + '×';
+      $('rank').textContent = '#' + p.rank;
+      const lvl = Math.max(1, Math.min(5, Math.ceil(p.score / 4)));
+      $('meter').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= lvl ? 'on' : ''}"></i>`).join('');
+      $('words').innerHTML = p.words.slice(0, 3).map(w => `<div class="w${w.lapses ? '' : ' ok'}"><b>${esc(w.e)}</b><span class="lp"><span class="pips">${
+        Array.from({ length: 8 }, (_, i) => `<i class="${i < w.lapses ? 'on' : ''}"></i>`).join('')}</span><span>${w.lapses ? 'forgotten ' + w.lapses + '×' : 'no lapses'} · ${w.iv} d</span></span></div>`).join('');
+    } else $('words').innerHTML = '<p class="none">No weak kanji today. Every capsule is holding.</p>';
+    // archive ring: the lit capsules, awake / stasis / tarnished
+    const lit = n[1] + n[2] + n[3], C = 2 * Math.PI * 80; let off = 0;
+    const seg = (v, col) => { const len = lit ? v / db.length * C : 0, s = `<circle cx="95" cy="95" r="80" fill="none" stroke="${col}" stroke-width="16" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}"/>`; off += len; return s; };
+    $('ring').innerHTML = `<svg viewBox="0 0 190 190"><circle cx="95" cy="95" r="80" fill="none" stroke="#1A1A18" stroke-width="16"/>${seg(n[2], '#D4FF2A')}${seg(n[1], '#7FC8D8')}${seg(n[3], '#C0703E')}
+      ${Array.from({ length: 60 }, (_, i) => { const a = i / 60 * 2 * Math.PI; return `<line x1="${95 + 92 * Math.cos(a)}" y1="${95 + 92 * Math.sin(a)}" x2="${95 + (i % 5 ? 89 : 86) * Math.cos(a)}" y2="${95 + (i % 5 ? 89 : 86) * Math.sin(a)}" stroke="#2E2D2A" stroke-width="2"/>`; }).join('')}</svg>
+      <div class="c"><b>${Math.round(lit / db.length * 100)}%</b><span>ONLINE</span><span>${lit} / ${db.length}</span></div>`;
+    $('leg').innerHTML = `<span class="a"><em>${n[2]}</em> awake</span><span class="s"><em>${n[1]}</em> stasis</span><span class="t"><em>${n[3]}</em> tarnished</span>`;
+    $('wings').innerHTML = WINGS.map((w, wi) => { const Q = P.filter(x => x.wi === wi), c = K.count(Q), pc = v => (v / Q.length * 100).toFixed(1);
+      return `<div class="wing"><span>${w}</span><span class="bar"><i class="a" style="width:${pc(c[2])}%"></i><i class="s" style="width:${pc(c[1])}%"></i><i class="t" style="width:${pc(c[3])}%"></i></span><span class="p">${Math.round(c[2] / Q.length * 100)}%</span></div>`; }).join('');
+    $('wings').style.cssText = 'display:grid;gap:7px';
+    if (hist.length > 1) {
+      const all = hist.concat(n[2]), lo = Math.min(...all), hi = Math.max(...all), sp = hi - lo || 1;
+      const pts = all.map((v, i) => `${(i / (all.length - 1) * 300).toFixed(1)},${(30 - (v - lo) / sp * 26).toFixed(1)}`).join(' ');
+      const dv = n[2] - hist[0];
+      $('spark').innerHTML = `<span>AWAKE ${all.length - 1} D</span><svg viewBox="0 0 300 34" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#D4FF2A" stroke-width="2.5"/></svg><span style="color:${dv < 0 ? '#FF2E6E' : '#D4FF2A'}">${dv >= 0 ? '+' : ''}${dv}</span>`;
+    }
+  }
+  await document.fonts.ready;
+  requestAnimationFrame(() => document.documentElement.classList.add('ready'));
+})();
+</script>
+</body>
+</html>

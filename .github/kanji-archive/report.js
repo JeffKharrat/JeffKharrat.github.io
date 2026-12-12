@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const REPO = path.resolve(__dirname, '../..'), KA = path.join(REPO, 'kanji-archive');
 const S = require(path.join(KA, 'anki-states.js'));
-const C = Object.assign({ syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
+const C = Object.assign({ studyPost: true, studyNext: 2, syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
   showBackToLearning: true, dailyReport: true, dailyCounts: true, dailyWings: true, dailyFrosting: true, dailyTarnishedList: true, dailyCardsReviewed: true,
   dailyCamera: true, maxKanjiListed: 12, botName: 'Unit 01 · Kanji Archive' }, (() => { try { return require('./discord-settings.js'); } catch (e) { console.warn('discord-settings.js could not be read, so the defaults are used:', e.message); return {}; } })());
 const SITE = 'https://jeffkharrat.github.io/kanji-archive/?guest';
@@ -20,13 +20,8 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: REPO, encodin
 const at = (rev, file) => { if (!rev || /^0+$/.test(rev)) return null; const t = git('show', `${rev}:kanji-archive/${file}`); try { return t ? JSON.parse(t) : null; } catch (e) { return null; } };
 const now = (file) => { try { return JSON.parse(fs.readFileSync(path.join(KA, file), 'utf8')); } catch (e) { return null; } };
 
-// every jōyō capsule's state, the way the archive shows it: Anki first, then kanji unlocked in the purge drill count as known
-function pods(snap, save, when) {
-  const live = S.valid(snap) ? S.compute(snap, when) : {}, ul = (save && save.unlocked) || {};
-  return DB.map(r => { const L = live[r[0]], s0 = L ? L.s : 0, own = !!ul[r[0]] && s0 === 0;
-    const over = L ? Math.max(0, ...L.w.filter(w => w[2] === 2).map(w => w[3])) : 0;
-    return { k: r[0], wi: r[1], en: (r[4] || '').split(',')[0].trim(), s: own ? 2 : s0, own, d: L ? L.d : -1, over }; });
-}
+const K = require(path.join(KA, 'study-pick.js'));
+const pods = (snap, save, when) => K.pods(DB, snap, save, when);
 const count = P => [0, 1, 2, 3].map(s => P.filter(p => p.s === s).length);
 const reviewed = (snap, since) => S.valid(snap) ? snap.cards.filter(c => c[4] * 1000 >= since).length : 0;
 
@@ -41,6 +36,34 @@ function changes(A, B) {   // A before, B after (same order)
 }
 const list = (ps, n = Math.max(1, C.maxKanjiListed | 0 || 12)) => ps.length ? ps.slice(0, n).map(p => p.k).join(' ') + (ps.length > n ? ` +${ps.length - n}` : '') : '';
 const jst = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Tokyo', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' JST';
+
+// the study part of the daily post: the day's weak kanji, its readings and meaning behind spoilers, and a few more "next up"
+const DICT = K.dictionary(DB);
+const sp = t => t ? `||${String(t).replace(/\|/g, '¦')}||` : '—';
+const wordLine = w => { const d = DICT.get(w.e) || DICT.get(w.e.replace(/する$/, '')); return `**${w.e}** ${d ? sp(`${d[0]} · ${d[1]}`) : ''}${w.lapses ? ` · forgotten ${w.lapses}×` : ''}`; };
+function study(snap, save, T) {
+  const { picks, weak } = K.pick(DB, snap, save, T, 1 + Math.min(5, Math.max(0, C.studyNext | 0)));
+  if (!picks.length) return [];
+  const read = r => `On ${sp(r[2])} · Kun ${sp(r[3])}`;
+  const p = picks[0], r = p.row;
+  const main = {
+    title: `今日の漢字 · ${p.k}`,
+    url: SITE,
+    description: [
+      `**${WINGS[r[1]]}** · ${r[6] ? r[6] + ' strokes · ' : ''}${weak} weak kanji in the deck, this one is #${p.rank}`,
+      '', `Meaning ${sp(r[4])}`, read(r), '',
+      '**Your words**', ...p.words.slice(0, 4).map(wordLine),
+      ...(() => { const mine = new Set(p.words.map(w => w.e)), ex = (r[9] || []).filter(e => !mine.has(e[0])).slice(0, 2);
+        return ex.length ? ['', '**More words**', ...ex.map(e => `**${e[0]}** ${sp(`${e[1]} · ${e[2]}`)}`)] : []; })(),
+    ].join('\n'),
+    color: p.state === 3 ? 0xFF2E6E : 0xD4FF2A,
+    image: { url: 'attachment://study.png' } };
+  const next = picks.slice(1).map((q, i) => ({
+    title: `Next up ${i + 1} · ${q.k}`,
+    description: [`${WINGS[q.row[1]]} · weak #${q.rank} · forgotten ${q.lapses}×`, `Meaning ${sp(q.row[4])}`, read(q.row), ...q.words.slice(0, 2).map(wordLine)].join('\n'),
+    color: 0x2E2D2A }));
+  return [main, ...next];
+}
 
 function build() {
   const snap = now('kanji-state.json'), save = now('errata-save.json'), T = Date.now();
@@ -85,34 +108,58 @@ function build() {
     if (C.dailyCardsReviewed) fields.push({ name: 'Cards reviewed in 24 h', value: String(reviewed(snap, since)), inline: true });
   }
   const hot = ch.tarnished.length > ch.restored.length + ch.woke.length;
+  const studyOn = MODE === 'daily' && C.studyPost !== false, S0 = studyOn ? study(snap, save, T) : [];
   const embed = {
-    title: MODE === 'daily' ? 'CRYO DECK 01 · DAILY STATUS' : 'CRYO DECK 01 · CAPSULE UPDATE',
+    title: MODE === 'daily' ? (S0.length ? 'CRYO DECK 01 · ARCHIVE STATUS' : 'CRYO DECK 01 · DAILY STATUS') : 'CRYO DECK 01 · CAPSULE UPDATE',
     url: SITE,
     description: (lines.length ? lines.join('\n') : 'No capsule changed state today.') + `\n\n${DB.length.toLocaleString('en')} capsules · ${n[0]} still dormant`,
     color: hot ? 0xFF2E6E : 0xD4FF2A,
     fields,
     footer: { text: `フルティガ Frutiger Industries · 漢字保管庫 · Anki sync ${snap && snap.exported ? jst(Date.parse(snap.exported)) : 'none yet'}` },
     timestamp: new Date(T).toISOString() };
-  return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), embeds: [embed] };
+  if (S0.length) embed.fields = fields.filter(f => !['Awake', 'Stasis', 'Tarnished', 'Wings awake'].includes(f.name));   // those are drawn in the study picture
+  return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), embeds: [...S0, embed], study: S0.length > 0, T };
 }
 
-// a still frame from the security camera: the archive's ?cctv view, served from this checkout, in headless Chromium
-async function frame() {
-  let chromium; try { ({ chromium } = require('playwright')); } catch (e) { return null; }
+// awake capsules at the end of each of the last few days, for the little graph in the study picture
+function history(days = 6, T = Date.now()) {
+  const out = [];
+  for (let d = days; d >= 1; d--) {
+    const rev = (git('rev-list', '-1', `--before=${new Date(T - d * S.DAY).toISOString()}`, 'HEAD') || '').trim();
+    const sn = at(rev, 'kanji-state.json'); if (!sn) continue;
+    out.push(K.count(pods(sn, at(rev, 'errata-save.json'), T - d * S.DAY))[2]);
+  }
+  return out;
+}
+
+// the pictures, taken in headless Chromium from this checkout: the study file (kanji-archive/study-card.html)
+// and a still frame from the security camera (the archive's ?cctv view)
+async function shots(want) {
+  let chromium; try { ({ chromium } = require('playwright')); } catch (e) { return {}; }
   const http = require('http'), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2' };
   const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(REPO, u.endsWith('/') ? u + 'index.html' : u);
     if (!f.startsWith(REPO) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}/kanji-archive/`, out = {};
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
-    const p = await b.newPage({ viewport: { width: 960, height: 540 } });
-    await p.goto(`http://127.0.0.1:${srv.address().port}/kanji-archive/?cctv`, { waitUntil: 'load' });
-    await p.waitForFunction(() => document.documentElement.classList.contains('live'), null, { timeout: 60000 });
-    await p.waitForTimeout(9000);   // let Unit 01 walk into its patrol
-    return await p.screenshot({ type: 'png' });
-  } catch (e) { console.warn('no camera frame:', e.message); return null; }
-  finally { await b.close(); srv.close(); }
+    if (want.study) try {
+      const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
+      await p.goto(base + 'study-card.html#' + new URLSearchParams({ t: String(want.T), h: history(6, want.T).join(',') }), { waitUntil: 'load' });
+      await p.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 30000 });
+      out.study = await p.locator('#card').screenshot({ type: 'png' });
+      await p.close();
+    } catch (e) { console.warn('no study picture:', e.message); }
+    if (want.cam) try {
+      const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+      await p.goto(base + '?cctv', { waitUntil: 'load' });
+      await p.waitForFunction(() => document.documentElement.classList.contains('live'), null, { timeout: 60000 });
+      await p.waitForTimeout(9000);   // let Unit 01 walk into its patrol
+      out.cam = await p.screenshot({ type: 'png' });
+    } catch (e) { console.warn('no camera frame:', e.message); }
+  } finally { await b.close(); srv.close(); }
+  return out;
 }
 
 (async () => {
@@ -120,12 +167,15 @@ async function frame() {
   if (MODE !== 'push' && !C.dailyReport && process.env.MANUAL !== '1') { console.log('The daily report is off in discord-settings.js: nothing posted.'); return; }
   const msg = build();
   if (!msg) { console.log('No capsule changed state: nothing posted.'); return; }
-  const png = MODE === 'daily' && C.dailyCamera && process.env.FRAME !== '0' ? await frame() : null;
-  if (png) msg.embeds[0].image = { url: 'attachment://cam01.png' };
-  if (DRY) { console.log(JSON.stringify(msg, null, 1)); if (png) fs.writeFileSync(path.join(REPO, 'cam01.png'), png), console.log('frame: cam01.png'); if (!HOOK) console.log('(DISCORD_WEBHOOK_URL is not set, so nothing was sent)'); return; }
+  const { study: isStudy, T } = msg; delete msg.study; delete msg.T;
+  const pics = MODE === 'daily' && process.env.FRAME !== '0' ? await shots({ study: isStudy, cam: !!C.dailyCamera, T }) : {};
+  const last = msg.embeds[msg.embeds.length - 1], files = [];
+  if (isStudy) { if (pics.study) files.push(['study.png', pics.study]); else delete msg.embeds[0].image; }
+  if (pics.cam) { files.push(['cam01.png', pics.cam]); if (isStudy) last.thumbnail = { url: 'attachment://cam01.png' }; else last.image = { url: 'attachment://cam01.png' }; }
+  if (DRY) { console.log(JSON.stringify(msg, null, 1)); for (const [n, b] of files) fs.writeFileSync(path.join(REPO, n), b), console.log('picture:', n); if (!HOOK) console.log('(DISCORD_WEBHOOK_URL is not set, so nothing was sent)'); return; }
   const form = new FormData();
   form.append('payload_json', JSON.stringify(msg));
-  if (png) form.append('files[0]', new Blob([png], { type: 'image/png' }), 'cam01.png');
+  files.forEach(([n, b], i) => form.append(`files[${i}]`, new Blob([b], { type: 'image/png' }), n));
   const r = await fetch(HOOK + (HOOK.includes('?') ? '&' : '?') + 'wait=true', { method: 'POST', body: form });
   if (!r.ok) { console.error('Discord answered', r.status, (await r.text()).slice(0, 300)); process.exit(1); }
   console.log('Posted to Discord.');
