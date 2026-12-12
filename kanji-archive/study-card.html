@@ -46,6 +46,7 @@ body{width:1200px;height:630px;overflow:hidden;color:var(--ink);font:400 22px/1.
 .pips{display:flex;gap:4px}.pips i{width:10px;height:10px;border-radius:50%;background:var(--ghost);border:1px solid var(--line)}
 .pips i.on{background:var(--hot);border-color:var(--hot)}
 .w.ok .pips i.on{background:var(--rust);border-color:var(--rust)}
+.w.ex{border-style:dashed;background:transparent}.w.ex b{color:var(--dim);font-size:34px}.w.ex .lp{font-size:15px}
 .hud{display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:center;padding-top:18px;border-top:1px solid var(--line)}
 .ring{position:relative;width:190px;height:190px}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -53,7 +54,7 @@ body{width:1200px;height:630px;overflow:hidden;color:var(--ink);font:400 22px/1.
 .ring .c b{font:800 40px/1 Tektur,sans-serif;color:var(--acid)}
 .ring .c span{font-size:14px;color:var(--dim);letter-spacing:.12em}
 .side{display:grid;gap:12px}
-.leg{display:flex;gap:18px;font-size:17px}.leg span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;background:currentColor}
+.leg{display:flex;gap:16px;font-size:16px;white-space:nowrap}.leg span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;background:currentColor}
 .leg .a{color:var(--acid)}.leg .s{color:var(--ice)}.leg .t{color:var(--rust)}
 .leg em{font-style:normal;color:var(--ink)}
 .wing{display:grid;grid-template-columns:42px 1fr 56px;align-items:center;gap:10px;font-size:17px}
@@ -112,8 +113,11 @@ body{width:1200px;height:630px;overflow:hidden;color:var(--ink);font:400 22px/1.
       $('rank').textContent = '#' + p.rank;
       const lvl = Math.max(1, Math.min(5, Math.ceil(p.score / 4)));
       $('meter').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= lvl ? 'on' : ''}"></i>`).join('');
-      $('words').innerHTML = p.words.slice(0, 3).map(w => `<div class="w${w.lapses ? '' : ' ok'}"><b>${esc(w.e)}</b><span class="lp"><span class="pips">${
-        Array.from({ length: 8 }, (_, i) => `<i class="${i < w.lapses ? 'on' : ''}"></i>`).join('')}</span><span>${w.lapses ? 'forgotten ' + w.lapses + '×' : 'no lapses'} · ${w.iv} d</span></span></div>`).join('');
+      const mine = p.words.slice(0, 3), seen = new Set(mine.map(w => w.e));
+      const extra = (p.row[9] || []).filter(e => !seen.has(e[0])).slice(0, 3 - mine.length);   // not enough words of yours: dictionary words fill the rest
+      $('words').innerHTML = mine.map(w => `<div class="w${w.lapses ? '' : ' ok'}"><b>${esc(w.e)}</b><span class="lp"><span class="pips">${
+        Array.from({ length: 8 }, (_, i) => `<i class="${i < w.lapses ? 'on' : ''}"></i>`).join('')}</span><span>${w.lapses ? 'forgotten ' + w.lapses + '×' : 'no lapses'} · ${w.iv} d interval</span></span></div>`).join('')
+        + extra.map(e => `<div class="w ex"><b>${esc(e[0])}</b><span class="lp"><span>not in your deck</span><span>dictionary</span></span></div>`).join('');
     } else $('words').innerHTML = '<p class="none">No weak kanji today. Every capsule is holding.</p>';
     // archive ring: the lit capsules, awake / stasis / tarnished
     const lit = n[1] + n[2] + n[3], C = 2 * Math.PI * 80; let off = 0;
