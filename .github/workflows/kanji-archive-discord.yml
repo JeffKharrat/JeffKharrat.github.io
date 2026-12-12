@@ -2,6 +2,7 @@
 # Setup (once): in Discord, channel settings › Integrations › Webhooks › New Webhook, copy its URL. Then on GitHub,
 # this repo › Settings › Secrets and variables › Actions › New repository secret, name DISCORD_WEBHOOK_URL, paste the URL.
 # The URL lives only in that secret; nothing here or in the site's files contains it.
+# What the posts say, and which ones go out: .github/kanji-archive/discord-settings.js
 name: Kanji Archive to Discord
 
 on:
@@ -11,7 +12,9 @@ on:
       - kanji-archive/kanji-state.json
       - kanji-archive/errata-save.json
   schedule:
-    - cron: '0 13 * * *'      # daily status report at 22:00 Tokyo time
+    # daily status report at 22:00 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
+    # '0 13 * * *' = 22:00, '0 12 * * *' = 21:00, '30 23 * * *' = 08:30 the next morning in Tokyo. GitHub can run it a few minutes late.
+    - cron: '0 13 * * *'
   workflow_dispatch:          # Actions tab › Kanji Archive to Discord › Run workflow: a report right now
 
 permissions:
@@ -47,4 +50,5 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           MODE: ${{ github.event_name == 'push' && 'push' || 'daily' }}
           BEFORE: ${{ github.event.before }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         run: node .github/kanji-archive/report.js

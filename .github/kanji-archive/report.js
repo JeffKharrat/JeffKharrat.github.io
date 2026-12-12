@@ -7,6 +7,9 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const REPO = path.resolve(__dirname, '../..'), KA = path.join(REPO, 'kanji-archive');
 const S = require(path.join(KA, 'anki-states.js'));
+const C = Object.assign({ syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
+  showBackToLearning: true, dailyReport: true, dailyCounts: true, dailyWings: true, dailyFrosting: true, dailyTarnishedList: true, dailyCardsReviewed: true,
+  dailyCamera: true, maxKanjiListed: 12, botName: 'Unit 01 · Kanji Archive' }, (() => { try { return require('./discord-settings.js'); } catch (e) { console.warn('discord-settings.js could not be read, so the defaults are used:', e.message); return {}; } })());
 const SITE = 'https://jeffkharrat.github.io/kanji-archive/?guest';
 const WINGS = ['N5', 'N4', 'N3', 'N2', 'N1'];
 const NAME = ['Dormant', 'Stasis', 'Awake', 'Tarnished'];
@@ -36,7 +39,7 @@ function changes(A, B) {   // A before, B after (same order)
     else if (b.s < a.s) ch.slipped.push(b); });
   return ch;
 }
-const list = (ps, n = 12) => ps.length ? ps.slice(0, n).map(p => p.k).join(' ') + (ps.length > n ? ` +${ps.length - n}` : '') : '';
+const list = (ps, n = Math.max(1, C.maxKanjiListed | 0 || 12)) => ps.length ? ps.slice(0, n).map(p => p.k).join(' ') + (ps.length > n ? ` +${ps.length - n}` : '') : '';
 const jst = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Tokyo', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' JST';
 
 function build() {
@@ -54,8 +57,11 @@ function build() {
     prevT = T - S.DAY; since = prevT;
   }
   const B = pods(snap, save, T), A = prevSnap || prevSave ? pods(prevSnap || snap, prevSave || save, prevT) : B;
-  const n = count(B), was = count(A), ch = changes(A, B), moved = ch.woke.length + ch.restored.length + ch.tarnished.length + ch.started.length + ch.slipped.length;
-  if (MODE === 'push' && !moved) return null;   // a sync that changed no capsule: nothing to say
+  const n = count(B), was = count(A), ch = changes(A, B);
+  if (!C.showRestored) ch.restored = []; if (!C.showAwake) ch.woke = []; if (!C.showNewStasis) ch.started = [];
+  if (!C.showTarnished) ch.tarnished = []; if (!C.showBackToLearning) ch.slipped = [];
+  const moved = ch.woke.length + ch.restored.length + ch.tarnished.length + ch.started.length + ch.slipped.length;
+  if (MODE === 'push' && (!moved || moved < (C.syncMinChanges | 0))) return null;   // a sync that changed no capsule (or too few): nothing to say
 
   const lines = [];
   if (ch.restored.length) lines.push(`🧊→✅ **Restored ${ch.restored.length}** · ${list(ch.restored)}`);
@@ -64,19 +70,19 @@ function build() {
   if (ch.tarnished.length) lines.push(`🟧 **Tarnished ${ch.tarnished.length}** · ${list(ch.tarnished)}`);
   if (ch.slipped.length) lines.push(`↘️ **Back to learning ${ch.slipped.length}** · ${list(ch.slipped)}`);
   const delta = i => { const d = n[i] - was[i]; return d ? ` (${d > 0 ? '+' : ''}${d})` : ''; };
-  const fields = [
+  const fields = (MODE === 'daily' ? C.dailyCounts : C.syncCounts) === false ? [] : [
     { name: 'Awake', value: `**${n[2]}**${delta(2)}`, inline: true },
     { name: 'Stasis', value: `**${n[1]}**${delta(1)}`, inline: true },
     { name: 'Tarnished', value: `**${n[3]}**${delta(3)}`, inline: true } ];
   if (MODE === 'daily') {
     const wing = WINGS.map((w, wi) => { const P = B.filter(p => p.wi === wi); return `${w} ${Math.round(P.filter(p => p.s === 2).length / P.length * 100)}%`; }).join(' · ');
-    fields.push({ name: 'Wings awake', value: wing, inline: false });
+    if (C.dailyWings) fields.push({ name: 'Wings awake', value: wing, inline: false });
     // awake capsules whose cards are getting overdue: they frost over at 7 days
     const risk = B.filter(p => p.s === 2 && !p.own && p.over >= 3).sort((a, b) => b.over - a.over);
-    if (risk.length) fields.push({ name: `Frosting over (${risk.length})`, value: risk.slice(0, 10).map(p => `${p.k} ${7 - p.over} d`).join(' · ') + (risk.length > 10 ? ' …' : ''), inline: false });
+    if (C.dailyFrosting && risk.length) fields.push({ name: `Frosting over (${risk.length})`, value: risk.slice(0, 10).map(p => `${p.k} ${7 - p.over} d`).join(' · ') + (risk.length > 10 ? ' …' : ''), inline: false });
     const old = B.filter(p => p.s === 3).sort((a, b) => b.d - a.d);
-    if (old.length) fields.push({ name: `Tarnished capsules (${old.length})`, value: list(old, 15), inline: false });
-    fields.push({ name: 'Cards reviewed in 24 h', value: String(reviewed(snap, since)), inline: true });
+    if (C.dailyTarnishedList && old.length) fields.push({ name: `Tarnished capsules (${old.length})`, value: list(old, 15), inline: false });
+    if (C.dailyCardsReviewed) fields.push({ name: 'Cards reviewed in 24 h', value: String(reviewed(snap, since)), inline: true });
   }
   const hot = ch.tarnished.length > ch.restored.length + ch.woke.length;
   const embed = {
@@ -87,7 +93,7 @@ function build() {
     fields,
     footer: { text: `フルティガ Frutiger Industries · 漢字保管庫 · Anki sync ${snap && snap.exported ? jst(Date.parse(snap.exported)) : 'none yet'}` },
     timestamp: new Date(T).toISOString() };
-  return { username: 'Unit 01 · Kanji Archive', embeds: [embed] };
+  return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), embeds: [embed] };
 }
 
 // a still frame from the security camera: the archive's ?cctv view, served from this checkout, in headless Chromium
@@ -110,9 +116,11 @@ async function frame() {
 }
 
 (async () => {
+  if (MODE === 'push' && !C.syncPosts) { console.log('Sync posts are off in discord-settings.js: nothing posted.'); return; }
+  if (MODE !== 'push' && !C.dailyReport && process.env.MANUAL !== '1') { console.log('The daily report is off in discord-settings.js: nothing posted.'); return; }
   const msg = build();
   if (!msg) { console.log('No capsule changed state: nothing posted.'); return; }
-  const png = MODE === 'daily' && process.env.FRAME !== '0' ? await frame() : null;
+  const png = MODE === 'daily' && C.dailyCamera && process.env.FRAME !== '0' ? await frame() : null;
   if (png) msg.embeds[0].image = { url: 'attachment://cam01.png' };
   if (DRY) { console.log(JSON.stringify(msg, null, 1)); if (png) fs.writeFileSync(path.join(REPO, 'cam01.png'), png), console.log('frame: cam01.png'); if (!HOOK) console.log('(DISCORD_WEBHOOK_URL is not set, so nothing was sent)'); return; }
   const form = new FormData();

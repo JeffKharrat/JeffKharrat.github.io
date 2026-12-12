@@ -351,8 +351,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .kwin .tile{width:100%;border-bottom:1px solid var(--line)}
 .kw-c{display:grid;gap:.55rem;align-content:start;padding:1rem .9rem 1.1rem}
 .kw-c > span{font-size:.8125rem;line-height:1.5;color:var(--ink-2)}
-/* CAM 01: the Kanji Archive's security camera, live from the corridor (kanji-archive/?cctv), loaded only while on screen */
-.cam{position:relative;display:grid;margin-top:1.4rem;border:1px solid var(--line);background:var(--ground)}
+/* CAM 01, under the Kanji Archive card (desktop only): the Kanji Archive's security camera, live from the corridor (kanji-archive/?cctv), loaded only while on screen */
+.cam{position:relative;display:none;border:1px solid var(--line);background:var(--ground)}
 .cam:hover,.cam:focus-within{border-color:var(--accent)}
 .cam-v{position:relative;display:block;aspect-ratio:16/9;background:#060606;overflow:hidden}
 .cam-v iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
@@ -384,6 +384,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .hud-m{font-size:1.5rem}
   .ph{left:auto;right:var(--pad);bottom:auto;top:5.9rem}
   .side{grid-column:4;grid-row:1}
+  .cam{display:grid}
   .strip{grid-column:1/5;grid-row:2;grid-template-columns:repeat(4,1fr)}
   .strip li:nth-of-type(n){min-height:8.5rem;border-bottom:0;border-right:1px solid var(--line)}
   .strip li:nth-of-type(n):last-child{border-right:0}
@@ -998,6 +999,12 @@ body[data-view="page"] .lore--bg{display:none}
             <span class="kw-c"><b class="rwin-t" id="kw-t" data-i18n="kw.t">Kanji Archive</b><span data-i18n="kw.d">A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.</span></span>
             <span class="rwin-f"><span data-i18n="kw.k">Japanese study</span><span class="go"><span data-i18n="kw.go">Enter the archive</span><span aria-hidden="true">&rarr;</span></span></span>
           </a>
+          <div class="cam" id="cam01">
+            <span class="rwin-h"><span><span data-i18n="cam.head">Kanji Archive</span> · CAM 01</span><span class="rwin-live"><i></i><span data-i18n="cam.live">Live</span></span></span>
+            <span class="cam-v"><iframe data-src="kanji-archive/?cctv" title="Kanji Archive security camera: the maintenance robot on its rounds" tabindex="-1" aria-hidden="true"></iframe></span>
+            <span class="cam-d" data-i18n="cam.d">Unit 01 on its rounds. The capsules change with my Anki reviews.</span>
+            <a class="cam-a" href="kanji-archive/" aria-label="Enter the Kanji Archive" data-i18n-aria="kw.go"></a>
+          </div>
         </div>
 
         <div class="strip">
@@ -1038,12 +1045,6 @@ body[data-view="page"] .lore--bg{display:none}
             <h2 class="label" id="latest-h" data-i18n="more.title">More work</h2>
             <div class="cards" id="latest-cards"></div>
             <a class="btn btn--line" href="#work" data-route="work" data-glitch><span class="t" data-i18n="latest.all">See all work</span></a>
-            <div class="cam" id="cam01">
-              <span class="rwin-h"><span><span data-i18n="cam.head">Kanji Archive</span> · CAM 01</span><span class="rwin-live"><i></i><span data-i18n="cam.live">Live</span></span></span>
-              <span class="cam-v"><iframe data-src="kanji-archive/?cctv" title="Kanji Archive security camera: the maintenance robot on its rounds" tabindex="-1" aria-hidden="true"></iframe></span>
-              <span class="cam-d" data-i18n="cam.d">Unit 01 on its rounds. The capsules change with my Anki reviews.</span>
-              <a class="cam-a" href="kanji-archive/" aria-label="Enter the Kanji Archive" data-i18n-aria="kw.go"></a>
-            </div>
           </div>
         </section>
       </div>
@@ -1216,8 +1217,10 @@ body[data-view="page"] .lore--bg{display:none}
   const box = document.getElementById('cam01'), fr = box && box.querySelector('iframe');
   if (!fr || !('IntersectionObserver' in window)) return;
   const wide = matchMedia('(min-width:64rem)'); let off = 0;
-  const play = () => { clearTimeout(off); if (wide.matches && !fr.src) fr.src = fr.dataset.src; };
-  const stop = () => { clearTimeout(off); off = setTimeout(() => fr.removeAttribute('src'), 6000); };   // a short scroll past keeps the feed
+  let ready = document.readyState === 'complete', want = 0;   // near the top of the page now, so it waits for the page itself to finish loading
+  if (!ready) addEventListener('load', () => setTimeout(() => { ready = true; if (want) play(); }, 1200), { once: true });
+  const play = () => { clearTimeout(off); want = 1; if (ready && wide.matches && !fr.src) fr.src = fr.dataset.src; };
+  const stop = () => { clearTimeout(off); want = 0; off = setTimeout(() => fr.removeAttribute('src'), 6000); };   // a short scroll past keeps the feed
   new IntersectionObserver(([e]) => e.isIntersecting && !document.hidden ? play() : stop(), { rootMargin: '200px 0px' }).observe(box);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(off); fr.removeAttribute('src'); } else if (box.getBoundingClientRect().top < innerHeight + 200 && box.getBoundingClientRect().bottom > -200) play(); });
   wide.addEventListener('change', () => wide.matches ? null : fr.removeAttribute('src'));
