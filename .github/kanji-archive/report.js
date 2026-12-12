@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const REPO = path.resolve(__dirname, '../..'), KA = path.join(REPO, 'kanji-archive');
 const S = require(path.join(KA, 'anki-states.js'));
-const C = Object.assign({ studyPost: true, studyNext: 2, studyAnimated: false, syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
+const C = Object.assign({ studyPost: true, studyNext: 2, studyAnimated: true, syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
   showBackToLearning: true, dailyReport: true, dailyCounts: true, dailyWings: true, dailyFrosting: true, dailyTarnishedList: true, dailyCardsReviewed: true,
   dailyCamera: true, maxKanjiListed: 12, botName: 'Unit 01 · Kanji Archive' }, (() => { try { return require('./discord-settings.js'); } catch (e) { console.warn('discord-settings.js could not be read, so the defaults are used:', e.message); return {}; } })());
 const SITE = 'https://jeffkharrat.github.io/kanji-archive/?guest';

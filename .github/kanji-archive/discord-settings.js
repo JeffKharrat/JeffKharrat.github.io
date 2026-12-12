@@ -18,7 +18,7 @@ module.exports = {
 
   // ── The daily kanji study post (part of the daily report) ──────────────────────────────
   studyPost: true,          // lead the daily report with a weak kanji: big picture, readings and words behind spoilers
-  studyAnimated: false,     // true: the study picture boots up as an animated GIF (kanji glitches in, graphs fill); about 30 s more on GitHub
+  studyAnimated: true,      // true: the study picture boots up as an animated GIF (kanji glitches in, graphs fill); about 30 s more on GitHub
   studyNext: 2,             // how many more weak kanji come under it as "Next up" (0 to 5)
 
   // ── The daily report ──────────────────────────────────────────────────────────────────
