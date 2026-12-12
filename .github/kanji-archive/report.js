@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const REPO = path.resolve(__dirname, '../..'), KA = path.join(REPO, 'kanji-archive');
 const S = require(path.join(KA, 'anki-states.js'));
-const C = Object.assign({ studyPost: true, studyNext: 2, syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
+const C = Object.assign({ studyPost: true, studyNext: 2, studyAnimated: false, syncPosts: true, syncMinChanges: 1, syncCounts: true, showRestored: true, showAwake: true, showNewStasis: true, showTarnished: true,
   showBackToLearning: true, dailyReport: true, dailyCounts: true, dailyWings: true, dailyFrosting: true, dailyTarnishedList: true, dailyCardsReviewed: true,
   dailyCamera: true, maxKanjiListed: 12, botName: 'Unit 01 · Kanji Archive' }, (() => { try { return require('./discord-settings.js'); } catch (e) { console.warn('discord-settings.js could not be read, so the defaults are used:', e.message); return {}; } })());
 const SITE = 'https://jeffkharrat.github.io/kanji-archive/?guest';
@@ -133,6 +133,27 @@ function history(days = 6, T = Date.now()) {
   return out;
 }
 
+// the animated study picture: study-card.html#anim boots up in 2.4 s and a scan line passes; each frame is set by hand
+// (every animation paused at that moment), so the GIF is the same however slow the runner is. ffmpeg comes with GitHub's Ubuntu runners.
+async function animate(p, base, want) {
+  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'study-')), FPS = 15, N = 60;
+  await p.goto('about:blank');
+  await p.goto(base + 'study-card.html#' + new URLSearchParams({ t: String(want.T), h: history(6, want.T).join(','), anim: '1' }), { waitUntil: 'load' });
+  await p.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 30000 });
+  await p.evaluate(() => document.getAnimations().forEach(a => a.pause()));
+  for (let i = 0; i < N; i++) {
+    await p.evaluate(t => document.getAnimations().forEach(a => { a.currentTime = t; }), i * 1000 / FPS);
+    await p.locator('#card').screenshot({ path: path.join(dir, `f${String(i).padStart(3, '0')}.png`) });
+  }
+  const gif = path.join(dir, 'study.gif');   // 800 px wide, 96 colours, the last frame held 3 s: about 0.6 MB
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, 'f%03d.png'), '-vf',
+    'tpad=stop_mode=clone:stop_duration=3,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+    '-loop', '0', gif], { stdio: 'inherit' });
+  const buf = fs.readFileSync(gif); fs.rmSync(dir, { recursive: true, force: true });
+  if (buf.length > 8 << 20) throw new Error('the GIF is over 8 MB');
+  return buf;
+}
+
 // the pictures, taken in headless Chromium from this checkout: the study file (kanji-archive/study-card.html)
 // and a still frame from the security camera (the archive's ?cctv view)
 async function shots(want) {
@@ -150,6 +171,7 @@ async function shots(want) {
       await p.goto(base + 'study-card.html#' + new URLSearchParams({ t: String(want.T), h: history(6, want.T).join(',') }), { waitUntil: 'load' });
       await p.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 30000 });
       out.study = await p.locator('#card').screenshot({ type: 'png' });
+      if (want.anim) try { out.gif = await animate(p, base, want); } catch (e) { console.warn('no animated study picture, the still one is used:', e.message); }
       await p.close();
     } catch (e) { console.warn('no study picture:', e.message); }
     if (want.cam) try {
@@ -169,14 +191,14 @@ async function shots(want) {
   const msg = build();
   if (!msg) { console.log('No capsule changed state: nothing posted.'); return; }
   const { study: isStudy, T } = msg; delete msg.study; delete msg.T;
-  const pics = MODE === 'daily' && process.env.FRAME !== '0' ? await shots({ study: isStudy, cam: !!C.dailyCamera, T }) : {};
+  const pics = MODE === 'daily' && process.env.FRAME !== '0' ? await shots({ study: isStudy, anim: !!C.studyAnimated, cam: !!C.dailyCamera, T }) : {};
   const last = msg.embeds[msg.embeds.length - 1], files = [];
-  if (isStudy) { if (pics.study) files.push(['study.png', pics.study]); else delete msg.embeds[0].image; }
+  if (isStudy) { if (pics.gif) { files.push(['study.gif', pics.gif]); msg.embeds[0].image = { url: 'attachment://study.gif' }; } else if (pics.study) files.push(['study.png', pics.study]); else delete msg.embeds[0].image; }
   if (pics.cam) { files.push(['cam01.png', pics.cam]); if (isStudy) last.thumbnail = { url: 'attachment://cam01.png' }; else last.image = { url: 'attachment://cam01.png' }; }
   if (DRY) { console.log(JSON.stringify(msg, null, 1)); for (const [n, b] of files) fs.writeFileSync(path.join(REPO, n), b), console.log('picture:', n); if (!HOOK) console.log('(DISCORD_WEBHOOK_URL is not set, so nothing was sent)'); return; }
   const form = new FormData();
   form.append('payload_json', JSON.stringify(msg));
-  files.forEach(([n, b], i) => form.append(`files[${i}]`, new Blob([b], { type: 'image/png' }), n));
+  files.forEach(([n, b], i) => form.append(`files[${i}]`, new Blob([b], { type: n.endsWith('.gif') ? 'image/gif' : 'image/png' }), n));
   const r = await fetch(HOOK + (HOOK.includes('?') ? '&' : '?') + 'wait=true', { method: 'POST', body: form });
   if (!r.ok) { console.error('Discord answered', r.status, (await r.text()).slice(0, 300)); process.exit(1); }
   console.log('Posted to Discord.');
