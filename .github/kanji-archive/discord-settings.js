@@ -16,19 +16,18 @@ module.exports = {
   showTarnished: true,      // an awake capsule that frosted over (overdue or a lapse)
   showBackToLearning: true, // a capsule that went back a step
 
-  // ── The daily kanji study post (part of the daily report) ──────────────────────────────
-  studyPost: true,          // lead the daily report with a weak kanji: big picture, readings and words behind spoilers
-  studyAnimated: true,      // true: the study picture boots up as an animated GIF (kanji glitches in, graphs fill); about 30 s more on GitHub
-  studyNext: 2,             // how many more weak kanji come under it as "Next up" (0 to 5)
+  // ── The kanji study post (every 12 hours) ─────────────────────────────────────────────
+  studyPost: true,          // the report is the study picture alone: a weak kanji, its readings, meanings and words, and the archive graphs
+  studyAnimated: true,      // true: a looping GIF with idle effects (scan line, glow, a short glitch); false: a still picture
 
-  // ── The daily report ──────────────────────────────────────────────────────────────────
+  // ── The text report, used only when studyPost is false ──────────────────────────────────
   dailyReport: true,        // the report every 12 hours
-  dailyCounts: true,        // Awake / Stasis / Tarnished totals (drawn as graphs in the study picture when studyPost is on)
-  dailyWings: true,         // how much of N5, N4, N3, N2 and N1 is awake (also in the study picture)
+  dailyCounts: true,        // Awake / Stasis / Tarnished totals
+  dailyWings: true,         // how much of N5, N4, N3, N2 and N1 is awake
   dailyFrosting: true,      // awake capsules that will tarnish soon if you don't review them
   dailyTarnishedList: true, // every capsule that is tarnished right now
   dailyCardsReviewed: true, // how many Anki cards you reviewed in the last 12 hours
-  dailyCamera: true,        // a still frame from CAM 01 (small, in the archive status part, when studyPost is on)
+  dailyCamera: true,        // a still frame from CAM 01
 
   // ── Looks ─────────────────────────────────────────────────────────────────────────────
   maxKanjiListed: 12,       // how many kanji a line lists before "+ the rest"

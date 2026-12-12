@@ -119,7 +119,9 @@ function build() {
     footer: { text: `フルティガ Frutiger Industries · 漢字保管庫 · Anki sync ${snap && snap.exported ? jst(Date.parse(snap.exported)) : 'none yet'}` },
     timestamp: new Date(T).toISOString() };
   if (S0.length) embed.fields = fields.filter(f => !['Awake', 'Stasis', 'Tarnished', 'Wings awake'].includes(f.name));   // those are drawn in the study picture
-  return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), embeds: [...S0, embed], study: S0.length > 0, T };
+  // the study post is the picture alone: no text, no embeds (everything is drawn in it)
+  if (S0.length) return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), study: true, T };
+  return { username: String(C.botName || 'Unit 01 · Kanji Archive').slice(0, 80), embeds: [...S0, embed], study: false, T };
 }
 
 // awake capsules at the end of each of the last few days, for the little graph in the study picture
@@ -133,10 +135,11 @@ function history(days = 6, T = Date.now()) {
   return out;
 }
 
-// the animated study picture: study-card.html#anim boots up in 2.4 s and a scan line passes; each frame is set by hand
-// (every animation paused at that moment), so the GIF is the same however slow the runner is. ffmpeg comes with GitHub's Ubuntu runners.
+// the animated study picture: study-card.html#anim shows everything from the first frame and loops idle effects only
+// (scan line, glow, a short glitch, the ring sweep), 4 s long. Each frame is set by hand (every animation paused at that moment),
+// so the GIF loops without a jump however slow the runner is. ffmpeg is installed by the workflow.
 async function animate(p, base, want) {
-  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'study-')), FPS = 15, N = 60;
+  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'study-')), FPS = 12, N = 48;
   await p.goto('about:blank');
   await p.goto(base + 'study-card.html#' + new URLSearchParams({ t: String(want.T), h: history(6, want.T).join(','), anim: '1' }), { waitUntil: 'load' });
   await p.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 30000 });
@@ -145,9 +148,9 @@ async function animate(p, base, want) {
     await p.evaluate(t => document.getAnimations().forEach(a => { a.currentTime = t; }), i * 1000 / FPS);
     await p.locator('#card').screenshot({ path: path.join(dir, `f${String(i).padStart(3, '0')}.png`) });
   }
-  const gif = path.join(dir, 'study.gif');   // 800 px wide, 96 colours, the last frame held 3 s: about 0.6 MB
+  const gif = path.join(dir, 'study.gif');   // 960 px wide, 128 colours, loops forever
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, 'f%03d.png'), '-vf',
-    'tpad=stop_mode=clone:stop_duration=3,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+    'scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
     '-loop', '0', gif], { stdio: 'inherit' });
   const buf = fs.readFileSync(gif); fs.rmSync(dir, { recursive: true, force: true });
   if (buf.length > 8 << 20) throw new Error('the GIF is over 8 MB');
@@ -167,7 +170,7 @@ async function shots(want) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
     if (want.study) try {
-      const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
+      const p = await b.newPage({ viewport: { width: 1200, height: 800 } });
       await p.goto(base + 'study-card.html#' + new URLSearchParams({ t: String(want.T), h: history(6, want.T).join(',') }), { waitUntil: 'load' });
       await p.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 30000 });
       out.study = await p.locator('#card').screenshot({ type: 'png' });
@@ -191,10 +194,12 @@ async function shots(want) {
   const msg = build();
   if (!msg) { console.log('No capsule changed state: nothing posted.'); return; }
   const { study: isStudy, T } = msg; delete msg.study; delete msg.T;
-  const pics = MODE === 'daily' && process.env.FRAME !== '0' ? await shots({ study: isStudy, anim: !!C.studyAnimated, cam: !!C.dailyCamera, T }) : {};
-  const last = msg.embeds[msg.embeds.length - 1], files = [];
-  if (isStudy) { if (pics.gif) { files.push(['study.gif', pics.gif]); msg.embeds[0].image = { url: 'attachment://study.gif' }; } else if (pics.study) files.push(['study.png', pics.study]); else delete msg.embeds[0].image; }
-  if (pics.cam) { files.push(['cam01.png', pics.cam]); if (isStudy) last.thumbnail = { url: 'attachment://cam01.png' }; else last.image = { url: 'attachment://cam01.png' }; }
+  const pics = MODE === 'daily' && process.env.FRAME !== '0' ? await shots({ study: isStudy, anim: isStudy && !!C.studyAnimated, cam: !isStudy && !!C.dailyCamera, T }) : {};
+  const files = [];
+  if (isStudy) {
+    if (pics.gif) files.push(['study.gif', pics.gif]); else if (pics.study) files.push(['study.png', pics.study]);
+    else { console.error('The study picture could not be made: nothing posted.'); process.exit(1); }
+  } else if (pics.cam) { files.push(['cam01.png', pics.cam]); msg.embeds[msg.embeds.length - 1].image = { url: 'attachment://cam01.png' }; }
   if (DRY) { console.log(JSON.stringify(msg, null, 1)); for (const [n, b] of files) fs.writeFileSync(path.join(REPO, n), b), console.log('picture:', n); if (!HOOK) console.log('(DISCORD_WEBHOOK_URL is not set, so nothing was sent)'); return; }
   const form = new FormData();
   form.append('payload_json', JSON.stringify(msg));
