@@ -12,9 +12,9 @@ on:
       - kanji-archive/kanji-state.json
       - kanji-archive/errata-save.json
   schedule:
-    # daily status report at 22:00 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
-    # '0 13 * * *' = 22:00, '0 12 * * *' = 21:00, '30 23 * * *' = 08:30 the next morning in Tokyo. GitHub can run it a few minutes late.
-    - cron: '0 13 * * *'
+    # the study post and status report every 12 hours, at 10:00 and 22:00 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
+    # '0 1,13 * * *' = 10:00 and 22:00, '0 0,12 * * *' = 09:00 and 21:00, '0 13 * * *' = 22:00 only. GitHub can run it a few minutes late.
+    - cron: '0 1,13 * * *'
   workflow_dispatch:          # Actions tab › Kanji Archive to Discord › Run workflow: a report right now
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 300      # enough history to compare with the last push and with 24 hours ago
+          fetch-depth: 300      # enough history to compare with the last push and with the days before
 
       - uses: actions/setup-node@v4
         with:

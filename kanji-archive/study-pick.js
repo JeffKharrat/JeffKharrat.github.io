@@ -6,8 +6,8 @@
      2 per lapse (times forgotten) · 3 if the card is relearning now · 1.5 if it is still in learning
      + how overdue it is (in intervals, at most 3) + how far its interval fell from its best one (0 to 1)
    and the sum is divided by √(number of words), so one badly forgotten word counts more than many fine ones.
-   Tarnished capsules get +2. The day's pick is drawn from the 15 weakest, weighted by weakness, with the date as the seed,
-   and skips what the two days before would have shown, so the same kanji doesn't come back every day. */
+   Tarnished capsules get +2. Each 12-hour report's pick is drawn from the 15 weakest, weighted by weakness, with the
+   half-day as the seed, and skips what the two reports before would have shown, so the same kanji doesn't come back within a day. */
 (function (root, make) {
   if (typeof module === 'object' && module.exports) module.exports = make(require('./anki-states.js'));
   else root.KanjiStudy = make(root.KanjiArchiveStates);
@@ -63,16 +63,17 @@
     return out;
   }
   const dayOf = when => Math.floor((when + JST) / DAY);
+  const HALF = DAY / 2, slotOf = when => Math.floor((when + JST) / HALF);   // 00:00–11:59 and 12:00–23:59 Tokyo time
 
-  // the day's kanji: the main one first, then `n - 1` more for "next up"
+  // this half-day's kanji: the main one first, then `n - 1` more for "next up"
   function pick(db, snap, save, when, n = 3, poolSize = 15) {
-    const R = rank(db, snap, save, when), pool = R.slice(0, Math.max(poolSize, n)), d = dayOf(when);
-    const skip = new Set();
-    for (const back of [2, 1]) { const p = draw(pool, 1, d - back, skip)[0]; if (p) skip.add(p.k); }
-    if (pool.length - skip.size < n) skip.clear();
-    const out = draw(pool, n, d, skip);
+    const R = rank(db, snap, save, when), pool = R.slice(0, Math.max(poolSize, n)), d = slotOf(when);
+    // replay the last few reports in order, each skipping the main kanji of the two before it, so we know what they showed
+    const shown = [], skipOf = () => { const sk = new Set(shown.slice(-2)); return pool.length - sk.size < n ? new Set() : sk; };
+    for (let s = d - 8; s < d; s++) { const p = draw(pool, 1, s, skipOf())[0]; shown.push(p ? p.k : null); }
+    const out = draw(pool, n, d, skipOf());
     return { picks: out.map(x => Object.assign({ rank: R.indexOf(x) + 1 }, x)), weak: R.length };
   }
 
-  return { pods, count, dictionary, rank, pick, dayOf, DAY };
+  return { pods, count, dictionary, rank, pick, dayOf, slotOf, DAY };
 });

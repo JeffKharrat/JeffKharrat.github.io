@@ -1,6 +1,6 @@
 /* Kanji Archive → Discord. Runs on GitHub (see .github/workflows/kanji-archive-discord.yml), never in a browser.
    MODE=push   after the Anki add-on (or a drill save) pushes: posts only when that push changed a capsule's state.
-   MODE=daily  once a day: a status report with the counts, what changed in 24 h, and a still frame from CAM 01.
+   MODE=daily  every 12 hours: the study post and a status report with the counts, what changed in 12 h, and a still frame from CAM 01.
    The webhook address comes from the repository secret DISCORD_WEBHOOK_URL and is never written to the repo.
    Without it (or with DRY=1) the post is printed instead of sent. */
 'use strict';
@@ -14,6 +14,7 @@ const SITE = 'https://jeffkharrat.github.io/kanji-archive/?guest';
 const WINGS = ['N5', 'N4', 'N3', 'N2', 'N1'];
 const NAME = ['Dormant', 'Stasis', 'Awake', 'Tarnished'];
 const MODE = process.env.MODE || 'daily', HOOK = process.env.DISCORD_WEBHOOK_URL || '', DRY = !!process.env.DRY || !HOOK;
+const EVERY = 12 * 3600000;   // the reports run every 12 hours (the cron line in the workflow), so they compare with 12 hours ago
 const DB = JSON.parse(fs.readFileSync(path.join(KA, 'kanji.json'), 'utf8'));   // [kanji, wing, on, kun, meaning en, meaning fr, ...]
 
 const git = (...a) => { try { return execFileSync('git', a, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }); } catch (e) { return null; } };
@@ -75,9 +76,9 @@ function build() {
     // tarnish just because days passed are left to the daily report
     since = (prevSnap && Date.parse(prevSnap.exported)) || T; prevT = T;
   } else {
-    const rev = (git('rev-list', '-1', '--before=24 hours ago', 'HEAD') || '').trim();
+    const rev = (git('rev-list', '-1', '--before=12 hours ago', 'HEAD') || '').trim();
     prevSnap = at(rev, 'kanji-state.json'); prevSave = at(rev, 'errata-save.json');
-    prevT = T - S.DAY; since = prevT;
+    prevT = T - EVERY; since = prevT;
   }
   const B = pods(snap, save, T), A = prevSnap || prevSave ? pods(prevSnap || snap, prevSave || save, prevT) : B;
   const n = count(B), was = count(A), ch = changes(A, B);
@@ -105,14 +106,14 @@ function build() {
     if (C.dailyFrosting && risk.length) fields.push({ name: `Frosting over (${risk.length})`, value: risk.slice(0, 10).map(p => `${p.k} ${7 - p.over} d`).join(' · ') + (risk.length > 10 ? ' …' : ''), inline: false });
     const old = B.filter(p => p.s === 3).sort((a, b) => b.d - a.d);
     if (C.dailyTarnishedList && old.length) fields.push({ name: `Tarnished capsules (${old.length})`, value: list(old, 15), inline: false });
-    if (C.dailyCardsReviewed) fields.push({ name: 'Cards reviewed in 24 h', value: String(reviewed(snap, since)), inline: true });
+    if (C.dailyCardsReviewed) fields.push({ name: 'Cards reviewed in 12 h', value: String(reviewed(snap, since)), inline: true });
   }
   const hot = ch.tarnished.length > ch.restored.length + ch.woke.length;
   const studyOn = MODE === 'daily' && C.studyPost !== false, S0 = studyOn ? study(snap, save, T) : [];
   const embed = {
     title: MODE === 'daily' ? (S0.length ? 'CRYO DECK 01 · ARCHIVE STATUS' : 'CRYO DECK 01 · DAILY STATUS') : 'CRYO DECK 01 · CAPSULE UPDATE',
     url: SITE,
-    description: (lines.length ? lines.join('\n') : 'No capsule changed state today.') + `\n\n${DB.length.toLocaleString('en')} capsules · ${n[0]} still dormant`,
+    description: (lines.length ? lines.join('\n') : 'No capsule changed state since the last report.') + `\n\n${DB.length.toLocaleString('en')} capsules · ${n[0]} still dormant`,
     color: hot ? 0xFF2E6E : 0xD4FF2A,
     fields,
     footer: { text: `フルティガ Frutiger Industries · 漢字保管庫 · Anki sync ${snap && snap.exported ? jst(Date.parse(snap.exported)) : 'none yet'}` },

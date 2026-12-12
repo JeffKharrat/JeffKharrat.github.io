@@ -1,7 +1,7 @@
 /* Kanji Archive → Discord: what the posts say and when they go out.
    Edit this file on GitHub (the pencil icon), change a value, then "Commit changes". It takes effect on the next post.
    true = on, false = off. Keep the commas and quote marks as they are.
-   The time of the daily report is not here: it is the "cron" line in .github/workflows/kanji-archive-discord.yml. */
+   The times of the reports (10:00 and 22:00 Tokyo) are not here: it is the "cron" line in .github/workflows/kanji-archive-discord.yml. */
 module.exports = {
 
   // ── After each Anki sync ──────────────────────────────────────────────────────────────
@@ -21,12 +21,12 @@ module.exports = {
   studyNext: 2,             // how many more weak kanji come under it as "Next up" (0 to 5)
 
   // ── The daily report ──────────────────────────────────────────────────────────────────
-  dailyReport: true,        // one report a day
+  dailyReport: true,        // the report every 12 hours
   dailyCounts: true,        // Awake / Stasis / Tarnished totals (drawn as graphs in the study picture when studyPost is on)
   dailyWings: true,         // how much of N5, N4, N3, N2 and N1 is awake (also in the study picture)
   dailyFrosting: true,      // awake capsules that will tarnish soon if you don't review them
   dailyTarnishedList: true, // every capsule that is tarnished right now
-  dailyCardsReviewed: true, // how many Anki cards you reviewed in 24 hours
+  dailyCardsReviewed: true, // how many Anki cards you reviewed in the last 12 hours
   dailyCamera: true,        // a still frame from CAM 01 (small, in the archive status part, when studyPost is on)
 
   // ── Looks ─────────────────────────────────────────────────────────────────────────────
