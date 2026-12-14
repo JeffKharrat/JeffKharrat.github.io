@@ -527,7 +527,15 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .pj-part h2{font-size:clamp(1.5rem,2.6vw,2.4rem);line-height:1.05}
 .pj-part p{max-width:62ch;color:var(--ink-2)}
 .shot{display:grid;gap:.5rem}
-/* research notes */
+/* research notes: a section of their own under the project, full width, centred */
+.proj-notes{display:grid;gap:var(--pad);align-content:start;padding:var(--pad);background:var(--ground);border-top:1px solid var(--line)}
+.proj-notes[hidden]{display:none}
+.proj-notes>.pj-part,.proj-notes>.art-list,.proj-notes>.art-slot{width:100%;max-width:55rem;margin-inline:auto}
+.proj-notes .art-slot{justify-items:stretch}
+.proj-notes .art{max-width:none}
+.proj-notes .art>*{max-width:72ch}
+.proj-notes .art>.art-fig{max-width:none}
+.proj-notes .art-x{justify-self:start}
 .art-list{display:grid;gap:.6rem}
 .art-card{display:grid;gap:.45rem;padding:1rem 1.1rem;background:var(--panel);border:1px solid var(--line);transition:border-color .15s}
 .art-card:hover,.art-card:focus-visible,.art-card[aria-expanded="true"]{border-color:var(--accent)}
@@ -608,6 +616,8 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
   .proj{grid-template-columns:repeat(4,minmax(0,1fr))}
   .proj-info{grid-column:4;grid-row:1;border-bottom:0;background:none}
   .proj-media{grid-column:1/4;grid-row:1}
+  .proj-notes{grid-column:1/-1;grid-row:2}
+  .proj-info .pin::after{content:"";display:block;height:1px;margin-top:.2rem;background:linear-gradient(90deg,var(--accent) 0 2.5rem,var(--line) 2.5rem)}
   /* Long project texts: the pinned info column scrolls on its own instead of waiting for the end of the page */
   .proj-info .pin{max-height:calc(100vh - var(--hdr) - 4rem);max-height:calc(100svh - var(--hdr) - 4rem);overflow-y:auto;
     padding-right:.6rem;margin-right:-.6rem;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -838,6 +848,7 @@ body[data-view="page"] .lore--bg{display:none}
   .proj-info,.proj-info .pin{display:contents}
   .proj-media{order:1;padding:0;background:none}
   .pj-nav{order:2;display:grid;grid-template-columns:1fr 1fr;padding-top:1.4rem;border-top:1px solid var(--line)}
+  .proj-notes{order:3;padding:1.4rem 0 0;background:none}
 
   /* about: the path's window stops above the tab bar */
   .run-st{height:calc(100vh - var(--hdr) - var(--tabbar) - var(--safe-b));height:calc(100svh - var(--hdr) - var(--tabbar) - var(--safe-b))}
@@ -1161,6 +1172,7 @@ body[data-view="page"] .lore--bg{display:none}
           </div>
         </aside>
         <div class="proj-media" id="pj-media"></div>
+        <section class="proj-notes" id="pj-notes" hidden></section>
       </div>
     </main>
 
@@ -1933,11 +1945,12 @@ function renderProject(p) {
     } else f.append(fr);
     f.append(mk('figcaption', 'label', L(m.label))); box.append(f);
   });
-  if (p.articles && p.articles.length) renderArticles(p, box);
+  const notes = $('#pj-notes'); notes.textContent = ''; notes.hidden = !(p.articles && p.articles.length);
+  if (!notes.hidden) renderArticles(p, notes);
   const i = PROJECTS.indexOf(p), n = PROJECTS.length;
   link($('#pj-prev'), 'p-' + PROJECTS[(i + n - 1) % n].id); link($('#pj-next'), 'p-' + PROJECTS[(i + 1) % n].id);
 }
-/* ---------- research notes: cards under the project media; a card opens its article in place ---------- */
+/* ---------- research notes: cards in their own section under the project; a card opens its article in place ---------- */
 const ART_CACHE = {};
 function renderArticles(p, box) {
   const h = mk('div', 'pj-part'); h.append(mk('h2', 'disp', tr('art.part')), mk('p', '', tr('art.intro'))); box.append(h);
@@ -1963,9 +1976,9 @@ function artHash(h) {                                                       // t
   current = h; dispatchEvent(new HashChangeEvent('hashchange'));
 }
 function openArticle(p, a, user) {
-  const slot = $('#pj-media .art-slot'); if (!slot) return;
+  const slot = $('#pj-notes .art-slot'); if (!slot) return;
   const file = a.src + '.' + (lang === 'ja' ? 'ja' : 'en') + '.html';
-  $$('#pj-media .art-card').forEach(c => c.setAttribute('aria-expanded', String(c.dataset.art === a.id)));
+  $$('#pj-notes .art-card').forEach(c => c.setAttribute('aria-expanded', String(c.dataset.art === a.id)));
   slot.hidden = false; slot.textContent = ''; slot.setAttribute('aria-busy', 'true');
   const put = t => {
     if (!slot.isConnected) return;
@@ -1980,10 +1993,10 @@ function openArticle(p, a, user) {
   if (user && current !== 'p-' + p.id + '/' + a.id) artHash('p-' + p.id + '/' + a.id);
 }
 function closeArticle(p, user) {
-  const slot = $('#pj-media .art-slot'); if (!slot) return;
+  const slot = $('#pj-notes .art-slot'); if (!slot) return;
   slot.hidden = true; slot.textContent = '';
-  $$('#pj-media .art-card').forEach(c => c.setAttribute('aria-expanded', 'false'));
-  if (user) { artHash('p-' + p.id); $('#pj-media .art-list').scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth', block: 'center' }); }
+  $$('#pj-notes .art-card').forEach(c => c.setAttribute('aria-expanded', 'false'));
+  if (user) { artHash('p-' + p.id); $('#pj-notes .art-list').scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth', block: 'center' }); }
 }
 function renderView(name) {
   const p = projOf(name);
