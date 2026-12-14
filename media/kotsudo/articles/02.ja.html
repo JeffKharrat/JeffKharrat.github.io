@@ -1,0 +1,394 @@
+<article class="art" lang="ja"><header class="art-head"><p class="art-series">骨道 研究ノート<span>02</span><span>2026.12</span></p><h1 class="disp">Control RigでのIK/FK切替</h1><p class="art-sub">FKをFKのまま保つために、骨道はIK/FKの手足をどう組み直しているか</p></header><section class="art-lede" aria-label="概要"><p>IK/FK切替の手足は、リグの中でもいちばん単純な部分に見えます。しかしControl Rigで組み直すと、小さな判断の違いがそのまま数センチのずれになって表れます。骨道は、まず<strong>FKのポーズを書き込み</strong>、そのあとでUnreal標準の2ボーンソルバー<strong>Basic IK</strong>を実行します。Basic IKのWeightを決めるのは、アニメーターが使っている切替そのものです。末端ボーンの回転、手足が乗る親ボーン、ボーンの長さは、推測せずMayaのシーンから読み取ります。</p>
+<ul class="art-points"><li><strong>課題：</strong> 初期のバージョンでは、FKモードでもIKソルバーが動き続けていたため、FKコントローラーを1つ回すだけで手足全体が動いていました。また、ほぼまっすぐな手足では、わずかな長さの差がひざで数センチのずれになっていました。</li><li><strong>方法：</strong> 切替で<strong>ソルバーのWeight</strong>を決めるので、FKは本当にFKのままです。末端ボーン、親ボーン、ボーンの長さはMayaの動きに合わせます。マトリクスリグでは、MayaのblendMatrixと同じように、ジョイントごとにワールド空間でブレンドします。</li><li><strong>これまでの測定：</strong> 2つのテスト用リグのどちらでも、<strong>4本の手足すべて</strong>が、すべてのテストポーズで位置0.1 cm・回転0.5°以内という基準を満たしています。ただし、まっすぐな手足のひじとひざは、まっすぐであることで説明できない分の誤差で評価しています。3.16 cmずれていたひざは0.15 cmになり、この残りはすべてそれで説明できます。</li></ul>
+<p>本記事は骨道（Kotsudo）についての連載の<strong>第2回</strong>です。リグの記述をFBXの中に入れて運ぶ方法は、第1回で書きました。</p></section>
+<nav class="art-toc" aria-label="目次"><p>目次</p><ol><li><a href="#a02-s1" data-art-to="a02-s1"><span>01</span>骨道が読み取る手足</a></li><li><a href="#a02-s2" data-art-to="a02-s2"><span>02</span>FKを先に、ソルバーはそのあとに</a></li><li><a href="#a02-s3" data-art-to="a02-s3"><span>03</span>切替はアニメーターのコントローラー</a></li><li><a href="#a02-s4" data-art-to="a02-s4"><span>04</span>末端ボーンの回転と、黙って失敗していたピン</a></li><li><a href="#a02-s5" data-art-to="a02-s5"><span>05</span>正しい親ボーンに乗せる</a></li><li><a href="#a02-s6" data-art-to="a02-s6"><span>06</span>ほぼまっすぐな手足</a></li><li><a href="#a02-s7" data-art-to="a02-s7"><span>07</span>長いチェーンはIKのみ</a></li><li><a href="#a02-s8" data-art-to="a02-s8"><span>08</span>マトリクスリグでは、ジョイントごとにブレンドする</a></li><li><a href="#a02-s9" data-art-to="a02-s9"><span>09</span>結果</a></li><li><a href="#a02-s10" data-art-to="a02-s10"><span>10</span>現状の制限</a></li></ol></nav>
+<h2 id="a02-s1"><span class="art-h-n">01</span>骨道が読み取る手足</h2>
+<p>MayaのIK/FK切替の腕は、ふつう<strong>3つのバインドジョイント</strong>（肩・ひじ・手首）と、それを動かす2本の補助チェーンでできています。IKハンドルとポールベクターを持つ<strong>IKチェーン</strong>と、ジョイントごとにコントローラーを持つ<strong>FKチェーン</strong>です。テスト用リグAでは、バインドジョイントが<strong>pairBlend</strong>ノードを通して補助チェーンのローカルの値をコピーし、その重みを切替のアトリビュートが決めています。</p>
+<p>骨道は、このような手足を1つの<strong>IKFKSwitch</strong>モジュールとして記述します。IK、FK、キーを打てる切替を持つ手足のモジュールで、ジョイントはちょうど3つです。書き出しの際には、Unrealで組み直すのに必要な情報を記録します。切替のコントローラーとそのチャンネル、どの値がIKを意味するか、ポールベクター、IKの末端ジョイントの向きを何かが決めているか、根元のジョイントがローカルとワールドのどちらの値を受け取っているか、です。いずれもコントローラーの名前ではなく、シーン（ノードの種類、接続、切替アトリビュートの設定）から読み取ります。</p>
+<h2 id="a02-s2"><span class="art-h-n">02</span>FKを先に、ソルバーはそのあとに</h2>
+<p>最初のバージョンでは、IKソルバーを重み1のまま動かし、切替で<strong>目標</strong>の位置をFKの手とIKコントローラーの間でブレンドしていました。そのためFKモードでもソルバーは解き続け、FKチェーンをポールの方向へ引っぱっていました。FKコントローラーを1つ回すと、<strong>手足全体が動いてしまう</strong>状態です。</p>
+<p>解決策は、処理の順番を変えることでした。現在は、FKコントローラーが<strong>必ず最初にFKのポーズ全体を書き込みます</strong>。ボーン1本につきSet Transformノードが1つです。そのあとでBasic IKがIKコントローラーだけを目標にして実行され、その<strong>Weightが切替の値</strong>になります。0ではソルバーは何もしないので、各FKコントローラーは自分のボーンだけを動かします。1では手足は完全にIKになります。その間では、ソルバーが各ボーンの回転を2つのポーズの間でブレンドします。</p>
+<figure class="art-fig" id="a02-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" class="kf" role="img" aria-labelledby="a02-fig1-ja-t a02-fig1-ja-d" lang="ja">
+<title id="a02-fig1-ja-t">ik_fk_switch が 0、0.5、1 のときのブレンド</title>
+<desc id="a02-fig1-ja-d">同じ腕（肩・ひじ・手首のジョイント）を横から見た3つの図。灰色の破線はFKコントローラーによるFKのポーズ、灰色の点線はBasic IKがhand_ctrlに向けて解いたIKのポーズで、ひじはelbow_pole_ctrlの方向を向く。実線のボーンが結果。ik_fk_switch が0のとき結果はFKのポーズと同じで、FKコントローラーだけが表示される。1のときはIKのポーズと同じで、IKコントローラーだけが表示される。0.5では各ボーンの回転が2つのポーズの中間になり、両方のコントローラーが表示される。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="0" y="44" width="280" height="270" class="kf-sl"/>
+<text x="0" y="18" font-size="12">ik_fk_switch = 0</text>
+<text x="280" y="18" font-size="12" class="kf-a" text-anchor="end">FK</text>
+<path d="M60 144L138.69 96.34L215 136" class="kf-s2 kf-dot"/><circle cx="60" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="138.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="215" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="60" cy="144" rx="15" ry="4.5" transform="rotate(165 60 144)" class="kf-s2"/>
+<ellipse cx="83.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 83.81 232.87)" class="kf-s2"/>
+<path d="M55.99 149.11L82.13 226.59L66.03 146.42" class="kf-s"/>
+<path d="M83.46 239.36L144.71 283.97L90.14 231.39" class="kf-s"/>
+<circle cx="60" cy="144" r="6.5" class="kf-s"/><ellipse cx="60" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="83.81" cy="232.87" r="6.5" class="kf-s"/><ellipse cx="83.81" cy="232.87" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="149.69" cy="288.14" r="4.88" class="kf-s"/><ellipse cx="149.69" cy="288.14" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="300" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="300" y="44" width="280" height="270" class="kf-sl"/>
+<text x="300" y="18" font-size="12">ik_fk_switch = 0.5</text>
+<text x="580" y="18" font-size="12" class="kf-a" text-anchor="end">ブレンド</text>
+<path d="M360 144L383.81 232.87L449.69 288.14" class="kf-s2 kf-dash"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="383.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="449.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<path d="M360 144L438.69 96.34L515 136" class="kf-s2 kf-dot"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="438.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="515" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="360" cy="144" rx="15" ry="4.5" transform="rotate(165 360 144)" class="kf-s2"/>
+<ellipse cx="383.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 383.81 232.87)" class="kf-s2"/>
+<rect x="504" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M442 56L448 62L442 68L436 62Z" class="kf-sa"/>
+<text x="515" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="454" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M361.68 150.28L439.33 175.89L365.56 140.63" class="kf-s"/>
+<path d="M445.72 184.8L511.48 222.46L451.49 176.15" class="kf-s"/>
+<circle cx="360" cy="144" r="6.5" class="kf-s"/><ellipse cx="360" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="445.36" cy="178.31" r="6.5" class="kf-s"/><ellipse cx="445.36" cy="178.31" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="516.88" cy="226.07" r="4.88" class="kf-s"/><ellipse cx="516.88" cy="226.07" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="600" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="600" y="44" width="280" height="270" class="kf-sl"/>
+<text x="600" y="18" font-size="12">ik_fk_switch = 1</text>
+<text x="880" y="18" font-size="12" class="kf-a" text-anchor="end">IK</text>
+<path d="M660 144L683.81 232.87L749.69 288.14" class="kf-s2 kf-dash"/><circle cx="660" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="683.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="749.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<rect x="804" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M742 56L748 62L742 68L736 62Z" class="kf-sa"/>
+<text x="815" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="754" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M666.03 146.43L733.13 99.71L660.64 137.53" class="kf-s"/>
+<path d="M739.75 102.75L809.23 133L744.55 93.52" class="kf-s"/>
+<circle cx="660" cy="144" r="6.5" class="kf-s"/><ellipse cx="660" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="738.69" cy="96.34" r="6.5" class="kf-s"/><ellipse cx="738.69" cy="96.34" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="815" cy="136" r="4.88" class="kf-s"/><ellipse cx="815" cy="136" rx="4.88" ry="1.66" class="kf-s2"/>
+<line x1="0" y1="340" x2="26" y2="340" class="kf-s"/>
+<text x="34" y="344" font-size="12" class="kf-2">結果</text>
+<line x1="88" y1="340" x2="114" y2="340" class="kf-s2 kf-dash"/>
+<text x="122" y="344" font-size="12" class="kf-2">FKのポーズ</text>
+<line x1="212" y1="340" x2="238" y2="340" class="kf-s2 kf-dot"/>
+<text x="246" y="344" font-size="12" class="kf-2">IKのポーズ</text>
+<ellipse cx="349" cy="340" rx="11" ry="4" class="kf-s2"/>
+<text x="370" y="344" font-size="12" class="kf-2">FKコントローラー</text>
+<rect x="503" y="334" width="12" height="12" class="kf-sa"/>
+<text x="530" y="344" font-size="12" class="kf-2">IKコントローラー</text>
+<line x1="0" y1="367.5" x2="880" y2="367.5" class="kf-sl"/>
+<text x="0" y="392" font-size="12" class="kf-2">FKのポーズを必ず先に書き込み、そのあとBasic IKを実行します。WeightはIK/FK切替で決まります。</text>
+<text x="0" y="412" font-size="12" class="kf-2">0のときソルバーは何も変えないので、FKコントローラーはそれぞれ自分のボーンだけを動かします。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxYWExMzI2ZS1lOWMyLTRiZTItYjE1YS05ODZiNzJmODY0N2QAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLqwDjD2rU8nj05vam4FTnoAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphZDY2MzEwMS05NjI5LTRlNWYtYTcwNy0yOGE3OWQ2ZDU4ZDNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNondKogDC2A6A1sxZcBDXh3wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggIB7y3ocDQRwjn7IqfTL0qCLLWTjnyG3oHw4d43LfiEukZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaFfQYHLzWlm04FXzQExbWAcAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIGBRSxz8R6s0krafaNgw9GKkC8eRyWRtcti7lEbLAmUXZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRzgZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjFhYTEzMjZlLWU5YzItNGJlMi1iMTVhLTk4NmI3MmY4NjQ3ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmQxODM0NTg2LTIxMTItNDQ0Mi04MGE4LWIyNTAwNDZiZDNiZXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAgHvLehwNBHCOfsip9MvSoIstZOOfIbegfDh3jct+IS6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggf0HJ+N9QpeIgRyROUUjrYJszQk1YCEYFpbMPDkkZnraiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggvYHCZzuHD0SPJxq2IFbSafnZPOL2T03QfYVGWheosbl0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQP7h0PyK8hKi10SvpqtXg1Y+VwhPjhSi3S8zUDt9aDewW1BAFiwYkCMHVbj/Tfo0raesHaKngcwmzyFXjG0LXEM=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図1</span> 切替が0、0.5、1のときのブレンド。FKのポーズを先に書き込み、そのあと切替をWeightとしてBasic IKを実行します。0ではFKのポーズ、1ではIKのポーズになり、その間では各ボーンの回転がブレンドされます。切替は対応するコントローラーの表示と非表示も切り替えます。</figcaption></figure>
+<p>グラフ上では、標準ノードが短く連なっているだけです。同じ切替の値が、末端ボーンの<strong>Set Rotation</strong>の重みも決めています（第4節）。</p>
+<figure class="art-fig" id="a02-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 486" class="kf" role="img" aria-labelledby="a02-fig2-ja-t a02-fig2-ja-d" lang="ja">
+<title id="a02-fig2-ja-t">Control RigのグラフでのIK/FKの手足</title>
+<desc id="a02-fig2-ja-d">骨道が腕1本に組むグラフの抜粋。3つのSet Transformノードが、upper_arm、lower_arm、handのFKのポーズをグローバル空間で書き込む。続いて実行はBasic IKノードに進む。Basic IKはhand_ctrlを目標、elbow_pole_ctrlをポールベクターとし、ボーンの長さはレストの値、ストレッチはオフ。最後にhandのSet Rotationノードが実行される。Get Animation Channelノードがik_fk_switchコントローラーのik_fkチャンネルを読み、その値がBasic IKとSet Rotationの両方のWeightを決める。Set Rotationの入力ピンの名前はValue。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="18" font-size="12" class="kf-a">1</text>
+<text x="16" y="18" font-size="12">FKのポーズ（常に）</text>
+<text x="300" y="18" font-size="12" class="kf-a">2</text>
+<text x="316" y="18" font-size="12">IK（重み付き）</text>
+<text x="648" y="18" font-size="12" class="kf-a">3</text>
+<text x="664" y="18" font-size="12">末端ボーン（重み付き）</text>
+<rect x="18" y="40" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="40" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="64" x2="222" y2="64" class="kf-sl"/>
+<path d="M22.5 47.5L28.35 47.5L31.5 52L28.35 56.5L22.5 56.5Z" class="kf-s"/>
+<path d="M206.5 47.5L212.35 47.5L215.5 52L212.35 56.5L206.5 56.5Z" class="kf-s"/>
+<text x="40" y="56" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="77" r="3.4" class="kf-s2"/>
+<text x="36" y="81" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="81" font-size="11" text-anchor="end">upper_arm</text>
+<circle cx="27" cy="97" r="3.4" class="kf-s2"/>
+<text x="36" y="101" font-size="11" class="kf-2">Value</text>
+<text x="212" y="101" font-size="11" text-anchor="end">upper_arm_fk_ctrl</text>
+<rect x="18" y="128" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="128" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="152" x2="222" y2="152" class="kf-sl"/>
+<path d="M22.5 135.5L28.35 135.5L31.5 140L28.35 144.5L22.5 144.5Z" class="kf-s"/>
+<path d="M206.5 135.5L212.35 135.5L215.5 140L212.35 144.5L206.5 144.5Z" class="kf-s"/>
+<text x="40" y="144" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="165" r="3.4" class="kf-s2"/>
+<text x="36" y="169" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="169" font-size="11" text-anchor="end">lower_arm</text>
+<circle cx="27" cy="185" r="3.4" class="kf-s2"/>
+<text x="36" y="189" font-size="11" class="kf-2">Value</text>
+<text x="212" y="189" font-size="11" text-anchor="end">lower_arm_fk_ctrl</text>
+<rect x="18" y="216" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="216" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="240" x2="222" y2="240" class="kf-sl"/>
+<path d="M22.5 223.5L28.35 223.5L31.5 228L28.35 232.5L22.5 232.5Z" class="kf-s"/>
+<path d="M206.5 223.5L212.35 223.5L215.5 228L212.35 232.5L206.5 232.5Z" class="kf-s"/>
+<text x="40" y="232" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="253" r="3.4" class="kf-s2"/>
+<text x="36" y="257" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="257" font-size="11" text-anchor="end">hand</text>
+<circle cx="27" cy="273" r="3.4" class="kf-s2"/>
+<text x="36" y="277" font-size="11" class="kf-2">Value</text>
+<text x="212" y="277" font-size="11" text-anchor="end">hand_fk_ctrl</text>
+<rect x="300" y="40" width="262" height="152" rx="5" class="kf-pn"/>
+<rect x="300" y="40" width="262" height="152" rx="5" class="kf-sl"/>
+<line x1="300" y1="64" x2="562" y2="64" class="kf-sl"/>
+<path d="M304.5 47.5L310.35 47.5L313.5 52L310.35 56.5L304.5 56.5Z" class="kf-s"/>
+<path d="M546.5 47.5L552.35 47.5L555.5 52L552.35 56.5L546.5 56.5Z" class="kf-s"/>
+<text x="322" y="56" font-size="12" font-weight="600">Basic IK</text>
+<circle cx="309" cy="77" r="3.4" class="kf-s2"/>
+<text x="318" y="81" font-size="11" class="kf-2">Bones</text>
+<text x="552" y="81" font-size="11" text-anchor="end">upper_arm..hand</text>
+<circle cx="309" cy="97" r="3.4" class="kf-s2"/>
+<text x="318" y="101" font-size="11" class="kf-2">Effector</text>
+<text x="552" y="101" font-size="11" text-anchor="end">hand_ctrl</text>
+<circle cx="309" cy="117" r="3.4" class="kf-s2"/>
+<text x="318" y="121" font-size="11" class="kf-2">Pole Vector</text>
+<text x="552" y="121" font-size="11" text-anchor="end">elbow_pole_ctrl</text>
+<circle cx="309" cy="137" r="3.4" class="kf-s2"/>
+<text x="318" y="141" font-size="11" class="kf-2">Bone Lengths</text>
+<text x="552" y="141" font-size="11" text-anchor="end">レスト</text>
+<circle cx="309" cy="157" r="3.4" class="kf-s2"/>
+<text x="318" y="161" font-size="11" class="kf-2">Enable Stretch</text>
+<text x="552" y="161" font-size="11" text-anchor="end">オフ</text>
+<circle cx="309" cy="177" r="3.4" class="kf-sa"/>
+<text x="318" y="181" font-size="11" class="kf-2">Weight</text>
+<rect x="648" y="40" width="232" height="112" rx="5" class="kf-pn"/>
+<rect x="648" y="40" width="232" height="112" rx="5" class="kf-sl"/>
+<line x1="648" y1="64" x2="880" y2="64" class="kf-sl"/>
+<path d="M652.5 47.5L658.35 47.5L661.5 52L658.35 56.5L652.5 56.5Z" class="kf-s"/>
+<path d="M864.5 47.5L870.35 47.5L873.5 52L870.35 56.5L864.5 56.5Z" class="kf-s"/>
+<text x="670" y="56" font-size="12" font-weight="600">Set Rotation</text>
+<circle cx="657" cy="77" r="3.4" class="kf-s2"/>
+<text x="666" y="81" font-size="11" class="kf-2">Bone</text>
+<text x="870" y="81" font-size="11" text-anchor="end">hand</text>
+<circle cx="657" cy="97" r="3.4" class="kf-s2"/>
+<text x="666" y="101" font-size="11" class="kf-2">Space</text>
+<text x="870" y="101" font-size="11" text-anchor="end">Local</text>
+<circle cx="657" cy="117" r="3.4" class="kf-s2"/>
+<text x="666" y="121" font-size="11" class="kf-2">Value</text>
+<text x="870" y="121" font-size="11" text-anchor="end">レストの回転</text>
+<circle cx="657" cy="137" r="3.4" class="kf-sa"/>
+<text x="666" y="141" font-size="11" class="kf-2">Weight</text>
+<text x="648" y="174" font-size="11" class="kf-2">入力ピンは「Rotation」ではなく「Value」</text>
+<rect x="18" y="316" width="204" height="92" rx="5" class="kf-pn"/>
+<rect x="18" y="316" width="204" height="92" rx="5" class="kf-sl"/>
+<line x1="18" y1="340" x2="222" y2="340" class="kf-sl"/>
+<path d="M22.5 323.5L28.35 323.5L31.5 328L28.35 332.5L22.5 332.5Z" class="kf-s"/>
+<path d="M206.5 323.5L212.35 323.5L215.5 328L212.35 332.5L206.5 332.5Z" class="kf-s"/>
+<text x="40" y="332" font-size="12" font-weight="600">Get Animation Channel</text>
+<circle cx="27" cy="353" r="3.4" class="kf-s2"/>
+<text x="36" y="357" font-size="11" class="kf-2">Control</text>
+<text x="212" y="357" font-size="11" text-anchor="end">ik_fk_switch</text>
+<circle cx="27" cy="373" r="3.4" class="kf-s2"/>
+<text x="36" y="377" font-size="11" class="kf-2">Channel</text>
+<text x="212" y="377" font-size="11" text-anchor="end">ik_fk</text>
+<circle cx="27" cy="393" r="3.4" class="kf-s2"/>
+<text x="36" y="397" font-size="11" class="kf-2"></text>
+<rect x="19" y="317" width="18" height="22" class="kf-pn"/>
+<rect x="203" y="317" width="18" height="22" class="kf-pn"/>
+<rect x="19" y="381" width="18" height="18" class="kf-pn"/>
+<circle cx="213" cy="393" r="3.4" class="kf-fa"/>
+<text x="204" y="397" font-size="11" class="kf-2" text-anchor="end">Value</text>
+<path d="M218 52H232 V120 H8 V140 H22" class="kf-s" stroke-linejoin="round"/>
+<path d="M218 140H232 V208 H8 V228 H22" class="kf-s" stroke-linejoin="round"/>
+<path d="M218 228C261 228 261 52 304 52" class="kf-s"/>
+<path d="M558 52C605 52 605 52 652 52" class="kf-s"/>
+<path d="M216.4 393C260.5 393 260.5 177 304.6 177" class="kf-sa"/>
+<path d="M305.6 177L299.6 179.52L299.6 174.48Z" class="kf-fa"/>
+<path d="M216.4 393H605 V137 H652.6" class="kf-sa" stroke-linejoin="round"/>
+<path d="M653.6 137L647.6 139.52L647.6 134.48Z" class="kf-fa"/>
+<line x1="0" y1="433.5" x2="880" y2="433.5" class="kf-sl"/>
+<text x="0" y="458" font-size="12" class="kf-2">実行は1列目を上から下へ進み、そのあと右へ進みます。1つのチャンネルが両方のWeightを決めます。</text>
+<text x="0" y="478" font-size="12" class="kf-2">修正前は、ソルバーを重み1のまま動かし、切替でエフェクターの目標をブレンドしていました。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpkMDdkYzk2ZS05YTJkLTRjYjktYjc5OS0yMGY0Mjc1MDQ0NTkAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBKHKRyEGWof+gcXqEn+6m0AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphZjBjMTVhZi05YjEzLTQ4OWItODIwOC1mYTU4ZjA1M2I5MTFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo6Yf+myPBSmJ6wedc0RzwngAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgguvbc2qx1WO7qQDktzBXh4ZkuSTFXdemqSy7KmC3gieikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIwdOD6HvRyV5MUqx7FHDjEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIHS1cP0Z/Z1r83goNbQtt6MbADrCiS/q9kqdcWVhS97/ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSZwZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmQwN2RjOTZlLTlhMmQtNGNiOS1iNzk5LTIwZjQyNzUwNDQ1OS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjIxYWExNGQ3LThjZjktNDYyMC1hOTFhLWNlYzExNTBkY2U4NXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCC69tzarHVY7upAOS3MFeHhmS5JMVd16apLLsqYLeCJ6KJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg+fJIeSWJ7+aqbB8MCGjfWhYc6kL6OXh0Rr7POCiPC2iiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggjAmH10mylJE32xrogOBmVBlFrg7M/WS04ANSXudGubR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQHWe+bme34HRenSVyva6Azn9reK6u5PRcRDlVDYPch+orkeQAjwkbjA6MFyUxfdOaaKq01BnCAh9fkSYcRBd3T8=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図2</span> Control Rigのグラフでの手足。3つのSet TransformノードがFKのポーズを書き込み、そのあとBasic IKと末端ボーンのSet Rotationが実行されます。どちらの重みも、切替コントローラーの1つのアニメーションチャンネルで決まります。</figcaption></figure>
+<h2 id="a02-s3"><span class="art-h-n">03</span>切替はアニメーターのコントローラー</h2>
+<p>以前のビルドでは、ブレンドを<strong>リグの変数</strong>として公開していました。変数にはSequencerでキーを打てません。アニメーターは切替にキーを打つので、現在の骨道は<strong>Mayaの切替コントローラーそのもの</strong>を組み直します。名前、位置、形状、ロックされたチャンネルも同じです。そのアトリビュートはコントローラーの<strong>アニメーションチャンネル</strong>になるので、切替はMayaのチャンネルボックスと同じように、Detailsパネル、Anim Outliner、Sequencerに表示されます。</p>
+<p>チャンネルは<strong>Mayaでの向き</strong>を保ちます。Mayaの切替でIKが1なら、チャンネルの値をそのままWeightに渡します。「IK:FK」の順に並んだ列挙型ではIKが0になるので、1から値を引いてから渡します。こうすれば、0のキーは引き続きIKを意味します。また、リグはいつもFKで開くのではなく、<strong>書き出したときのブレンドの状態</strong>で開きます。</p>
+<p>切替は<strong>表示</strong>も切り替えます。FKの重みが0より大きい間はFKコントローラーを、IKの重みが0より大きい間はIKコントローラーを表示するので、ブレンドの途中では両方が見えます。</p>
+<h2 id="a02-s4"><span class="art-h-n">04</span>末端ボーンの回転と、黙って失敗していたピン</h2>
+<p>Control Rigの2ボーンノードは、末端ボーンに必ず<strong>エフェクターの回転</strong>を与えます。MayaのIKソルバーはそうではなく、オリエントコンストレイントなどほかの何かが指示したときだけ、末端ジョイントをIKコントローラーと一緒に回します。私は最初、手首はIKコントローラーに追従するものだと思い込んでいました。テスト用リグAでは、<strong>追従しません</strong>。</p>
+<p>そこで書き出しの際に、IKチェーンの末端ジョイントがコンストレイントで向きを決められているかどうかを調べ、その結果をフラグとして記録しています。決められていなければ、ソルバーのあとにSet Rotationノードを置き、末端ボーンに<strong>親に対するレストの回転</strong>を与えます。Mayaの通常のIKチェーンと同じ動きです。決められていれば、ボーンはIKコントローラーの回転を受け取ります。テスト用リグBでは、ツールキットの手足が手の向きをIKコントローラーに合わせているので、フラグが反対になり、手が追従します。</p>
+<p>このSet Rotationの最初のバージョンは何もしておらず、しかも<strong>何も報告されませんでした</strong>。Unreal 5.6では、このノードの入力ピンの名前は「Rotation」ではなく<strong>「Value」</strong>で、何もつながっていない入力は単位回転をそのまま書き込むからです。現在のビルダーは「Value」に接続し（古いビルド向けに「Rotation」も試します）、どちらにもつながらなければ警告を出してノードを削除します。</p>
+<h2 id="a02-s5"><span class="art-h-n">05</span>正しい親ボーンに乗せる</h2>
+<p>テスト用リグAでは、脚のFKコントローラーは<strong>骨盤のコントローラー</strong>の下にありますが、バインドされた股関節のジョイントは<strong>背骨</strong>の子です。pairBlendはローカルの値をコピーするので、Mayaの股関節は背骨のジョイントに追従します。一方Unrealでは、股関節をFKコントローラーからワールド空間で配置していました。そのため背骨を動かすと、Mayaの腰は動くのにUnrealの腰は動かず、IKのひざが振れていました。</p>
+<p>現在は書き出しの際に、手足の根元が<strong>ローカルの値</strong>（pairBlendなどのブレンドノードから）を受け取っているか、<strong>ワールドの値</strong>（コンストレイントから）を受け取っているかを記録しています。ローカルの場合、UnrealではFKのポーズをFKコントローラーの親に対する相対値に直し、根元の<strong>本来の親ボーン</strong>に追従するヌルの下で適用し直します。これをFKチェーン全体に対して行います。これで、背骨を曲げるとMayaと同じように脚がついてきます。</p>
+<h2 id="a02-s6"><span class="art-h-n">06</span>ほぼまっすぐな手足</h2>
+<p>テスト用リグAの腕と脚は、レストポーズで<strong>完全にまっすぐ</strong>です。そのため、中間のジョイントが極端に敏感になります。2本のボーンの長さをAとB、根元から先端までの距離をdとすると、ゆるみはA + B − dです。中間のジョイントが根元と先端を結ぶ線から離れる距離は、k = A·B / (A + B) として、およそ <strong>h ≈ sqrt(2·k·ゆるみ)</strong> になります。マイクロメートル単位のゆるみで、ひじがミリ単位で動きます。</p>
+<figure class="art-fig" id="a02-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 382" class="kf" role="img" aria-labelledby="a02-fig3-ja-t a02-fig3-ja-d" lang="ja">
+<title id="a02-fig3-ja-t">ほぼまっすぐな手足：わずかなゆるみが大きなずれになる</title>
+<desc id="a02-fig3-ja-d">3つのジョイントからなる手足を、曲がりを誇張して横から見た図。根元・中間・先端のジョイント、ボーンAとB、根元から先端までの距離d、根元と先端を結ぶ線からの中間ジョイントの高さhを示す。ゆるみはA+B−d、kはA·B/(A+B)、hはおよそsqrt(2·k·ゆるみ)。表は30 cmのボーン2本の例で、ゆるみ0.0005 cmでhは約0.12 cm、0.002 cmで0.24 cm、0.01 cmで0.55 cm、0.1 cmで1.7 cm。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<line x1="20" y1="150" x2="470" y2="150" class="kf-s2 kf-dash"/>
+<path d="M25.53 154.29L225.25 93.85L22.57 143.49" class="kf-s"/>
+<path d="M234.75 98.44L463.2 148.34L237.41 87.55" class="kf-s"/>
+<circle cx="20" cy="150" r="7" class="kf-s"/><ellipse cx="20" cy="150" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="232" cy="92" r="7" class="kf-s"/><ellipse cx="232" cy="92" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="470" cy="150" r="5.6" class="kf-s"/><ellipse cx="470" cy="150" rx="5.6" ry="1.9" class="kf-s2"/>
+<text x="112" y="109" font-size="13" font-weight="600">A</text>
+<text x="359" y="109" font-size="13" font-weight="600">B</text>
+<text x="20" y="176" font-size="12" class="kf-2">根元</text>
+<text x="232" y="74" font-size="12" class="kf-2" text-anchor="middle">中間</text>
+<text x="470" y="176" font-size="12" class="kf-2" text-anchor="end">先端</text>
+<line x1="232" y1="101" x2="232" y2="148" class="kf-sa"/>
+<path d="M232 149L229.48 143L234.52 143Z" class="kf-fa"/>
+<path d="M232 100L234.52 106L229.48 106Z" class="kf-fa"/>
+<text x="242" y="129" font-size="14" class="kf-a" font-weight="600">h</text>
+<line x1="20" y1="202" x2="470" y2="202" class="kf-s2"/>
+<line x1="20" y1="197" x2="20" y2="207" class="kf-s2"/>
+<line x1="470" y1="197" x2="470" y2="207" class="kf-s2"/>
+<rect x="219" y="193" width="52" height="18" class="kf-gr"/>
+<text x="245" y="206" font-size="12" text-anchor="middle">距離 d</text>
+<text x="20" y="248" font-size="13">ゆるみ = A + B − d</text>
+<text x="20" y="270" font-size="13">k = A·B / (A + B)</text>
+<text x="20" y="292" font-size="13" class="kf-a">h ≈ sqrt(2 · k · ゆるみ)</text>
+<line x1="530" y1="30" x2="530" y2="298" class="kf-sl"/>
+<text x="560" y="40" font-size="12" class="kf-2">計算例 30 cmのボーン2本（k = 15 cm）</text>
+<text x="560" y="78" font-size="12" class="kf-2">ゆるみ</text>
+<text x="760" y="78" font-size="12" class="kf-2" text-anchor="end">h</text>
+<line x1="560" y1="87.5" x2="760" y2="87.5" class="kf-sl"/>
+<text x="560" y="110" font-size="13">0.0005 cm</text>
+<text x="760" y="110" font-size="13" class="kf-a" text-anchor="end">≈ 0.12 cm</text>
+<text x="560" y="134" font-size="13">0.002 cm</text>
+<text x="760" y="134" font-size="13" text-anchor="end">≈ 0.24 cm</text>
+<text x="560" y="158" font-size="13">0.01 cm</text>
+<text x="760" y="158" font-size="13" text-anchor="end">≈ 0.55 cm</text>
+<text x="560" y="182" font-size="13">0.1 cm</text>
+<text x="760" y="182" font-size="13" text-anchor="end">≈ 1.7 cm</text>
+<text x="560" y="220" font-size="11" class="kf-2">hはゆるみの平方根に比例します。</text>
+<text x="560" y="238" font-size="11" class="kf-2">ゆるみが100分の1になっても、hは10分の1にしかなりません。</text>
+<line x1="0" y1="329.5" x2="880" y2="329.5" class="kf-sl"/>
+<text x="0" y="354" font-size="12" class="kf-2">曲がりは誇張して描いています。計算例では、距離がまっすぐな状態より5マイクロメートル（0.0005 cm）</text>
+<text x="0" y="374" font-size="12" class="kf-2">短いだけで、中間のジョイントが1ミリ以上持ち上がります。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2MWUwNTAxOS0wYTE0LTQ0MjktOTgyOC03MWUyMThkYTE5YzMAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaAVqVfyhYTsj2K+6/rouGd4AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0MjU4YzEyOS04NjZiLTQ5ZDItYjM0Ny02ZDMxYzE0ZDIwMmFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo89XpcZkytWLjyGepauOB6QAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg4s0W7Mmz2kTIKDvxtK4yRRg2o2hUX61r5ZrlBQyxj7qkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaBLO/GrNB93LlIuLkcTdGxIAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIERqkoJaRkP4Wc4WZVw87C6Zi/ebqgJT/3EK3DCh0z4ZZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRRCZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjYxZTA1MDE5LTBhMTQtNDQyOS05ODI4LTcxZTIxOGRhMTljMy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjE2MmFlMDc0LWIwZDMtNDgwZS05MTgxLTUxMzU2Y2Y3ZjkzOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDizRbsybPaRMgoO/G0rjJFGDajaFRfrWvlmuUFDLGPuqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggmoXJrCzMIhdLv5Ws1FmaI+6QZa02CCAW898ilyZrNYiiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg6gTIrLOOewtK8GfvFiFG+pvYzX/e5sMZvfQzHBxUQIV0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQF/CV+HRAnxx28vxFfJvPX8yHuaKsof5o7eB/FFjtpIpPiH6tYtsfGGNK/ryYD4qPuYYpf89HDnJ9IwCzHw+Eho=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図3</span> ほぼまっすぐな手足。中間のジョイントが根元と先端を結ぶ線から離れる距離はゆるみの平方根に比例するため、まっすぐな状態より数マイクロメートル短いだけで、約1ミリ持ち上がります。表は30 cmのボーン2本で式から計算した例です。</figcaption></figure>
+<p>このゆるみを生んでいた原因は2つありました。Basic IKは、長さの入力が0のままだと、評価のたびに入力されたポーズから<strong>ボーンの長さを測ります</strong>。そのため、ポーズにわずかなずれがあるだけで長さが変わっていました。MayaのIKチェーンは自分の長さを保つので、骨道は現在<strong>レストの長さ</strong>を明示的に設定しています。もう1つは背骨のレストポーズに残っていた小さなずれで、これはビルド時に取り除いています（第3回）。この2つの修正で、胸を動かすポーズでのひざのずれが<strong>3.16 cmから0.15 cm</strong>になりました。</p>
+<p>テスト用リグBでも、同じ現象が別の形で現れました。手足をスキンのジョイントの長さで組み直していましたが、Mayaが実際に解いているのは<strong>0.002 cm短い非表示のIKチェーン</strong>でした。この差だけで、ほぼまっすぐなひじが<strong>0.4 cm</strong>動いていました。現在は、その非表示のチェーンから長さを読み取っています。</p>
+<p>まっすぐなポーズで残る差は、測定した手足の届く距離と、ポーズファイルの精度で説明できます。曲がった手足での本当の誤差を隠さずに、これをどう評価するかは<strong>第4回</strong>で書きます。</p>
+<h2 id="a02-s7"><span class="art-h-n">07</span>長いチェーンはIKのみ</h2>
+<p>切替のない<strong>IKLimb</strong>モジュールは、ジョイントが3つならポールベクター付きのBasic IKを、それ以外の長さなら<strong>FABRIK</strong>を使います。2026年7月には、長いチェーン向けにFABRIKを使うIK/FK版も作りましたが、モジュールを単純で予測しやすいものに保つため、<strong>ジョイント3つ</strong>専用に戻しました。現在、長いチェーンにIK/FKのタグが付いている場合は、別のソルバーに回さず、理由を示して受け付けないようにしています。</p>
+<h2 id="a02-s8"><span class="art-h-n">08</span>マトリクスリグでは、ジョイントごとにブレンドする</h2>
+<p>テスト用リグBは、同じキャラクターを自作のツールキットで<strong>マトリクスノード</strong>を使ってリギングしたものです。手足は骨道のIK/FKモジュールに1つだけ手を加えたもので、ソルバーが目指すのはIKコントローラーではなく<strong>ゴール</strong>です。ゴールは、ツールキット自身の<strong>ソフトIK・ストレッチ・ピン</strong>の式で計算し、floatとベクトルのノードで組み直しています。Mayaで確認したところ、骨道が組み直した式は、ツールキットの非表示のIKチェーンを<strong>0.004 cm</strong>以内（ゴール、ボーンの長さ、ツイスト）で再現しています。</p>
+<p>ただし、ソルバーのWeightによるブレンドは、このリグには合いませんでした。クリップの途中で切替にキーを打ったアニメーションでは、切替が0.5のとき、手がMayaから<strong>23 cm</strong>ずれていたのです。ツールキットの手足は、FKコントローラーとIKジョイントのワールド行列を<strong>blendMatrix</strong>で混ぜ、各ジョイントの位置と回転をそれぞれブレンドしています。ソルバーのWeightは回転をブレンドしてから位置をチェーンに沿って組み直すので、手が弧を描きます。ポーズチェックは切替を0と1でしか試さないため、この差には気づけませんでした。</p>
+<figure class="art-fig" id="a02-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 452" class="kf" role="img" aria-labelledby="a02-fig4-ja-t a02-fig4-ja-d" lang="ja">
+<title id="a02-fig4-ja-t">切替の途中：ソルバーのWeightか、ジョイントごとのブレンドか</title>
+<desc id="a02-fig4-ja-d">FKのポーズで下に垂れた腕（破線）と、IKのポーズで前に上がった腕（点線）。黒は、ソルバーのWeightでボーンの回転をブレンドしたときの切替0.5のポーズで、切替を0から1まで動かすと手は弧を描く。青は、MayaのマトリクスリグのblendMatrixと同じように、各ジョイントをワールド空間でブレンドしたときの0.5のポーズで、手は直線上を動く。0.5での2つの手の位置は離れている。テスト用リグBでは、ソルバーのWeightによる方法で、0.5のとき手がMayaから23 cmずれていた。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<path d="M150 130L128.47 252.12L223.46 331.82" class="kf-s2 kf-dash"/><circle cx="150" cy="130" r="3" class="kf-s2 kf-dash"/><circle cx="128.47" cy="252.12" r="3" class="kf-s2 kf-dash"/><circle cx="223.46" cy="331.82" r="3" class="kf-s2 kf-dash"/>
+<path d="M150 130L262.38 77.6L382.16 109.69" class="kf-s2 kf-dot"/><circle cx="150" cy="130" r="3" class="kf-s2 kf-dot"/><circle cx="262.38" cy="77.6" r="3" class="kf-s2 kf-dot"/><circle cx="382.16" cy="109.69" r="3" class="kf-s2 kf-dot"/>
+<text x="209.46" y="336.82" font-size="12" class="kf-2" text-anchor="end">FK = 0</text>
+<text x="396.16" y="114.69" font-size="12" class="kf-2">IK = 1</text>
+<path d="M223.46 331.82L231.01 331.77L238.6 331.35L246.19 330.55L253.78 329.37L261.35 327.81L268.86 325.88L276.31 323.57L283.67 320.9L290.92 317.86L298.04 314.46L305.02 310.71L311.84 306.61L318.47 302.18L324.9 297.43L331.11 292.36L337.09 286.99L342.82 281.33L348.29 275.39L353.47 269.19L358.37 262.74L362.95 256.06L367.22 249.17L371.16 242.08L374.76 234.81L378.02 227.38L380.92 219.8L383.45 212.1L385.62 204.29L387.42 196.4L388.83 188.44L389.87 180.44L390.52 172.41L390.79 164.38L390.68 156.36L390.19 148.38L389.32 140.45L388.08 132.6L386.47 124.84L384.49 117.2L382.16 109.69" class="kf-s2"/>
+<line x1="223.46" y1="331.82" x2="382.16" y2="109.69" class="kf-sa kf-dash"/>
+<path d="M149.93 136.5L243.22 201.53L156.26 128.25" class="kf-s"/><path d="M249.43 211.9L352.6 259.74L254.24 202.67" class="kf-s"/><circle cx="150" cy="130" r="6.5" class="kf-s"/><ellipse cx="150" cy="130" rx="6.5" ry="2.21" class="kf-s2"/><circle cx="248.38" cy="205.49" r="6.5" class="kf-s"/><ellipse cx="248.38" cy="205.49" rx="6.5" ry="2.21" class="kf-s2"/><circle cx="358.37" cy="262.74" r="4.88" class="kf-s"/><ellipse cx="358.37" cy="262.74" rx="4.88" ry="1.66" class="kf-s2"/>
+<path d="M149.93 136.5L190.27 160.9L156.26 128.25" class="kf-sa"/><path d="M196.48 171.27L297.04 217.75L201.29 162.04" class="kf-sa"/><circle cx="150" cy="130" r="6.5" class="kf-sa"/><ellipse cx="150" cy="130" rx="6.5" ry="2.21" class="kf-sa"/><circle cx="195.42" cy="164.86" r="6.5" class="kf-sa"/><ellipse cx="195.42" cy="164.86" rx="6.5" ry="2.21" class="kf-sa"/><circle cx="302.81" cy="220.76" r="4.88" class="kf-sa"/><ellipse cx="302.81" cy="220.76" rx="4.88" ry="1.66" class="kf-sa"/>
+<line x1="309.19" y1="225.58" x2="351.98" y2="257.92" class="kf-s2"/>
+<path d="M351.98 257.92L346.73 256.58L349.26 253.23Z" class="kf-f2"/>
+<path d="M309.19 225.58L314.44 226.92L311.91 230.27Z" class="kf-f2"/>
+<path d="M332.59 244.75L386.37 302.74H390.37" class="kf-sl"/>
+<text x="394.37" y="306.74" font-size="12">0.5での差</text>
+<line x1="496" y1="20" x2="496" y2="380" class="kf-sl"/>
+<line x1="520" y1="30" x2="546" y2="30" class="kf-s"/>
+<text x="556" y="34" font-size="12" font-weight="600">ソルバーのWeight</text>
+<text x="556" y="56" font-size="12" class="kf-2">ボーンの回転をブレンドし、位置は</text>
+<text x="556" y="74" font-size="12" class="kf-2">チェーンに沿って決まる。手は弧を</text>
+<text x="556" y="92" font-size="12" class="kf-2">描く。手作業で組んだリグの</text>
+<text x="556" y="110" font-size="12" class="kf-2">IK/FKモジュールで使用。</text>
+<line x1="520" y1="150" x2="546" y2="150" class="kf-sa"/>
+<text x="556" y="154" font-size="12" class="kf-a" font-weight="600">ジョイントごとのワールドブレンド</text>
+<text x="556" y="176" font-size="12" class="kf-2">各ジョイントの位置と回転を</text>
+<text x="556" y="194" font-size="12" class="kf-2">ワールド空間でブレンドする。</text>
+<text x="556" y="212" font-size="12" class="kf-2">MayaのblendMatrixと同じで、</text>
+<text x="556" y="230" font-size="12" class="kf-2">手は直線上を動く。マトリクス</text>
+<text x="556" y="248" font-size="12" class="kf-2">リグ（テスト用リグB）で使用。</text>
+<line x1="556" y1="277.5" x2="880" y2="277.5" class="kf-sl"/>
+<text x="556" y="296" font-size="12">テスト用リグBで切替が0.5のとき、</text>
+<text x="556" y="314" font-size="12">ソルバーのWeightでは手が</text>
+<text x="556" y="332" font-size="12">Mayaから23 cmずれていました。</text>
+<line x1="0" y1="399.5" x2="880" y2="399.5" class="kf-sl"/>
+<text x="0" y="424" font-size="12" class="kf-2">手の軌跡は切替を0から1まで動かしたときのものです。Mayaのマトリクスリグは青い腕と同じようにブレンドします。</text>
+<text x="0" y="444" font-size="12" class="kf-2">ポーズチェックは切替を0と1でしか試さないため、この差はアニメーションクリップで見つかりました。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxNmYzZmRjMC0zYTE3LTRhODYtOGMyOS1jZmY3M2U0YTJkZjcAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaIXbR7SpWoDCHtTznmm1iNwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpjYjNlNGExMy0yZWExLTRkNjgtYmJjZC0yNTZiNTY1NWUzMmNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNov+hWSbBws4hCdFoCoEZB6wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggWNy0B/lCwji7ae6YY7c9kyIU9i2Z6zh41/aRp+kv416kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaB13f1LH778wtsHY3Oq2CegAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJTCY9zwleILH/M5+EoI9KCXDHutCvql/4sN86smacvyZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRrHZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjE2ZjNmZGMwLTNhMTctNGE4Ni04YzI5LWNmZjczZTRhMmRmNy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjFlYjMxMWYxLTZkYmYtNDVmNS1hYThjLTgxNGVjYzU5YTEwOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBY3LQH+ULCOLtp7phjtz2TIhT2LZnrOHjX9pGn6S/jXqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggoJKY/1vLBoe7G75JtV2G1FCWy2Yket0GFpVlry9DUrOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggrltCWC28ZcBhjDfvk6LBugzJeOEBQ22VBLxW/KHf0kh0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQOCJTlBRDCgzRcfmgzQpXq4LVEnx7rS+BBMXOhUuf7wjqc8Hgg2I7eS1ZIr3JrzmZysojzg4xjnjLLzM3v64CJo=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図4</span> 切替の途中。ソルバーのWeightでは回転がブレンドされて手が弧を描き、マトリクスリグのようにジョイントごとにワールド空間でブレンドすると、手は直線上を動きます。テスト用リグBでは、変更前、0.5での差が23 cmありました。</figcaption></figure>
+<p>現在マトリクスリグでは、ソルバーと末端ボーンの回転を<strong>重み1</strong>で実行し、そのあとで各ボーンを<strong>ワールド空間</strong>でブレンドしています。Mayaと同じ方法です。そのクリップで最もずれるボーンも、現在はどのフレームでもMayaとの差が約0.3 cmです（第10節）。つまり、ソルバーのWeightによるブレンドが成り立つのは、テスト用リグAのようにローカルの値をブレンドする手作業のリグです。ワールド空間でブレンドするリグには、<strong>ジョイントごとのブレンド</strong>を使います。</p>
+<h2 id="a02-s9"><span class="art-h-n">09</span>結果</h2>
+<p>ポーズチェックでは、FKコントローラーはFKモードで、IKコントローラーはIKモードで1つずつ動かし、さらに切替をランダムにIKかFKにしたランダムなポーズも試します。手足のジョイントがMayaとの差で位置0.1 cm・回転0.5°以内に収まれば、その手足は<strong>T1</strong>の基準を満たします。</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">リグA</th><th scope="col">リグB</th></tr></thead><tbody><tr><th scope="row">組み方</th><td>コンストレイントとpairBlend、手作業でタグ付け</td><td>マトリクスノード、自作ツールキット</td></tr><tr><th scope="row">IK/FKのブレンド</th><td>ソルバーのWeight</td><td>ジョイントごとのワールドブレンド</td></tr><tr><th scope="row">テストポーズ数</th><td>298</td><td>600超</td></tr><tr><th scope="row">T1以内の手足</th><td>4 / 4</td><td>4 / 4</td></tr></tbody></table></div>
+<p>リグAでは、手、足、肩、股関節はそのままMayaと一致します。ほぼまっすぐな手足のひじとひざについては、手足の届く距離とファイルの精度で説明できない分の誤差だけを評価し、生の値はレポートに残しています。ひじの生の誤差（0.39 cm）とひざの生の誤差（0.15〜0.19 cm）は、すべてこれで説明できます（第6節、第4回）。</p>
+<h2 id="a02-s10"><span class="art-h-n">10</span>現状の制限</h2>
+<ul><li><strong>IK/FKのマッチング</strong>はまだありません。切り替えても一方のチェーンがもう一方に合わせて移動しないので、切替の瞬間にポーズが飛ぶことがあります。ツールキット独自のスナップはMayaのコールバックで動くもので、Unrealには運んでいません。</li><li>IK/FKモジュールは、腕や脚1本につき<strong>ジョイント3つ</strong>にしか対応していません。</li><li>手作業で組んだリグでは、Mayaの<strong>ストレッチIK</strong>をまだ検出できないため、ソルバーのストレッチはオフのままです。<strong>ソフトIK</strong>も運べません。マトリクスリグのソフトIK、ストレッチ、ピンは組み直しています。</li><li>リグAでは、ポーズチェックが切替を0と1でしか試さないため、<strong>切替途中のブレンド</strong>はまだMayaと比較していません。</li><li>リグBでは、切替にキーを打ったクリップで、最もずれるボーンがまだMayaから最大<strong>0.31 cm</strong>ずれており、T1を超えています。この差はアニメーションの受け渡しではなく、IKの腕そのものの組み直し方から来ています（第6回）。</li><li>結果はすべて、<strong>1体のキャラクター</strong>を2通りの方法でリギングしたものから得ています。</li></ul>
+<h2 id="a02-s43">連載の予定</h2>
+<ol><li>リグをFBXで運ぶ</li><li>Control RigでのIK/FK切替（本記事）</li><li>Unreal標準のスプラインノードで組む背骨</li><li>ポーズチェックでMayaとの一致を測る</li><li>スライダーと連動する計算を組み直す</li><li>アニメーターのキーをUnrealに持ち込む</li><li>多数のモジュールで構成されたリグ</li></ol>
+<p class="art-by">---カラット ジャンフランソワ（東京工科大学 メディア学部 研究生）</p></article>

@@ -1,0 +1,394 @@
+<article class="art" lang="en"><header class="art-head"><p class="art-series">Kotsudo research notes<span>02</span><span>2026.12</span></p><h1 class="disp">IK/FK limbs in Control Rig</h1><p class="art-sub">How Kotsudo rebuilds a switchable arm or leg so that FK stays FK</p></header><section class="art-lede" aria-label="Summary"><p>An IK/FK limb looks like the simplest part of a rig, but in Control Rig small decisions show up as centimetres. Kotsudo writes the <strong>FK pose first</strong>, then runs Unreal's two-bone solver, <strong>Basic IK</strong>, with its Weight driven by the animator's own switch. The end bone's rotation, the limb's parent and the bone lengths are read from the Maya scene, not assumed.</p>
+<ul class="art-points"><li><strong>The problem.</strong> An early version left the IK solver running in FK mode, so one FK control moved the whole limb. Nearly straight limbs turned tiny length differences into centimetres at the knee.</li><li><strong>The approach.</strong> The switch drives the <strong>solver weight</strong>, so FK really is FK. The end bone, the parent and the bone lengths follow what Maya does. On the matrix rig, each joint is blended in world space, as Maya's blendMatrix does.</li><li><strong>Measured so far.</strong> On both test rigs, <strong>all four limbs</strong> pass the pose check within 0.1 cm and 0.5° of Maya on every test pose, with the elbows and knees of straight limbs scored on the error their straightness does not explain. A knee that was 3.16 cm off is now at 0.15 cm, all of it explained that way.</li></ul>
+<p>This is the <strong>second article</strong> in the series on Kotsudo (骨道). Article 1 covers how the rig description travels inside the FBX.</p></section>
+<nav class="art-toc" aria-label="Contents"><p>Contents</p><ol><li><a href="#a02-s1" data-art-to="a02-s1"><span>01</span>The limb Kotsudo reads</a></li><li><a href="#a02-s2" data-art-to="a02-s2"><span>02</span>FK first, then the solver</a></li><li><a href="#a02-s3" data-art-to="a02-s3"><span>03</span>The switch is the animator's control</a></li><li><a href="#a02-s4" data-art-to="a02-s4"><span>04</span>The end bone, and a pin that failed silently</a></li><li><a href="#a02-s5" data-art-to="a02-s5"><span>05</span>The limb rides on the right parent</a></li><li><a href="#a02-s6" data-art-to="a02-s6"><span>06</span>Nearly straight limbs</a></li><li><a href="#a02-s7" data-art-to="a02-s7"><span>07</span>Longer chains: plain IK only</a></li><li><a href="#a02-s8" data-art-to="a02-s8"><span>08</span>On the matrix rig: blending each joint</a></li><li><a href="#a02-s9" data-art-to="a02-s9"><span>09</span>Results</a></li><li><a href="#a02-s10" data-art-to="a02-s10"><span>10</span>Limits</a></li></ol></nav>
+<h2 id="a02-s1"><span class="art-h-n">01</span>The limb Kotsudo reads</h2>
+<p>In Maya, an IK/FK arm is usually <strong>three bound joints</strong> (shoulder, elbow, wrist) driven by an <strong>IK chain</strong>, with an IK handle and a pole vector, and an <strong>FK chain</strong> with one control per joint. On test rig A, the bound joints copy the helper chains' local values through <strong>pairBlend</strong> nodes, weighted by a switch attribute.</p>
+<p>Kotsudo describes such a limb as one <strong>IKFKSwitch</strong> module: IK, FK and a keyable switch, on exactly three joints. The exporter records the switch control and its channel, which value means IK, the pole vector, whether anything orients the IK end joint, and whether the root takes local or world values. All of it is read from the scene (node types, connections, the switch attribute's settings), not from control names.</p>
+<h2 id="a02-s2"><span class="art-h-n">02</span>FK first, then the solver</h2>
+<p>The first version kept the IK solver at full weight and let the switch blend its <strong>target</strong> between the FK hand and the IK control. In FK mode the solver was still solving, pulling the FK chain toward the pole: rotating one FK control <strong>moved the whole limb</strong>.</p>
+<p>The fix was a change of order. The FK controls now <strong>always write the full FK pose</strong> first, one Set Transform node per bone. Then Basic IK runs, aimed only at the IK control, and its <strong>Weight is the switch</strong>. At 0 the solver does nothing, so each FK control moves only its own bone. At 1 the limb is pure IK. In between, the solver blends each bone's rotation between the two poses.</p>
+<figure class="art-fig" id="a02-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" class="kf" role="img" aria-labelledby="a02-fig1-en-t a02-fig1-en-d" lang="en">
+<title id="a02-fig1-en-t">The IK/FK blend at switch values 0, 0.5 and 1</title>
+<desc id="a02-fig1-en-d">Three side views of the same arm: shoulder, elbow and wrist joints. Dashed grey lines show the FK pose set by the FK controls; dotted grey lines show the IK pose that Basic IK solves toward hand_ctrl, with the elbow toward elbow_pole_ctrl. Solid bones show the result. At ik_fk_switch 0 the result is the FK pose and only the FK controls are shown. At 1 it is the IK pose and only the IK controls are shown. At 0.5 each bone's rotation is halfway between the two, and both sets of controls are shown.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="0" y="44" width="280" height="270" class="kf-sl"/>
+<text x="0" y="18" font-size="12">ik_fk_switch = 0</text>
+<text x="280" y="18" font-size="12" class="kf-a" text-anchor="end">FK</text>
+<path d="M60 144L138.69 96.34L215 136" class="kf-s2 kf-dot"/><circle cx="60" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="138.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="215" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="60" cy="144" rx="15" ry="4.5" transform="rotate(165 60 144)" class="kf-s2"/>
+<ellipse cx="83.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 83.81 232.87)" class="kf-s2"/>
+<path d="M55.99 149.11L82.13 226.59L66.03 146.42" class="kf-s"/>
+<path d="M83.46 239.36L144.71 283.97L90.14 231.39" class="kf-s"/>
+<circle cx="60" cy="144" r="6.5" class="kf-s"/><ellipse cx="60" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="83.81" cy="232.87" r="6.5" class="kf-s"/><ellipse cx="83.81" cy="232.87" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="149.69" cy="288.14" r="4.88" class="kf-s"/><ellipse cx="149.69" cy="288.14" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="300" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="300" y="44" width="280" height="270" class="kf-sl"/>
+<text x="300" y="18" font-size="12">ik_fk_switch = 0.5</text>
+<text x="580" y="18" font-size="12" class="kf-a" text-anchor="end">blend</text>
+<path d="M360 144L383.81 232.87L449.69 288.14" class="kf-s2 kf-dash"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="383.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="449.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<path d="M360 144L438.69 96.34L515 136" class="kf-s2 kf-dot"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="438.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="515" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="360" cy="144" rx="15" ry="4.5" transform="rotate(165 360 144)" class="kf-s2"/>
+<ellipse cx="383.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 383.81 232.87)" class="kf-s2"/>
+<rect x="504" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M442 56L448 62L442 68L436 62Z" class="kf-sa"/>
+<text x="515" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="454" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M361.68 150.28L439.33 175.89L365.56 140.63" class="kf-s"/>
+<path d="M445.72 184.8L511.48 222.46L451.49 176.15" class="kf-s"/>
+<circle cx="360" cy="144" r="6.5" class="kf-s"/><ellipse cx="360" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="445.36" cy="178.31" r="6.5" class="kf-s"/><ellipse cx="445.36" cy="178.31" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="516.88" cy="226.07" r="4.88" class="kf-s"/><ellipse cx="516.88" cy="226.07" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="600" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="600" y="44" width="280" height="270" class="kf-sl"/>
+<text x="600" y="18" font-size="12">ik_fk_switch = 1</text>
+<text x="880" y="18" font-size="12" class="kf-a" text-anchor="end">IK</text>
+<path d="M660 144L683.81 232.87L749.69 288.14" class="kf-s2 kf-dash"/><circle cx="660" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="683.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="749.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<rect x="804" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M742 56L748 62L742 68L736 62Z" class="kf-sa"/>
+<text x="815" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="754" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M666.03 146.43L733.13 99.71L660.64 137.53" class="kf-s"/>
+<path d="M739.75 102.75L809.23 133L744.55 93.52" class="kf-s"/>
+<circle cx="660" cy="144" r="6.5" class="kf-s"/><ellipse cx="660" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="738.69" cy="96.34" r="6.5" class="kf-s"/><ellipse cx="738.69" cy="96.34" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="815" cy="136" r="4.88" class="kf-s"/><ellipse cx="815" cy="136" rx="4.88" ry="1.66" class="kf-s2"/>
+<line x1="0" y1="340" x2="26" y2="340" class="kf-s"/>
+<text x="34" y="344" font-size="12" class="kf-2">result</text>
+<line x1="100" y1="340" x2="126" y2="340" class="kf-s2 kf-dash"/>
+<text x="134" y="344" font-size="12" class="kf-2">FK pose</text>
+<line x1="206" y1="340" x2="232" y2="340" class="kf-s2 kf-dot"/>
+<text x="240" y="344" font-size="12" class="kf-2">IK pose</text>
+<ellipse cx="325" cy="340" rx="11" ry="4" class="kf-s2"/>
+<text x="346" y="344" font-size="12" class="kf-2">FK control</text>
+<rect x="443" y="334" width="12" height="12" class="kf-sa"/>
+<text x="470" y="344" font-size="12" class="kf-2">IK control</text>
+<line x1="0" y1="367.5" x2="880" y2="367.5" class="kf-sl"/>
+<text x="0" y="392" font-size="12" class="kf-2">The FK pose is always written first. Basic IK runs after it, with its Weight driven by the switch.</text>
+<text x="0" y="412" font-size="12" class="kf-2">At 0 the solver changes nothing, so each FK control moves only its own bone.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo0NTgwOTlmNi1jOWY0LTQ1NjQtYTdiNy01MjYzMTA5YjY5MmIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaNJbQIYQHoT1lKTmQIGHjE8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo1MWQ5MjBhNi1kMjM2LTQ2ZmMtODIwMy1mYWFkODdlOTczOWJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoWGaDVjrHCIPTbsBwudJadAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggk6PiBURO7pu4lhzdVU2ciRGH1LKiqImfBQujsGPXDGOkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaFmtjODj0Fk/UG62mXziOB0AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJ3X+nV9G8tjy3q8Ey41NWKxxuiU7uicJkBQuS/xTCCqZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRvOZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjQ1ODA5OWY2LWM5ZjQtNDU2NC1hN2I3LTUyNjMxMDliNjkyYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmE3OTJiZmQ3LWRkZGQtNDIzNS1iNTBjLTlmY2UzODQwYTM5YnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCTo+IFRE7um7iWHN1VTZyJEYfUsqKoiZ8FC6OwY9cMY6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggPjnvDlf3nhMoi88CHsAZCItZOmaVbvaeg9qTwDW81/yiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggw5HeMX40wYKeHveJkACLOswqHrV7vkbs7bRiufu3HUV0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQLWe0UF6bNk0WzFRI3Oh7qsJWgJx4MOHcq3JvovXEGKvyp+SXKqBUW4Gbu9YzytWMnmt7pjt5a997AYVjIj/9jc=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 1.</span> The blend at 0, 0.5 and 1. The FK pose is written first and Basic IK runs after it, with the switch as its Weight. At 0 the result is the FK pose, at 1 the IK pose, and in between each bone's rotation is blended. The switch also shows and hides the matching controls.</figcaption></figure>
+<p>In the graph, this is a short chain of standard nodes. The same switch value also weights a <strong>Set Rotation</strong> on the end bone (section 4).</p>
+<figure class="art-fig" id="a02-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 486" class="kf" role="img" aria-labelledby="a02-fig2-en-t a02-fig2-en-d" lang="en">
+<title id="a02-fig2-en-t">The IK/FK limb in the Control Rig graph</title>
+<desc id="a02-fig2-en-d">An excerpt of the graph Kotsudo builds for one arm. Three Set Transform nodes write the FK pose of upper_arm, lower_arm and hand in global space. Execution then reaches a Basic IK node aimed at hand_ctrl with elbow_pole_ctrl as pole vector, rest bone lengths and stretch off, and then a Set Rotation node on the hand. A Get Animation Channel node reads the ik_fk channel of the ik_fk_switch control; its value drives the Weight of both Basic IK and Set Rotation. The Set Rotation input pin is named Value.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="18" font-size="12" class="kf-a">1</text>
+<text x="16" y="18" font-size="12">FK pose, always</text>
+<text x="300" y="18" font-size="12" class="kf-a">2</text>
+<text x="316" y="18" font-size="12">IK, weighted</text>
+<text x="648" y="18" font-size="12" class="kf-a">3</text>
+<text x="664" y="18" font-size="12">end bone, weighted</text>
+<rect x="18" y="40" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="40" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="64" x2="222" y2="64" class="kf-sl"/>
+<path d="M22.5 47.5L28.35 47.5L31.5 52L28.35 56.5L22.5 56.5Z" class="kf-s"/>
+<path d="M206.5 47.5L212.35 47.5L215.5 52L212.35 56.5L206.5 56.5Z" class="kf-s"/>
+<text x="40" y="56" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="77" r="3.4" class="kf-s2"/>
+<text x="36" y="81" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="81" font-size="11" text-anchor="end">upper_arm</text>
+<circle cx="27" cy="97" r="3.4" class="kf-s2"/>
+<text x="36" y="101" font-size="11" class="kf-2">Value</text>
+<text x="212" y="101" font-size="11" text-anchor="end">upper_arm_fk_ctrl</text>
+<rect x="18" y="128" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="128" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="152" x2="222" y2="152" class="kf-sl"/>
+<path d="M22.5 135.5L28.35 135.5L31.5 140L28.35 144.5L22.5 144.5Z" class="kf-s"/>
+<path d="M206.5 135.5L212.35 135.5L215.5 140L212.35 144.5L206.5 144.5Z" class="kf-s"/>
+<text x="40" y="144" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="165" r="3.4" class="kf-s2"/>
+<text x="36" y="169" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="169" font-size="11" text-anchor="end">lower_arm</text>
+<circle cx="27" cy="185" r="3.4" class="kf-s2"/>
+<text x="36" y="189" font-size="11" class="kf-2">Value</text>
+<text x="212" y="189" font-size="11" text-anchor="end">lower_arm_fk_ctrl</text>
+<rect x="18" y="216" width="204" height="72" rx="5" class="kf-pn"/>
+<rect x="18" y="216" width="204" height="72" rx="5" class="kf-sl"/>
+<line x1="18" y1="240" x2="222" y2="240" class="kf-sl"/>
+<path d="M22.5 223.5L28.35 223.5L31.5 228L28.35 232.5L22.5 232.5Z" class="kf-s"/>
+<path d="M206.5 223.5L212.35 223.5L215.5 228L212.35 232.5L206.5 232.5Z" class="kf-s"/>
+<text x="40" y="232" font-size="12" font-weight="600">Set Transform</text>
+<circle cx="27" cy="253" r="3.4" class="kf-s2"/>
+<text x="36" y="257" font-size="11" class="kf-2">Bone</text>
+<text x="212" y="257" font-size="11" text-anchor="end">hand</text>
+<circle cx="27" cy="273" r="3.4" class="kf-s2"/>
+<text x="36" y="277" font-size="11" class="kf-2">Value</text>
+<text x="212" y="277" font-size="11" text-anchor="end">hand_fk_ctrl</text>
+<rect x="300" y="40" width="262" height="152" rx="5" class="kf-pn"/>
+<rect x="300" y="40" width="262" height="152" rx="5" class="kf-sl"/>
+<line x1="300" y1="64" x2="562" y2="64" class="kf-sl"/>
+<path d="M304.5 47.5L310.35 47.5L313.5 52L310.35 56.5L304.5 56.5Z" class="kf-s"/>
+<path d="M546.5 47.5L552.35 47.5L555.5 52L552.35 56.5L546.5 56.5Z" class="kf-s"/>
+<text x="322" y="56" font-size="12" font-weight="600">Basic IK</text>
+<circle cx="309" cy="77" r="3.4" class="kf-s2"/>
+<text x="318" y="81" font-size="11" class="kf-2">Bones</text>
+<text x="552" y="81" font-size="11" text-anchor="end">upper_arm..hand</text>
+<circle cx="309" cy="97" r="3.4" class="kf-s2"/>
+<text x="318" y="101" font-size="11" class="kf-2">Effector</text>
+<text x="552" y="101" font-size="11" text-anchor="end">hand_ctrl</text>
+<circle cx="309" cy="117" r="3.4" class="kf-s2"/>
+<text x="318" y="121" font-size="11" class="kf-2">Pole Vector</text>
+<text x="552" y="121" font-size="11" text-anchor="end">elbow_pole_ctrl</text>
+<circle cx="309" cy="137" r="3.4" class="kf-s2"/>
+<text x="318" y="141" font-size="11" class="kf-2">Bone Lengths</text>
+<text x="552" y="141" font-size="11" text-anchor="end">rest</text>
+<circle cx="309" cy="157" r="3.4" class="kf-s2"/>
+<text x="318" y="161" font-size="11" class="kf-2">Enable Stretch</text>
+<text x="552" y="161" font-size="11" text-anchor="end">off</text>
+<circle cx="309" cy="177" r="3.4" class="kf-sa"/>
+<text x="318" y="181" font-size="11" class="kf-2">Weight</text>
+<rect x="648" y="40" width="232" height="112" rx="5" class="kf-pn"/>
+<rect x="648" y="40" width="232" height="112" rx="5" class="kf-sl"/>
+<line x1="648" y1="64" x2="880" y2="64" class="kf-sl"/>
+<path d="M652.5 47.5L658.35 47.5L661.5 52L658.35 56.5L652.5 56.5Z" class="kf-s"/>
+<path d="M864.5 47.5L870.35 47.5L873.5 52L870.35 56.5L864.5 56.5Z" class="kf-s"/>
+<text x="670" y="56" font-size="12" font-weight="600">Set Rotation</text>
+<circle cx="657" cy="77" r="3.4" class="kf-s2"/>
+<text x="666" y="81" font-size="11" class="kf-2">Bone</text>
+<text x="870" y="81" font-size="11" text-anchor="end">hand</text>
+<circle cx="657" cy="97" r="3.4" class="kf-s2"/>
+<text x="666" y="101" font-size="11" class="kf-2">Space</text>
+<text x="870" y="101" font-size="11" text-anchor="end">Local</text>
+<circle cx="657" cy="117" r="3.4" class="kf-s2"/>
+<text x="666" y="121" font-size="11" class="kf-2">Value</text>
+<text x="870" y="121" font-size="11" text-anchor="end">rest rotation</text>
+<circle cx="657" cy="137" r="3.4" class="kf-sa"/>
+<text x="666" y="141" font-size="11" class="kf-2">Weight</text>
+<text x="648" y="174" font-size="11" class="kf-2">the input is "Value", not "Rotation"</text>
+<rect x="18" y="316" width="204" height="92" rx="5" class="kf-pn"/>
+<rect x="18" y="316" width="204" height="92" rx="5" class="kf-sl"/>
+<line x1="18" y1="340" x2="222" y2="340" class="kf-sl"/>
+<path d="M22.5 323.5L28.35 323.5L31.5 328L28.35 332.5L22.5 332.5Z" class="kf-s"/>
+<path d="M206.5 323.5L212.35 323.5L215.5 328L212.35 332.5L206.5 332.5Z" class="kf-s"/>
+<text x="40" y="332" font-size="12" font-weight="600">Get Animation Channel</text>
+<circle cx="27" cy="353" r="3.4" class="kf-s2"/>
+<text x="36" y="357" font-size="11" class="kf-2">Control</text>
+<text x="212" y="357" font-size="11" text-anchor="end">ik_fk_switch</text>
+<circle cx="27" cy="373" r="3.4" class="kf-s2"/>
+<text x="36" y="377" font-size="11" class="kf-2">Channel</text>
+<text x="212" y="377" font-size="11" text-anchor="end">ik_fk</text>
+<circle cx="27" cy="393" r="3.4" class="kf-s2"/>
+<text x="36" y="397" font-size="11" class="kf-2"></text>
+<rect x="19" y="317" width="18" height="22" class="kf-pn"/>
+<rect x="203" y="317" width="18" height="22" class="kf-pn"/>
+<rect x="19" y="381" width="18" height="18" class="kf-pn"/>
+<circle cx="213" cy="393" r="3.4" class="kf-fa"/>
+<text x="204" y="397" font-size="11" class="kf-2" text-anchor="end">Value</text>
+<path d="M218 52H232 V120 H8 V140 H22" class="kf-s" stroke-linejoin="round"/>
+<path d="M218 140H232 V208 H8 V228 H22" class="kf-s" stroke-linejoin="round"/>
+<path d="M218 228C261 228 261 52 304 52" class="kf-s"/>
+<path d="M558 52C605 52 605 52 652 52" class="kf-s"/>
+<path d="M216.4 393C260.5 393 260.5 177 304.6 177" class="kf-sa"/>
+<path d="M305.6 177L299.6 179.52L299.6 174.48Z" class="kf-fa"/>
+<path d="M216.4 393H605 V137 H652.6" class="kf-sa" stroke-linejoin="round"/>
+<path d="M653.6 137L647.6 139.52L647.6 134.48Z" class="kf-fa"/>
+<line x1="0" y1="433.5" x2="880" y2="433.5" class="kf-sl"/>
+<text x="0" y="458" font-size="12" class="kf-2">Execution runs down column 1, then to the right. One channel drives both weights.</text>
+<text x="0" y="478" font-size="12" class="kf-2">Before the fix, the solver ran at weight 1 and the switch blended its effector instead.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3ZmQyZGU1NS1iMDliLTQ0NTYtYTNiNy01NDc2YjgwM2JmN2QAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaC44APVj9tvB8f80c62cEPQAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2YmQ2NjIxNS00MmZhLTRjMmUtOTU3NS1mZTg1NzhkYmE4NmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoVGMySrj3aU8cx8UifLAoyAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggf9JHqRBA/JQF0cQaTOl+mg77nSKroNkrGRxeVDRZv0+kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaCDZeraTUNiGrn1tZqFzkD0AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIDRSRTgk5yn1R6OFpGOgASeqQ9qBvq+kb00O5Jbs+ga0ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSVLZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdmZDJkZTU1LWIwOWItNDQ1Ni1hM2I3LTU0NzZiODAzYmY3ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmZhMDRjYmM0LTRjY2MtNGZmNy04Mzk5LTUyZjljMTU5YzFiOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB/0kepEED8lAXRxBpM6X6aDvudIqug2SsZHF5UNFm/T6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg1YNa+71xhijCtDzN9ghRtba0an318Cb0LN2p9wreKDeiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggG9eohgDZMaYHW9vfhenX05u86W2d1cOeELpNwK2YY6x0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQCK0eXoAD58JFYgCIq4axDbwVm0SkQIyfz654GahxA90wCLodVcMIT4RtRx3EsXWsM+n9EJANBhW2QlwnezSc/U=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 2.</span> The limb in the Control Rig graph. Three Set Transform nodes write the FK pose, then Basic IK and a Set Rotation on the end bone run, both weighted by one animation channel on the switch control.</figcaption></figure>
+<h2 id="a02-s3"><span class="art-h-n">03</span>The switch is the animator's control</h2>
+<p>An earlier build exposed the blend as a <strong>rig variable</strong>, which cannot be keyed in Sequencer. Kotsudo now rebuilds the <strong>Maya switch control itself</strong>, with the same name, position, shape and locked channels. Its attributes become <strong>animation channels</strong>, so the switch shows in the Details panel and Sequencer as it did in the channel box.</p>
+<p>The channel keeps <strong>Maya's polarity</strong>. When Maya's switch has IK at 1, the channel feeds the weight directly. When it is an enum ordered "IK:FK", IK sits at 0, and the channel goes through 1 − value, so a key of 0 still means IK. The rig also opens in the <strong>mix it was exported in</strong>, not always in FK.</p>
+<p>The switch also drives <strong>visibility</strong>: FK controls show while the FK weight is above zero, IK controls while the IK weight is above zero, and both sets show mid-blend.</p>
+<h2 id="a02-s4"><span class="art-h-n">04</span>The end bone, and a pin that failed silently</h2>
+<p>Control Rig's two-bone node always gives the end bone the <strong>effector's rotation</strong>. Maya's IK solver does not: it rotates the end joint with the IK control only when something else, such as an orient constraint, tells it to. I first assumed the wrists followed the IK control. On test rig A, <strong>they do not</strong>.</p>
+<p>So the exporter checks whether the IK chain's end joint is oriented by a constraint, and writes the answer as a flag. When it is not, a Set Rotation node after the solver gives the end bone its <strong>rest rotation relative to its parent</strong>, as Maya's plain IK chain does. When it is, the bone takes the IK control's rotation. On test rig B, the toolkit's limb does orient the hand to the IK control, so there the flag flips and the hand follows.</p>
+<p>The first version of that Set Rotation did nothing, and <strong>nothing reported it</strong>: in Unreal 5.6 its input is named <strong>"Value"</strong>, not "Rotation", and an unconnected input simply writes the identity. The builder now wires "Value" (with "Rotation" as a fallback for older builds) and removes the node with a warning if neither connects.</p>
+<h2 id="a02-s5"><span class="art-h-n">05</span>The limb rides on the right parent</h2>
+<p>On test rig A, the FK control of the leg hangs under the <strong>pelvis control</strong>, but the bound hip joint is a child of the <strong>spine</strong>. Because the pairBlend copies local values, Maya's hip follows the spine joint. Unreal placed the hip in world space from its FK control, so moving the spine moved Maya's hips but not Unreal's, and the IK knee swung.</p>
+<p>The exporter now records whether the limb's root takes <strong>local values</strong> (from a pairBlend or a similar blend node) or <strong>world values</strong> (from a constraint). With local values, Unreal takes the FK pose relative to the FK control's parent and re-applies it under a null that follows the root's <strong>real parent bone</strong>, for the whole FK chain. Bending the spine now carries the leg the way Maya does.</p>
+<h2 id="a02-s6"><span class="art-h-n">06</span>Nearly straight limbs</h2>
+<p>Test rig A's arms and legs are <strong>perfectly straight at rest</strong>. That makes the middle joint extremely sensitive. If A and B are the two bone lengths and d the distance from root to tip, the slack is A + B − d, and the middle joint's distance from the root–tip line is about <strong>h ≈ sqrt(2·k·slack)</strong>, with k = A·B / (A + B). A slack of micrometres moves the elbow by millimetres.</p>
+<figure class="art-fig" id="a02-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 382" class="kf" role="img" aria-labelledby="a02-fig3-en-t a02-fig3-en-d" lang="en">
+<title id="a02-fig3-en-t">A nearly straight limb: small slack, large offset</title>
+<desc id="a02-fig3-en-d">Side view of a three-joint limb, drawn with an exaggerated bend: root, middle and tip joints, bones A and B, the reach d from root to tip, and the height h of the middle joint above the line from root to tip. Slack is A plus B minus d, k is A times B over A plus B, and h is about the square root of 2 times k times slack. A table works the formula for two 30 cm bones: a slack of 0.0005 cm gives h of about 0.12 cm, 0.002 cm gives 0.24 cm, 0.01 cm gives 0.55 cm and 0.1 cm gives 1.7 cm.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<line x1="20" y1="150" x2="470" y2="150" class="kf-s2 kf-dash"/>
+<path d="M25.53 154.29L225.25 93.85L22.57 143.49" class="kf-s"/>
+<path d="M234.75 98.44L463.2 148.34L237.41 87.55" class="kf-s"/>
+<circle cx="20" cy="150" r="7" class="kf-s"/><ellipse cx="20" cy="150" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="232" cy="92" r="7" class="kf-s"/><ellipse cx="232" cy="92" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="470" cy="150" r="5.6" class="kf-s"/><ellipse cx="470" cy="150" rx="5.6" ry="1.9" class="kf-s2"/>
+<text x="112" y="109" font-size="13" font-weight="600">A</text>
+<text x="359" y="109" font-size="13" font-weight="600">B</text>
+<text x="20" y="176" font-size="12" class="kf-2">root</text>
+<text x="232" y="74" font-size="12" class="kf-2" text-anchor="middle">middle</text>
+<text x="470" y="176" font-size="12" class="kf-2" text-anchor="end">tip</text>
+<line x1="232" y1="101" x2="232" y2="148" class="kf-sa"/>
+<path d="M232 149L229.48 143L234.52 143Z" class="kf-fa"/>
+<path d="M232 100L234.52 106L229.48 106Z" class="kf-fa"/>
+<text x="242" y="129" font-size="14" class="kf-a" font-weight="600">h</text>
+<line x1="20" y1="202" x2="470" y2="202" class="kf-s2"/>
+<line x1="20" y1="197" x2="20" y2="207" class="kf-s2"/>
+<line x1="470" y1="197" x2="470" y2="207" class="kf-s2"/>
+<rect x="216" y="193" width="58" height="18" class="kf-gr"/>
+<text x="245" y="206" font-size="12" text-anchor="middle">reach d</text>
+<text x="20" y="248" font-size="13">slack = A + B − d</text>
+<text x="20" y="270" font-size="13">k = A·B / (A + B)</text>
+<text x="20" y="292" font-size="13" class="kf-a">h ≈ sqrt(2 · k · slack)</text>
+<line x1="530" y1="30" x2="530" y2="298" class="kf-sl"/>
+<text x="560" y="40" font-size="12" class="kf-2">example: two 30 cm bones (k = 15 cm)</text>
+<text x="560" y="78" font-size="12" class="kf-2">slack</text>
+<text x="760" y="78" font-size="12" class="kf-2" text-anchor="end">h</text>
+<line x1="560" y1="87.5" x2="760" y2="87.5" class="kf-sl"/>
+<text x="560" y="110" font-size="13">0.0005 cm</text>
+<text x="760" y="110" font-size="13" class="kf-a" text-anchor="end">≈ 0.12 cm</text>
+<text x="560" y="134" font-size="13">0.002 cm</text>
+<text x="760" y="134" font-size="13" text-anchor="end">≈ 0.24 cm</text>
+<text x="560" y="158" font-size="13">0.01 cm</text>
+<text x="760" y="158" font-size="13" text-anchor="end">≈ 0.55 cm</text>
+<text x="560" y="182" font-size="13">0.1 cm</text>
+<text x="760" y="182" font-size="13" text-anchor="end">≈ 1.7 cm</text>
+<text x="560" y="220" font-size="11" class="kf-2">h grows with the square root of the slack:</text>
+<text x="560" y="238" font-size="11" class="kf-2">100 times less slack is only 10 times less h.</text>
+<line x1="0" y1="329.5" x2="880" y2="329.5" class="kf-sl"/>
+<text x="0" y="354" font-size="12" class="kf-2">The bend is exaggerated. In the example, a reach 5 micrometres (0.0005 cm) short of straight</text>
+<text x="0" y="374" font-size="12" class="kf-2">already lifts the middle joint more than a millimetre.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo0ZTkzYTE2ZS1lOWYzLTRiN2UtOWFmNi0zYTlkODhmYmQ2YmQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaKxqUQ9e1zZEFBIKTFFlaU8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpiMzU4M2RkYS05Njg1LTQ1MmYtYmZjZS1kNzljZGIwNmNjZjlscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoMQMGXknzEq2nbCgNNokm2AAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggijqWh4v7cH4pAxNokYmAXG26XqgSM5/0VyCPpU9bmhakZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHyXJETCtsOdG4Y39F9x9c8AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJTyZhNXHjQsDYb3PTviFVQ7veqNVVTH9Ls+LWNxDeR1ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GROdZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjRlOTNhMTZlLWU5ZjMtNGI3ZS05YWY2LTNhOWQ4OGZiZDZiZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmIxZDBmM2QyLWJkMTAtNDM0ZC05ZjIzLWJhZDFmMDRhYWIyOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCKOpaHi/twfikDE2iRiYBcbbpeqBIzn/RXII+lT1uaFqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg2DSlaxbwipswShGwmWA3KHvkJCZ8Io6GPwIIPuJqd7WiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggLpRwL4jKS4dEULpnAeXaewEt6qyKv7+3FqxJPI0U01h0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQHGm3hlquFf/nRr4/GFtGJxdvO2nAJedJU5xN9AjcUc2UJSrZT2IjPakgFCD4W10+Gv3mmZmPqOCoW1li6SWkCk=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 3.</span> A nearly straight limb. The middle joint's height above the root–tip line grows with the square root of the slack, so a reach a few micrometres short of straight lifts it by about a millimetre. The table is worked from the formula for two 30 cm bones.</figcaption></figure>
+<p>Two things fed that slack. When its length inputs are left at zero, Basic IK <strong>measures the bone lengths</strong> from the incoming pose on every evaluation, so any tiny offset of that pose changed them; Kotsudo now sets the <strong>rest lengths</strong> explicitly, as Maya's IK chain keeps its own. And the spine carried a small rest offset, now baked out at build time (article 3). Together, these took a knee on chest poses from <strong>3.16 cm to 0.15 cm</strong>.</p>
+<p>Test rig B showed the same effect from another side. Its limbs had been rebuilt with the skin joints' lengths, but Maya solves a <strong>hidden IK chain</strong> that is <strong>0.002 cm shorter</strong>. That difference moved a nearly straight elbow by <strong>0.4 cm</strong>. The limb now takes its lengths from that hidden chain.</p>
+<p>What remains is explained by the limb's measured reach and the precision of the poses file; how the pose check scores it is part of <strong>article 4</strong>.</p>
+<h2 id="a02-s7"><span class="art-h-n">07</span>Longer chains: plain IK only</h2>
+<p>The plain <strong>IKLimb</strong> module (IK only, no switch) uses Basic IK with a pole vector for three joints and <strong>FABRIK</strong> for any other length. In July 2026 I also built an IK/FK version on FABRIK, then cut it back to <strong>exactly three joints</strong> to keep it simple and predictable. A longer IK/FK chain is now refused with a clear message instead of being routed to another solver.</p>
+<h2 id="a02-s8"><span class="art-h-n">08</span>On the matrix rig: blending each joint</h2>
+<p>Test rig B is the same character rigged with <strong>matrix nodes</strong> by my own toolkit. Its limb is Kotsudo's IK/FK module with one addition: the solver reaches for a <strong>goal</strong> computed by the toolkit's own formula for <strong>soft IK, stretch and pin</strong>, rebuilt as float and vector nodes. Checked in Maya, Kotsudo's version of that formula reproduces the toolkit's hidden IK chain within <strong>0.004 cm</strong> (goal, bone lengths and twist).</p>
+<p>The solver-weight blend did not fit this rig. An animation clip that keys the switch mid-clip showed the hand <strong>23 cm</strong> from Maya at a switch value of 0.5. The toolkit's limb blends each joint with a <strong>blendMatrix</strong> of the FK control's and the IK joint's world matrices: position and rotation, per joint. The solver weight instead blends rotations and rebuilds positions along the chain, so the hand swings on an arc. The pose check had not seen this because it probes the switch only at 0 and 1.</p>
+<figure class="art-fig" id="a02-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 452" class="kf" role="img" aria-labelledby="a02-fig4-en-t a02-fig4-en-d" lang="en">
+<title id="a02-fig4-en-t">Halfway through the switch: solver weight or per-joint blend</title>
+<desc id="a02-fig4-en-d">One arm with its FK pose hanging down (dashed) and its IK pose raised forward (dotted). Black: the pose at switch 0.5 when the solver weight blends the bone rotations; as the switch goes from 0 to 1 its hand travels on an arc. Blue: the pose at 0.5 when each joint is blended in world space, as Maya's blendMatrix does on the matrix rig; its hand travels on a straight line. The two hands at 0.5 are apart. On test rig B the solver-weight version left the hand 23 cm from Maya at 0.5.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<path d="M150 130L128.47 252.12L223.46 331.82" class="kf-s2 kf-dash"/><circle cx="150" cy="130" r="3" class="kf-s2 kf-dash"/><circle cx="128.47" cy="252.12" r="3" class="kf-s2 kf-dash"/><circle cx="223.46" cy="331.82" r="3" class="kf-s2 kf-dash"/>
+<path d="M150 130L262.38 77.6L382.16 109.69" class="kf-s2 kf-dot"/><circle cx="150" cy="130" r="3" class="kf-s2 kf-dot"/><circle cx="262.38" cy="77.6" r="3" class="kf-s2 kf-dot"/><circle cx="382.16" cy="109.69" r="3" class="kf-s2 kf-dot"/>
+<text x="209.46" y="336.82" font-size="12" class="kf-2" text-anchor="end">FK = 0</text>
+<text x="396.16" y="114.69" font-size="12" class="kf-2">IK = 1</text>
+<path d="M223.46 331.82L231.01 331.77L238.6 331.35L246.19 330.55L253.78 329.37L261.35 327.81L268.86 325.88L276.31 323.57L283.67 320.9L290.92 317.86L298.04 314.46L305.02 310.71L311.84 306.61L318.47 302.18L324.9 297.43L331.11 292.36L337.09 286.99L342.82 281.33L348.29 275.39L353.47 269.19L358.37 262.74L362.95 256.06L367.22 249.17L371.16 242.08L374.76 234.81L378.02 227.38L380.92 219.8L383.45 212.1L385.62 204.29L387.42 196.4L388.83 188.44L389.87 180.44L390.52 172.41L390.79 164.38L390.68 156.36L390.19 148.38L389.32 140.45L388.08 132.6L386.47 124.84L384.49 117.2L382.16 109.69" class="kf-s2"/>
+<line x1="223.46" y1="331.82" x2="382.16" y2="109.69" class="kf-sa kf-dash"/>
+<path d="M149.93 136.5L243.22 201.53L156.26 128.25" class="kf-s"/><path d="M249.43 211.9L352.6 259.74L254.24 202.67" class="kf-s"/><circle cx="150" cy="130" r="6.5" class="kf-s"/><ellipse cx="150" cy="130" rx="6.5" ry="2.21" class="kf-s2"/><circle cx="248.38" cy="205.49" r="6.5" class="kf-s"/><ellipse cx="248.38" cy="205.49" rx="6.5" ry="2.21" class="kf-s2"/><circle cx="358.37" cy="262.74" r="4.88" class="kf-s"/><ellipse cx="358.37" cy="262.74" rx="4.88" ry="1.66" class="kf-s2"/>
+<path d="M149.93 136.5L190.27 160.9L156.26 128.25" class="kf-sa"/><path d="M196.48 171.27L297.04 217.75L201.29 162.04" class="kf-sa"/><circle cx="150" cy="130" r="6.5" class="kf-sa"/><ellipse cx="150" cy="130" rx="6.5" ry="2.21" class="kf-sa"/><circle cx="195.42" cy="164.86" r="6.5" class="kf-sa"/><ellipse cx="195.42" cy="164.86" rx="6.5" ry="2.21" class="kf-sa"/><circle cx="302.81" cy="220.76" r="4.88" class="kf-sa"/><ellipse cx="302.81" cy="220.76" rx="4.88" ry="1.66" class="kf-sa"/>
+<line x1="309.19" y1="225.58" x2="351.98" y2="257.92" class="kf-s2"/>
+<path d="M351.98 257.92L346.73 256.58L349.26 253.23Z" class="kf-f2"/>
+<path d="M309.19 225.58L314.44 226.92L311.91 230.27Z" class="kf-f2"/>
+<path d="M332.59 244.75L386.37 302.74H390.37" class="kf-sl"/>
+<text x="394.37" y="306.74" font-size="12">gap at 0.5</text>
+<line x1="496" y1="20" x2="496" y2="380" class="kf-sl"/>
+<line x1="520" y1="30" x2="546" y2="30" class="kf-s"/>
+<text x="556" y="34" font-size="12" font-weight="600">solver weight</text>
+<text x="556" y="56" font-size="12" class="kf-2">Bone rotations blend; positions</text>
+<text x="556" y="74" font-size="12" class="kf-2">follow along the chain. The hand</text>
+<text x="556" y="92" font-size="12" class="kf-2">swings on an arc. Used by the</text>
+<text x="556" y="110" font-size="12" class="kf-2">IK/FK module on hand-built rigs.</text>
+<line x1="520" y1="150" x2="546" y2="150" class="kf-sa"/>
+<text x="556" y="154" font-size="12" class="kf-a" font-weight="600">per-joint world blend</text>
+<text x="556" y="176" font-size="12" class="kf-2">Each joint blends position and</text>
+<text x="556" y="194" font-size="12" class="kf-2">rotation in world space, like</text>
+<text x="556" y="212" font-size="12" class="kf-2">Maya's blendMatrix. The hand</text>
+<text x="556" y="230" font-size="12" class="kf-2">moves on a straight line. Used</text>
+<text x="556" y="248" font-size="12" class="kf-2">on the matrix rig (test rig B).</text>
+<line x1="556" y1="277.5" x2="880" y2="277.5" class="kf-sl"/>
+<text x="556" y="296" font-size="12">Test rig B, switch at 0.5:</text>
+<text x="556" y="314" font-size="12">the hand was 23 cm from Maya</text>
+<text x="556" y="332" font-size="12">with the solver weight.</text>
+<line x1="0" y1="399.5" x2="880" y2="399.5" class="kf-sl"/>
+<text x="0" y="424" font-size="12" class="kf-2">Hand paths for the switch going from 0 to 1. The matrix rig in Maya blends like the blue arm.</text>
+<text x="0" y="444" font-size="12" class="kf-2">The pose check probes the switch only at 0 and 1, so an animation clip found the difference.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToyMTkyY2RmNS1kMzliLTRkYjktYWRkNi1iMmMxNzljYTA0NGIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPLbeM/xfShA0QbGhzQbSLcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpkYTQ4Njg5ZS04MTlkLTQxOGEtYWNjMi1iMDg4MWI5MDliMzJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNohX+ZNbr+0TLvkF6lP5R5ewAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggyYodRrfz7VQPObfAAaUApKEsImwZu6psuq/6BGx8ydykZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaMJqSo7X+jG6a7JlVCB6uc0AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIC/iZ32yc8RY/H/BlhfLrCJFcnfBJWTnkK8WMe6274qQZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRkDZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjIxOTJjZGY1LWQzOWItNGRiOS1hZGQ2LWIyYzE3OWNhMDQ0Yi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjFiOGNiMmM1LTIwZTUtNDZmNi1iMjU4LTY0MDI5OWMzZTQ0YnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDJih1Gt/PtVA85t8ABpQCkoSwibBm7qmy6r/oEbHzJ3KJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg8vpdkuRXsCMVPTZCfReqquOwraPku+kzeIVE0pp0Ts6iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggTsj1WiwxNKFdbTi10ISeno65qfk0SN/UrYdtaxsgIn50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPGG5MEI+R12kznoKFVnXFAFXBufDYBll5uTFtsFPDb4S+PqvQ4ztW5+FlHqD+OMqDlbtdj4ly1TzfMTIRXY11Y=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 4.</span> Halfway through the switch. With the solver weight, rotations blend and the hand swings on an arc; with a per-joint world blend, as on the matrix rig, the hand moves on a straight line. On test rig B the difference at 0.5 was 23 cm before the change.</figcaption></figure>
+<p>On the matrix rig, the solver and the end-bone rotation now run at <strong>full weight</strong>, and each bone is blended afterwards in <strong>world space</strong>, as Maya does. On that clip, the worst bone on any frame is now about 0.3 cm from Maya (section 10). So the solver-weight blend holds for hand-built rigs like test rig A, which blend local values; a rig that blends in world space gets a <strong>per-joint blend</strong> instead.</p>
+<h2 id="a02-s9"><span class="art-h-n">09</span>Results</h2>
+<p>The pose check probes every FK control in FK mode, every IK control in IK mode, and random poses with the switches set to IK or FK at random. A limb passes tier <strong>T1</strong> when its joints stay within 0.1 cm and 0.5° of Maya.</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">Rig A</th><th scope="col">Rig B</th></tr></thead><tbody><tr><th scope="row">Built with</th><td>constraints and pairBlend, tagged by hand</td><td>matrix nodes, my own toolkit</td></tr><tr><th scope="row">IK/FK blend</th><td>solver weight</td><td>per-joint world blend</td></tr><tr><th scope="row">Test poses</th><td>298</td><td>more than 600</td></tr><tr><th scope="row">Limbs within T1</th><td>4 / 4</td><td>4 / 4</td></tr></tbody></table></div>
+<p>On rig A, hands, feet, shoulders and hips match Maya directly. For the elbow or knee of a nearly straight limb, the check scores only the error that the limb's reach and the file precision do not explain, and keeps the raw values in the report. The raw elbow errors (0.39 cm) and knee errors (0.15 to 0.19 cm) are fully explained this way (section 6, article 4).</p>
+<h2 id="a02-s10"><span class="art-h-n">10</span>Limits</h2>
+<ul><li>No <strong>IK/FK matching</strong> yet: switching does not snap one chain onto the other, so a switch can jump. The toolkit's own snapping runs from a Maya callback and is not transferred.</li><li>The IK/FK module takes <strong>exactly three joints</strong> per limb.</li><li>On hand-built rigs, Maya's <strong>stretchy IK</strong> is not detected, so the solver's stretch stays off, and <strong>soft IK</strong> is not transferred. The matrix rig's soft IK, stretch and pin are rebuilt.</li><li>On rig A, the pose check tests the switch only at 0 and 1, so the <strong>mid-switch blend</strong> there has not been measured against Maya.</li><li>On rig B, the clip that keys the switch still differs from Maya by up to <strong>0.31 cm</strong> on its worst bone, above T1. The difference comes from how the IK arm itself is rebuilt, not from the animation transfer (article 6).</li><li>All results come from <strong>one character</strong>, rigged in two ways.</li></ul>
+<h2 id="a02-s43">Next in this series</h2>
+<ol><li>Carrying a rig through FBX</li><li>IK/FK limbs in Control Rig (this article)</li><li>Spline spines on Unreal's own spline nodes</li><li>Measuring parity: the pose check</li><li>From slider to target: rebuilding driven maths</li><li>Animation: bringing an animator's keys into Unreal</li><li>Rigs built from many modules</li></ol>
+<p class="art-by">--- Jeff Kharrat, research student, School of Media Science, Tokyo University of Technology.</p></article>

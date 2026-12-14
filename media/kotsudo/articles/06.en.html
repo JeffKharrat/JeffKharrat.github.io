@@ -1,0 +1,803 @@
+<article class="art" lang="en"><header class="art-head"><p class="art-series">Kotsudo research notes<span>06</span><span>2026.12</span></p><h1 class="disp">Bringing an animator's keys into Unreal</h1><p class="art-sub">How Kotsudo puts a Maya clip on the rebuilt Control Rig, so that it can be retaken in Unreal</p></header><section class="art-lede" aria-label="Summary"><p>This article carries the <strong>animation</strong>: a clip made in Maya plays on the rebuilt <strong>Control Rig</strong>, and an animator can change it in Unreal's Sequencer without going back to Maya. Kotsudo copies the animator's <strong>own keys</strong> onto the Unreal controls, in a locked base layer, with an additive layer on top for the retake.</p>
+<ul class="art-points"><li><strong>The problem.</strong> A clip that reaches Unreal as baked bones plays exactly, but nobody can retake it there: the controls and the curves stayed in Maya.</li><li><strong>The approach.</strong> Maya exports each clip with a sidecar file holding the animator's keys. After comparing three ways of retaking a clip, I chose to copy the keys themselves, once the rig has measured which Unreal channel answers each Maya channel.</li><li><strong>Measured so far.</strong> On six clips on test rig B, every copied channel matches Maya within 0.00002, and five of the six clips stay within 0.044 cm of Maya's joints on every frame. The sixth, an IK/FK switch clip, is 0.31 cm off, a limit of the rebuilt IK arm.</li></ul>
+<p>This <strong>sixth article</strong> of the series on Kotsudo (骨道) covers the latest milestone, closed on 1 December 2026 when key copy became the retake method.</p></section>
+<nav class="art-toc" aria-label="Contents"><p>Contents</p><ol><li><a href="#a06-s1" data-art-to="a06-s1"><span>01</span>The goal: retakes in Unreal</a></li><li><a href="#a06-s2" data-art-to="a06-s2"><span>02</span>Two directions</a></li><li><a href="#a06-s3" data-art-to="a06-s3"><span>03</span>Exporting a clip from Maya</a></li><li><a href="#a06-s4" data-art-to="a06-s4"><span>04</span>Three retake methods, compared</a></li><li><a href="#a06-s5" data-art-to="a06-s5"><span>05</span>The decision: copy the keys</a></li><li><a href="#a06-s6" data-art-to="a06-s6"><span>06</span>The channel map is measured</a></li><li><a href="#a06-s7" data-art-to="a06-s7"><span>07</span>Results</a></li><li><a href="#a06-s8" data-art-to="a06-s8"><span>08</span>Unreal's own tools</a></li><li><a href="#a06-s9" data-art-to="a06-s9"><span>09</span>Limits</a></li></ol></nav>
+<h2 id="a06-s1"><span class="art-h-n">01</span>The goal: retakes in Unreal</h2>
+<p>Article 1 started from a production problem: animation reached Unreal as <strong>Alembic caches</strong>, so a late change meant going back to Maya. Rebuilding the rig is half of the answer. The other half is the <strong>animation itself</strong>, which has to arrive on the rebuilt controls in a form an animator can still edit.</p>
+<p>"Arriving" has three levels: <strong>playback</strong> (the same motion on every frame), <strong>editable</strong> (keys on the Unreal controls) and <strong>same curves</strong> (the animator's own keys, at the same frames, with the same shapes). A baked skeleton reaches only the first. The goal is the third, so that a <strong>small, late change</strong> can be made in Unreal on top of Maya's animation.</p>
+<h2 id="a06-s2"><span class="art-h-n">02</span>Two directions</h2>
+<p>I considered two directions. The first keeps the clip <strong>baked</strong> and lets the rebuilt rig take over only inside a <strong>frame window</strong> the animator chooses, with a short blend at each edge. Outside the window, the clip stays exactly Maya's.</p>
+<p>The second copies the <strong>animator's keys</strong> onto the Unreal controls, so the whole clip lives in the Control Rig. This matters for the edit, not only for playback. With the animator's few keys, moving one key bends the curve smoothly into its neighbours, as in Maya's Graph Editor. With a key on every frame, the same move changes one frame and makes a <strong>spike</strong>.</p>
+<figure class="art-fig" id="a06-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 334" class="kf" role="img" aria-labelledby="a06-fig1-en-t a06-fig1-en-d" lang="en">
+<title id="a06-fig1-en-t">Moving one key: the animator's keys against a key on every frame</title>
+<desc id="a06-fig1-en-d">Two graph-editor panels show the same rotation curve over frames 0 to 48. On the left the curve is held by the animator's five keys; moving the key at frame 24 up by 10 degrees bends the curve smoothly into its neighbours. On the right the same motion is held by a key on every frame; the same move changes one frame only and makes a spike.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="16" font-size="12" class="kf-2" letter-spacing="0.02em">The same edit: the key at frame 24 moved up by 10°</text>
+<rect x="0" y="32" width="430" height="268" class="kf-pn"/>
+<rect x="0.5" y="32.5" width="429" height="267" class="kf-sl"/>
+<text x="14" y="54" font-size="13" font-weight="500">The animator's 5 keys</text>
+<line x1="40" y1="76" x2="40" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="40" y="276" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="133" y1="76" x2="133" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="133" y="276" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="226" y1="76" x2="226" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="226" y="276" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="319" y1="76" x2="319" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="319" y="276" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="412" y1="76" x2="412" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="412" y="276" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="40" y1="237" x2="412" y2="237" class="kf-sl"/>
+<text x="34" y="240.5" font-size="10" class="kf-2" text-anchor="end">0°</text>
+<text x="412" y="290" font-size="10" class="kf-2" text-anchor="end">frame</text>
+<path d="M40 237 L43.88 236.57 L47.75 235.34 L51.62 233.36 L55.5 230.72 L59.38 227.47 L63.25 223.7 L67.12 219.47 L71 214.85 L74.88 209.91 L78.75 204.72 L82.62 199.35 L86.5 193.88 L90.38 188.36 L94.25 182.87 L98.12 177.48 L102 172.26 L105.88 167.28 L109.75 162.61 L113.62 158.32 L117.5 154.48 L121.38 151.15 L125.25 148.42 L129.12 146.35 L133 145 L136.88 144.37 L140.75 144.37 L144.62 144.93 L148.5 146.01 L152.38 147.55 L156.25 149.49 L160.12 151.78 L164 154.37 L167.88 157.2 L171.75 160.21 L175.62 163.35 L179.5 166.56 L183.38 169.8 L187.25 173 L191.12 176.11 L195 179.07 L198.88 181.84 L202.75 184.35 L206.62 186.55 L210.5 188.39 L214.38 189.81 L218.25 190.75 L222.12 191.17 L226 191 L229.88 190.19 L233.75 188.76 L237.62 186.78 L241.5 184.29 L245.38 181.37 L249.25 178.06 L253.12 174.44 L257 170.56 L260.88 166.47 L264.75 162.25 L268.62 157.95 L272.5 153.62 L276.38 149.34 L280.25 145.16 L284.12 141.14 L288 137.33 L291.88 133.81 L295.75 130.62 L299.62 127.84 L303.5 125.51 L307.38 123.71 L311.25 122.48 L315.12 121.89 L319 122 L322.88 122.91 L326.75 124.62 L330.62 127.05 L334.5 130.15 L338.38 133.82 L342.25 137.99 L346.12 142.6 L350 147.56 L353.88 152.79 L357.75 158.24 L361.62 163.81 L365.5 169.44 L369.38 175.05 L373.25 180.56 L377.12 185.9 L381 191 L384.88 195.78 L388.75 200.16 L392.62 204.08 L396.5 207.45 L400.38 210.2 L404.25 212.26 L408.12 213.55 L412 214" class="kf-s2" stroke-dasharray="4 3"/>
+<path d="M40 237 L43.88 236.6 L47.75 235.46 L51.62 233.62 L55.5 231.16 L59.38 228.13 L63.25 224.6 L67.12 220.63 L71 216.27 L74.88 211.6 L78.75 206.66 L82.62 201.53 L86.5 196.27 L90.38 190.93 L94.25 185.58 L98.12 180.29 L102 175.1 L105.88 170.08 L109.75 165.3 L113.62 160.82 L117.5 156.7 L121.38 152.99 L125.25 149.76 L129.12 147.08 L133 145 L136.88 143.44 L140.75 142.27 L144.62 141.45 L148.5 140.95 L152.38 140.75 L156.25 140.81 L160.12 141.1 L164 141.59 L167.88 142.26 L171.75 143.07 L175.62 143.99 L179.5 145 L183.38 146.06 L187.25 147.14 L191.12 148.22 L195 149.26 L198.88 150.23 L202.75 151.11 L206.62 151.86 L210.5 152.45 L214.38 152.86 L218.25 153.05 L222.12 153 L226 152.67 L229.88 152.02 L233.75 151.06 L237.62 149.83 L241.5 148.35 L245.38 146.67 L249.25 144.82 L253.12 142.83 L257 140.74 L260.88 138.58 L264.75 136.39 L268.62 134.21 L272.5 132.06 L276.38 129.99 L280.25 128.02 L284.12 126.2 L288 124.56 L291.88 123.12 L295.75 121.94 L299.62 121.04 L303.5 120.46 L307.38 120.23 L311.25 120.38 L315.12 120.96 L319 122 L322.88 123.64 L326.75 125.96 L330.62 128.89 L334.5 132.36 L338.38 136.32 L342.25 140.69 L346.12 145.4 L350 150.4 L353.88 155.6 L357.75 160.95 L361.62 166.39 L365.5 171.83 L369.38 177.23 L373.25 182.5 L377.12 187.59 L381 192.42 L384.88 196.93 L388.75 201.06 L392.62 204.74 L396.5 207.9 L400.38 210.47 L404.25 212.39 L408.12 213.59 L412 214" class="kf-sa"/>
+<rect x="36.8" y="233.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 40 237)"/>
+<rect x="129.8" y="141.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 133 145)"/>
+<rect x="222.8" y="149.47" width="6.4" height="6.4" class="kf-fa" transform="rotate(45 226 152.67)"/>
+<rect x="315.8" y="118.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 319 122)"/>
+<rect x="408.8" y="210.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 412 214)"/>
+<circle cx="226" cy="191" r="3" class="kf-s2"/>
+<line x1="226" y1="186" x2="226" y2="162.67" class="kf-sa"/><path d="M226 158.67L228.1 163.67L223.9 163.67Z" class="kf-fa"/>
+<text x="412" y="54" font-size="11" class="kf-2" text-anchor="end">the curve bends smoothly</text>
+<text x="412" y="69" font-size="11" class="kf-2" text-anchor="end">into its neighbours</text>
+<rect x="450" y="32" width="430" height="268" class="kf-pn"/>
+<rect x="450.5" y="32.5" width="429" height="267" class="kf-sl"/>
+<text x="464" y="54" font-size="13" font-weight="500">A key on every frame (49)</text>
+<line x1="490" y1="76" x2="490" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="490" y="276" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="583" y1="76" x2="583" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="583" y="276" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="676" y1="76" x2="676" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="676" y="276" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="769" y1="76" x2="769" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="769" y="276" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="862" y1="76" x2="862" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="862" y="276" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="490" y1="237" x2="862" y2="237" class="kf-sl"/>
+<text x="484" y="240.5" font-size="10" class="kf-2" text-anchor="end">0°</text>
+<text x="862" y="290" font-size="10" class="kf-2" text-anchor="end">frame</text>
+<path d="M490 237 L493.88 236.57 L497.75 235.34 L501.62 233.36 L505.5 230.72 L509.38 227.47 L513.25 223.7 L517.12 219.47 L521 214.85 L524.88 209.91 L528.75 204.72 L532.62 199.35 L536.5 193.88 L540.38 188.36 L544.25 182.87 L548.12 177.48 L552 172.26 L555.88 167.28 L559.75 162.61 L563.62 158.32 L567.5 154.48 L571.38 151.15 L575.25 148.42 L579.12 146.35 L583 145 L586.88 144.37 L590.75 144.37 L594.62 144.93 L598.5 146.01 L602.38 147.55 L606.25 149.49 L610.12 151.78 L614 154.37 L617.88 157.2 L621.75 160.21 L625.62 163.35 L629.5 166.56 L633.38 169.8 L637.25 173 L641.12 176.11 L645 179.07 L648.88 181.84 L652.75 184.35 L656.62 186.55 L660.5 188.39 L664.38 189.81 L668.25 190.75 L672.12 191.17 L676 191 L679.88 190.19 L683.75 188.76 L687.62 186.78 L691.5 184.29 L695.38 181.37 L699.25 178.06 L703.12 174.44 L707 170.56 L710.88 166.47 L714.75 162.25 L718.62 157.95 L722.5 153.62 L726.38 149.34 L730.25 145.16 L734.12 141.14 L738 137.33 L741.88 133.81 L745.75 130.62 L749.62 127.84 L753.5 125.51 L757.38 123.71 L761.25 122.48 L765.12 121.89 L769 122 L772.88 122.91 L776.75 124.62 L780.62 127.05 L784.5 130.15 L788.38 133.82 L792.25 137.99 L796.12 142.6 L800 147.56 L803.88 152.79 L807.75 158.24 L811.62 163.81 L815.5 169.44 L819.38 175.05 L823.25 180.56 L827.12 185.9 L831 191 L834.88 195.78 L838.75 200.16 L842.62 204.08 L846.5 207.45 L850.38 210.2 L854.25 212.26 L858.12 213.55 L862 214" class="kf-s2" stroke-dasharray="4 3"/>
+<path d="M490 237 L497.75 235.34 L505.5 230.72 L513.25 223.7 L521 214.85 L528.75 204.72 L536.5 193.88 L544.25 182.87 L552 172.26 L559.75 162.61 L567.5 154.48 L575.25 148.42 L583 145 L590.75 144.37 L598.5 146.01 L606.25 149.49 L614 154.37 L621.75 160.21 L629.5 166.56 L637.25 173 L645 179.07 L652.75 184.35 L660.5 188.39 L668.25 190.75 L676 152.67 L683.75 188.76 L691.5 184.29 L699.25 178.06 L707 170.56 L714.75 162.25 L722.5 153.62 L730.25 145.16 L738 137.33 L745.75 130.62 L753.5 125.51 L761.25 122.48 L769 122 L776.75 124.62 L784.5 130.15 L792.25 137.99 L800 147.56 L807.75 158.24 L815.5 169.44 L823.25 180.56 L831 191 L838.75 200.16 L846.5 207.45 L854.25 212.26 L862 214" class="kf-sa"/>
+<circle cx="490" cy="237" r="1.6" class="kf-fi"/>
+<circle cx="497.75" cy="235.34" r="1.6" class="kf-fi"/>
+<circle cx="505.5" cy="230.72" r="1.6" class="kf-fi"/>
+<circle cx="513.25" cy="223.7" r="1.6" class="kf-fi"/>
+<circle cx="521" cy="214.85" r="1.6" class="kf-fi"/>
+<circle cx="528.75" cy="204.72" r="1.6" class="kf-fi"/>
+<circle cx="536.5" cy="193.88" r="1.6" class="kf-fi"/>
+<circle cx="544.25" cy="182.87" r="1.6" class="kf-fi"/>
+<circle cx="552" cy="172.26" r="1.6" class="kf-fi"/>
+<circle cx="559.75" cy="162.61" r="1.6" class="kf-fi"/>
+<circle cx="567.5" cy="154.48" r="1.6" class="kf-fi"/>
+<circle cx="575.25" cy="148.42" r="1.6" class="kf-fi"/>
+<circle cx="583" cy="145" r="1.6" class="kf-fi"/>
+<circle cx="590.75" cy="144.37" r="1.6" class="kf-fi"/>
+<circle cx="598.5" cy="146.01" r="1.6" class="kf-fi"/>
+<circle cx="606.25" cy="149.49" r="1.6" class="kf-fi"/>
+<circle cx="614" cy="154.37" r="1.6" class="kf-fi"/>
+<circle cx="621.75" cy="160.21" r="1.6" class="kf-fi"/>
+<circle cx="629.5" cy="166.56" r="1.6" class="kf-fi"/>
+<circle cx="637.25" cy="173" r="1.6" class="kf-fi"/>
+<circle cx="645" cy="179.07" r="1.6" class="kf-fi"/>
+<circle cx="652.75" cy="184.35" r="1.6" class="kf-fi"/>
+<circle cx="660.5" cy="188.39" r="1.6" class="kf-fi"/>
+<circle cx="668.25" cy="190.75" r="1.6" class="kf-fi"/>
+<rect x="672.8" y="149.47" width="6.4" height="6.4" class="kf-fa" transform="rotate(45 676 152.67)"/>
+<circle cx="683.75" cy="188.76" r="1.6" class="kf-fi"/>
+<circle cx="691.5" cy="184.29" r="1.6" class="kf-fi"/>
+<circle cx="699.25" cy="178.06" r="1.6" class="kf-fi"/>
+<circle cx="707" cy="170.56" r="1.6" class="kf-fi"/>
+<circle cx="714.75" cy="162.25" r="1.6" class="kf-fi"/>
+<circle cx="722.5" cy="153.62" r="1.6" class="kf-fi"/>
+<circle cx="730.25" cy="145.16" r="1.6" class="kf-fi"/>
+<circle cx="738" cy="137.33" r="1.6" class="kf-fi"/>
+<circle cx="745.75" cy="130.62" r="1.6" class="kf-fi"/>
+<circle cx="753.5" cy="125.51" r="1.6" class="kf-fi"/>
+<circle cx="761.25" cy="122.48" r="1.6" class="kf-fi"/>
+<circle cx="769" cy="122" r="1.6" class="kf-fi"/>
+<circle cx="776.75" cy="124.62" r="1.6" class="kf-fi"/>
+<circle cx="784.5" cy="130.15" r="1.6" class="kf-fi"/>
+<circle cx="792.25" cy="137.99" r="1.6" class="kf-fi"/>
+<circle cx="800" cy="147.56" r="1.6" class="kf-fi"/>
+<circle cx="807.75" cy="158.24" r="1.6" class="kf-fi"/>
+<circle cx="815.5" cy="169.44" r="1.6" class="kf-fi"/>
+<circle cx="823.25" cy="180.56" r="1.6" class="kf-fi"/>
+<circle cx="831" cy="191" r="1.6" class="kf-fi"/>
+<circle cx="838.75" cy="200.16" r="1.6" class="kf-fi"/>
+<circle cx="846.5" cy="207.45" r="1.6" class="kf-fi"/>
+<circle cx="854.25" cy="212.26" r="1.6" class="kf-fi"/>
+<circle cx="862" cy="214" r="1.6" class="kf-fi"/>
+<line x1="664" y1="189" x2="664" y2="158.67" class="kf-sa"/><path d="M664 154.67L666.1 159.67L661.9 159.67Z" class="kf-fa"/>
+<text x="862" y="54" font-size="11" class="kf-2" text-anchor="end">one frame changes:</text>
+<text x="862" y="69" font-size="11" class="kf-2" text-anchor="end">a spike</text>
+<line x1="0" y1="322" x2="28" y2="322" class="kf-s2" stroke-dasharray="4 3"/>
+<text x="36" y="326" font-size="11" class="kf-2">before the edit</text>
+<line x1="146.5" y1="322" x2="174.5" y2="322" class="kf-sa"/>
+<text x="182.5" y="326" font-size="11" class="kf-2">after the edit</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpiM2IwZTFkNy02MDFmLTQxMzEtYTk1NS1hM2QwN2Q0NDllMDAAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaM3v1hOFS2gncE85xyyAdjUAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowYzdmNTBhMC1iZGNkLTRhNWItOGM0Yy0xNDc4YmIyOThiM2VscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo1xy6DtqIKfe5C9q98Hww8QAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg2ecCJdOm4hbLOgmiFxFmPLhBYkIJEu8ZB+CEbL4ADFakZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaB/PGZAOr+o0sV67x2MTtOkAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJHNIb49O6GhRtHerKrb9Ml345CFIfNdoL2idd70329tZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTSYZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmIzYjBlMWQ3LTYwMWYtNDEzMS1hOTU1LWEzZDA3ZDQ0OWUwMC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjk1MGI5YjdhLWVlMTgtNGQ2Ni05NDQ3LTFhOWY0MDQxYmQ0MnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDZ5wIl06biFss6CaIXEWY8uEFiQgkS7xkH4IRsvgAMVqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggB+5C2dtjz8w67++MC0THYZcxBggGCEWNYcd7Uoq5CwOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggixUoMkIwEhsUriZlMaoPzzW+W27sdkoOtv1rq4017yN0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQER2X1f2/cBUCsvM8351oAQgRYkOouTXxSr/ichutdsYsIJ+UYNsUmrjLIp9SiZwYTC1bic1FRDRU3lA7CJyMko=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 1.</span> Moving one key. The same edit on the same motion: with the animator's five keys, raising the key at frame 24 bends the curve smoothly into its neighbours; with a key on every frame, it changes one frame and makes a spike.</figcaption></figure>
+<p>The second direction is harder, because each Unreal control must <strong>mean the same thing</strong> as its Maya control: the same number on the same channel has to give the same motion. When I first measured this on test rig A, 40 of its 49 controls matched directly (the same axes, or the same axes under other names and signs). The other 9 needed more work.</p>
+<h2 id="a06-s3"><span class="art-h-n">03</span>Exporting a clip from Maya</h2>
+<p>Both directions start from one export. For each clip, Maya writes a <strong>baked FBX</strong> (joints and meshes on every frame) and a <strong>JSON sidecar</strong>. The sidecar holds every control and every joint on every frame, already in Unreal's axes and centimetres, and the animator's <strong>keys</strong>: frame, value, tangent type, and the in and out slopes. The slopes are <strong>measured on the curve Maya evaluates</strong>, so they are right whatever tangent type the animator used. A curve rebuilt from the exported keys and slopes matches Maya's within <strong>0.000002</strong> between keys.</p>
+<figure class="art-fig" id="a06-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 388" class="kf" role="img" aria-labelledby="a06-fig2-en-t a06-fig2-en-d" lang="en">
+<title id="a06-fig2-en-t">One clip, two files</title>
+<desc id="a06-fig2-en-d">A Maya clip with keys on its controls is exported as two files. The baked FBX holds the joints and meshes on every frame; Unreal imports it as an Anim Sequence, the answer key, and the optional final export can start from it. The JSON sidecar holds the frame range, every control and joint on every frame, the animator's keys with their slopes, how each channel is driven, and notes on what will not be rebuilt; key copy and the checks read it. Sizes on test rig A for 49 frames: 2.1 MB and 0.65 MB.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="14" font-size="11" class="kf-2" letter-spacing="0.04em">Maya</text>
+<line x1="32" y1="10.5" x2="550" y2="10.5" class="kf-sl"/>
+<text x="590" y="14" font-size="11" class="kf-2" letter-spacing="0.04em">Unreal Engine 5.6</text>
+<line x1="693.5" y1="10.5" x2="870" y2="10.5" class="kf-sl"/>
+<rect x="0" y="120" width="150" height="92" class="kf-pn"/>
+<rect x="0.5" y="120.5" width="149" height="91" class="kf-sl"/>
+<text x="12" y="142" font-size="13" font-weight="500">clip</text>
+<text x="12" y="160" font-size="10.5" class="kf-2">keys on controls</text>
+<line x1="12" y1="186" x2="138" y2="186" class="kf-sl"/>
+<line x1="12" y1="182" x2="12" y2="186" class="kf-sl"/>
+<line x1="22.5" y1="184" x2="22.5" y2="186" class="kf-sl"/>
+<line x1="33" y1="184" x2="33" y2="186" class="kf-sl"/>
+<line x1="43.5" y1="182" x2="43.5" y2="186" class="kf-sl"/>
+<line x1="54" y1="184" x2="54" y2="186" class="kf-sl"/>
+<line x1="64.5" y1="184" x2="64.5" y2="186" class="kf-sl"/>
+<line x1="75" y1="182" x2="75" y2="186" class="kf-sl"/>
+<line x1="85.5" y1="184" x2="85.5" y2="186" class="kf-sl"/>
+<line x1="96" y1="184" x2="96" y2="186" class="kf-sl"/>
+<line x1="106.5" y1="182" x2="106.5" y2="186" class="kf-sl"/>
+<line x1="117" y1="184" x2="117" y2="186" class="kf-sl"/>
+<line x1="127.5" y1="184" x2="127.5" y2="186" class="kf-sl"/>
+<line x1="138" y1="182" x2="138" y2="186" class="kf-sl"/>
+<rect x="9.4" y="173" width="5.2" height="5.2" class="kf-fi" transform="rotate(45 12 175.6)"/>
+<rect x="40.9" y="173" width="5.2" height="5.2" class="kf-fi" transform="rotate(45 43.5 175.6)"/>
+<rect x="72.4" y="173" width="5.2" height="5.2" class="kf-fi" transform="rotate(45 75 175.6)"/>
+<rect x="114.4" y="173" width="5.2" height="5.2" class="kf-fi" transform="rotate(45 117 175.6)"/>
+<rect x="135.4" y="173" width="5.2" height="5.2" class="kf-fi" transform="rotate(45 138 175.6)"/>
+<text x="12" y="202" font-size="9.5" class="kf-2">0</text>
+<text x="138" y="202" font-size="9.5" class="kf-2" text-anchor="end">48</text>
+<rect x="200" y="34" width="330" height="84" class="kf-pn"/>
+<rect x="200.5" y="34.5" width="329" height="83" class="kf-sl"/>
+<path d="M212 48h7l4 4v11h-11z" class="kf-s2"/>
+<text x="232" y="58" font-size="13" font-weight="500">clip.anim.fbx</text>
+<text x="326.5" y="58" font-size="11" class="kf-2">baked FBX</text>
+<text x="518" y="58" font-size="10.5" class="kf-2" text-anchor="end">2.1 MB</text>
+<line x1="212" y1="68.5" x2="518" y2="68.5" class="kf-sl"/>
+<text x="218" y="86" font-size="11">joints on every frame</text>
+<circle cx="212" cy="82.2" r="1.4" class="kf-f2"/>
+<text x="218" y="103" font-size="11">meshes and morph curves</text>
+<circle cx="212" cy="99.2" r="1.4" class="kf-f2"/>
+<rect x="200" y="134" width="330" height="224" class="kf-pn"/>
+<rect x="200.5" y="134.5" width="329" height="223" class="kf-sa"/>
+<path d="M212 148h7l4 4v11h-11z" class="kf-sa"/>
+<text x="232" y="158" font-size="13" font-weight="500">clip.anim.json</text>
+<text x="333" y="158" font-size="11" class="kf-a">sidecar</text>
+<text x="518" y="158" font-size="10.5" class="kf-2" text-anchor="end">0.65 MB</text>
+<line x1="212" y1="168.5" x2="518" y2="168.5" class="kf-sl"/>
+<text x="218" y="186" font-size="11">fps and frame range</text>
+<circle cx="212" cy="182.2" r="1.4" class="kf-f2"/>
+<text x="218" y="203" font-size="11">every control, every frame:</text>
+<circle cx="212" cy="199.2" r="1.4" class="kf-f2"/>
+<text x="230" y="220" font-size="11" class="kf-2">pose and channel values</text>
+<text x="218" y="237" font-size="11">the animator's keys: frame, value,</text>
+<circle cx="212" cy="233.2" r="1.4" class="kf-f2"/>
+<text x="230" y="254" font-size="11" class="kf-2">tangent type, in and out slope</text>
+<text x="218" y="271" font-size="11">how each channel is driven:</text>
+<circle cx="212" cy="267.2" r="1.4" class="kf-f2"/>
+<text x="230" y="288" font-size="11" class="kf-2">keys, layer, constraint</text>
+<text x="218" y="305" font-size="11">switch and blendshape values</text>
+<circle cx="212" cy="301.2" r="1.4" class="kf-f2"/>
+<text x="218" y="322" font-size="11">every joint, every frame</text>
+<circle cx="212" cy="318.2" r="1.4" class="kf-f2"/>
+<text x="218" y="339" font-size="11">notes: what is not rebuilt</text>
+<circle cx="212" cy="335.2" r="1.4" class="kf-f2"/>
+<path d="M150 166 C180 166 170 76 193 76" class="kf-s2"/>
+<path d="M199 76L193 78.52L193 73.48Z" class="kf-f2"/>
+<path d="M150 166 C180 166 170 174 193 174" class="kf-sa"/>
+<path d="M199 174L193 176.52L193 171.48Z" class="kf-fa"/>
+<path d="M530 76 C560 76 566 58 586 58" class="kf-s2"/>
+<path d="M592 58L586 60.52L586 55.48Z" class="kf-f2"/>
+<text x="600" y="62" font-size="12.5" font-weight="500">Anim Sequence</text>
+<text x="600" y="78" font-size="10.5" class="kf-2">the answer key</text>
+<path d="M530 76 C560 76 566 98 586 98" class="kf-s2"/>
+<path d="M592 98L586 100.52L586 95.48Z" class="kf-f2"/>
+<text x="600" y="102" font-size="12.5" font-weight="500">final export</text>
+<text x="600" y="118" font-size="10.5" class="kf-2">optional, exact</text>
+<path d="M530 174 C560 174 566 182 586 182" class="kf-sa"/>
+<path d="M592 182L586 184.52L586 179.48Z" class="kf-fa"/>
+<text x="600" y="186" font-size="12.5" class="kf-a" font-weight="500">key copy</text>
+<text x="600" y="202" font-size="10.5" class="kf-2">keys on the Control Rig</text>
+<path d="M530 174 C560 174 566 242 586 242" class="kf-s2"/>
+<path d="M592 242L586 244.52L586 239.48Z" class="kf-f2"/>
+<text x="600" y="246" font-size="12.5" font-weight="500">checks</text>
+<text x="600" y="262" font-size="10.5" class="kf-2">against Maya's joints</text>
+<text x="880" y="382" font-size="10" class="kf-2" text-anchor="end">sizes: test rig A, 49 frames</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTplOGI5YWE2Zi02ZmJiLTQ0YTYtYWViOS1hNmExZGQzYTY5NmQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaGEkEQqjh/k2NKDcEfGH3acAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpjNzc0OTY1MS00Yzc5LTRmZGQtYjA3OC1kNTg2NDFkNzNiNmJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo8w96DNWL9lJ+44Q+7n2JswAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggT74ucqc5TDGxKt4dLjCbH70Auof+1SebSMv4DH4EKfSkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDu5XpCZVJJYuGEe6tZQW88AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBB8QJy6Yev07rNuQRuoYTS3KXb2Wj1+0XbwLbYjIFlbZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GR4IZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmU4YjlhYTZmLTZmYmItNDRhNi1hZWI5LWE2YTFkZDNhNjk2ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmQxZDEwYWM4LTVkN2EtNGU1NS04YTRmLWI2ZjYzNjVlMGIxOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBPvi5ypzlMMbEq3h0uMJsfvQC6h/7VJ5tIy/gMfgQp9KJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggANSvobMya/Qi9lInpL+GRSRUqe9PJ97Z6viWWBIaKjuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgghyTRpwsPufjBN8uN+9k9CF9ZiuWhYXtSZGmPghzfq2N0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQNiw8cKczOKlzZ4sTTF3a1C7egHq8NTpJVJBY/whlKUVCScRZSEjKG/OXq8mk1HSXobKKd7X+mKrtsP0WmLCXVc=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 2.</span> One clip, two files. Maya exports a baked FBX, the answer key, and a JSON sidecar with the animator's keys and every frame of every control and joint. Key copy needs only the sidecar.</figcaption></figure>
+<p>The exporter also flags what is not one curve: channels under an <strong>animation layer</strong>, constraints or blends on controls, and <strong>animated parents</strong> that Kotsudo does not rebuild.</p>
+<p>The baked clip is the <strong>answer key</strong>. Imported into Unreal and compared bone by bone on every frame on test rig A, an FK body clip reached tier T0 (0.0011 cm; T0 is within 0.01 cm and 0.01°) and a clip in which the whole character turns 90° reached T1 (0.036 cm). The gap comes from Unreal: for a <strong>still bone</strong> close to its bind pose, Unreal plays the bind pose instead of the clip's value, and Maya's rest pose sits up to 0.025 cm from it. The turn swings that offset.</p>
+<h2 id="a06-s4"><span class="art-h-n">04</span>Three retake methods, compared</h2>
+<p>Before choosing, I built three methods and measured them on the same edits. All three use a <strong>locked base layer</strong> holding Maya's animation and an additive <strong>Animator layer</strong> on top, which starts empty.</p>
+<ul><li><strong>Full control bake.</strong> Every Kotsudo control keyed on every frame from the sidecar.</li><li><strong>FK layer.</strong> A generated FK rig, one ring control per bone, holding the baked clip. It needs only the baked FBX, from any source. Additive FK layers are the everyday tool in Maya, MotionBuilder and Unreal, so this was the <strong>reference to beat</strong>.</li><li><strong>Retake window.</strong> The baked clip everywhere, and the Kotsudo rig only inside a chosen window, eased in and out: the first direction of section 2.</li></ul>
+<figure class="art-fig" id="a06-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 324" class="kf" role="img" aria-labelledby="a06-fig3-en-t a06-fig3-en-d" lang="en">
+<title id="a06-fig3-en-t">Three retake methods compared, and key copy</title>
+<desc id="a06-fig3-en-d">Four small Sequencer views over frames 0 to 48. Full control bake: the Kotsudo Control Rig with a locked base layer keyed on every frame and an additive Animator layer. FK layer: a generated FK rig, one ring per bone, with the baked clip keyed on every frame in its locked base layer and an Animator layer. Retake window: the FK rig holds the bake on every frame, and the Kotsudo rig is active only on frames 20 to 30, eased in and out, with its Animator layer there. Key copy, the method chosen: the Kotsudo Control Rig with the animator's own sparse keys in the locked base layer and an Animator layer.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<line x1="330" y1="20" x2="330" y2="28" class="kf-sl"/>
+<text x="330" y="16" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="374.67" y1="24" x2="374.67" y2="28" class="kf-sl"/>
+<line x1="419.33" y1="24" x2="419.33" y2="28" class="kf-sl"/>
+<line x1="464" y1="20" x2="464" y2="28" class="kf-sl"/>
+<text x="464" y="16" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="508.67" y1="24" x2="508.67" y2="28" class="kf-sl"/>
+<line x1="553.33" y1="24" x2="553.33" y2="28" class="kf-sl"/>
+<line x1="598" y1="20" x2="598" y2="28" class="kf-sl"/>
+<text x="598" y="16" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="642.67" y1="24" x2="642.67" y2="28" class="kf-sl"/>
+<line x1="687.33" y1="24" x2="687.33" y2="28" class="kf-sl"/>
+<line x1="732" y1="20" x2="732" y2="28" class="kf-sl"/>
+<text x="732" y="16" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="776.67" y1="24" x2="776.67" y2="28" class="kf-sl"/>
+<line x1="821.33" y1="24" x2="821.33" y2="28" class="kf-sl"/>
+<line x1="866" y1="20" x2="866" y2="28" class="kf-sl"/>
+<text x="866" y="16" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="330" y1="28.5" x2="866" y2="28.5" class="kf-sl"/>
+<text x="322" y="16" font-size="10" class="kf-2" text-anchor="end">frame</text>
+<line x1="0" y1="42.5" x2="866" y2="42.5" class="kf-sl"/>
+<text x="0" y="64" font-size="13" font-weight="500">Full control bake</text>
+<text x="0" y="82" font-size="10.5" class="kf-2">needs: sidecar, Kotsudo rig</text>
+<rect x="330" y="51" width="536" height="18" class="kf-pn"/>
+<text x="198" y="64" font-size="11" class="kf-2">Animator layer</text>
+<path d="M519.83 65 L553.33 55 L665 55 L698.5 65" class="kf-s2"/>
+<rect x="517.03" y="62.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 519.83 65)"/>
+<rect x="550.53" y="52.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 553.33 55)"/>
+<rect x="662.2" y="52.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 665 55)"/>
+<rect x="695.7" y="62.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 698.5 65)"/>
+<text x="609.17" y="66.5" font-size="9.5" class="kf-2" text-anchor="middle">edit</text>
+<rect x="330" y="73" width="536" height="18" class="kf-pn"/>
+<rect x="198" y="80" width="8" height="6.5" rx="1" class="kf-s2"/><path d="M199.5 80v-2.2a2.5 2.5 0 0 1 5 0v2.2" class="kf-s2"/>
+<text x="212" y="86" font-size="11" class="kf-2">Base layer</text>
+<line x1="330" y1="77" x2="330" y2="87" class="kf-s2"/>
+<line x1="341.17" y1="77" x2="341.17" y2="87" class="kf-s2"/>
+<line x1="352.33" y1="77" x2="352.33" y2="87" class="kf-s2"/>
+<line x1="363.5" y1="77" x2="363.5" y2="87" class="kf-s2"/>
+<line x1="374.67" y1="77" x2="374.67" y2="87" class="kf-s2"/>
+<line x1="385.83" y1="77" x2="385.83" y2="87" class="kf-s2"/>
+<line x1="397" y1="77" x2="397" y2="87" class="kf-s2"/>
+<line x1="408.17" y1="77" x2="408.17" y2="87" class="kf-s2"/>
+<line x1="419.33" y1="77" x2="419.33" y2="87" class="kf-s2"/>
+<line x1="430.5" y1="77" x2="430.5" y2="87" class="kf-s2"/>
+<line x1="441.67" y1="77" x2="441.67" y2="87" class="kf-s2"/>
+<line x1="452.83" y1="77" x2="452.83" y2="87" class="kf-s2"/>
+<line x1="464" y1="77" x2="464" y2="87" class="kf-s2"/>
+<line x1="475.17" y1="77" x2="475.17" y2="87" class="kf-s2"/>
+<line x1="486.33" y1="77" x2="486.33" y2="87" class="kf-s2"/>
+<line x1="497.5" y1="77" x2="497.5" y2="87" class="kf-s2"/>
+<line x1="508.67" y1="77" x2="508.67" y2="87" class="kf-s2"/>
+<line x1="519.83" y1="77" x2="519.83" y2="87" class="kf-s2"/>
+<line x1="531" y1="77" x2="531" y2="87" class="kf-s2"/>
+<line x1="542.17" y1="77" x2="542.17" y2="87" class="kf-s2"/>
+<line x1="553.33" y1="77" x2="553.33" y2="87" class="kf-s2"/>
+<line x1="564.5" y1="77" x2="564.5" y2="87" class="kf-s2"/>
+<line x1="575.67" y1="77" x2="575.67" y2="87" class="kf-s2"/>
+<line x1="586.83" y1="77" x2="586.83" y2="87" class="kf-s2"/>
+<line x1="598" y1="77" x2="598" y2="87" class="kf-s2"/>
+<line x1="609.17" y1="77" x2="609.17" y2="87" class="kf-s2"/>
+<line x1="620.33" y1="77" x2="620.33" y2="87" class="kf-s2"/>
+<line x1="631.5" y1="77" x2="631.5" y2="87" class="kf-s2"/>
+<line x1="642.67" y1="77" x2="642.67" y2="87" class="kf-s2"/>
+<line x1="653.83" y1="77" x2="653.83" y2="87" class="kf-s2"/>
+<line x1="665" y1="77" x2="665" y2="87" class="kf-s2"/>
+<line x1="676.17" y1="77" x2="676.17" y2="87" class="kf-s2"/>
+<line x1="687.33" y1="77" x2="687.33" y2="87" class="kf-s2"/>
+<line x1="698.5" y1="77" x2="698.5" y2="87" class="kf-s2"/>
+<line x1="709.67" y1="77" x2="709.67" y2="87" class="kf-s2"/>
+<line x1="720.83" y1="77" x2="720.83" y2="87" class="kf-s2"/>
+<line x1="732" y1="77" x2="732" y2="87" class="kf-s2"/>
+<line x1="743.17" y1="77" x2="743.17" y2="87" class="kf-s2"/>
+<line x1="754.33" y1="77" x2="754.33" y2="87" class="kf-s2"/>
+<line x1="765.5" y1="77" x2="765.5" y2="87" class="kf-s2"/>
+<line x1="776.67" y1="77" x2="776.67" y2="87" class="kf-s2"/>
+<line x1="787.83" y1="77" x2="787.83" y2="87" class="kf-s2"/>
+<line x1="799" y1="77" x2="799" y2="87" class="kf-s2"/>
+<line x1="810.17" y1="77" x2="810.17" y2="87" class="kf-s2"/>
+<line x1="821.33" y1="77" x2="821.33" y2="87" class="kf-s2"/>
+<line x1="832.5" y1="77" x2="832.5" y2="87" class="kf-s2"/>
+<line x1="843.67" y1="77" x2="843.67" y2="87" class="kf-s2"/>
+<line x1="854.83" y1="77" x2="854.83" y2="87" class="kf-s2"/>
+<line x1="866" y1="77" x2="866" y2="87" class="kf-s2"/>
+<line x1="0" y1="106.5" x2="866" y2="106.5" class="kf-sl"/>
+<text x="0" y="128" font-size="13" font-weight="500">FK layer</text>
+<text x="0" y="146" font-size="10.5" class="kf-2">needs: baked FBX only</text>
+<rect x="330" y="115" width="536" height="18" class="kf-pn"/>
+<text x="198" y="128" font-size="11" class="kf-2">Animator layer</text>
+<path d="M519.83 129 L553.33 119 L665 119 L698.5 129" class="kf-s2"/>
+<rect x="517.03" y="126.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 519.83 129)"/>
+<rect x="550.53" y="116.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 553.33 119)"/>
+<rect x="662.2" y="116.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 665 119)"/>
+<rect x="695.7" y="126.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 698.5 129)"/>
+<text x="609.17" y="130.5" font-size="9.5" class="kf-2" text-anchor="middle">edit</text>
+<rect x="330" y="137" width="536" height="18" class="kf-pn"/>
+<rect x="198" y="144" width="8" height="6.5" rx="1" class="kf-s2"/><path d="M199.5 144v-2.2a2.5 2.5 0 0 1 5 0v2.2" class="kf-s2"/>
+<text x="212" y="150" font-size="11" class="kf-2">Base layer, FK rig</text>
+<line x1="330" y1="141" x2="330" y2="151" class="kf-s2"/>
+<line x1="341.17" y1="141" x2="341.17" y2="151" class="kf-s2"/>
+<line x1="352.33" y1="141" x2="352.33" y2="151" class="kf-s2"/>
+<line x1="363.5" y1="141" x2="363.5" y2="151" class="kf-s2"/>
+<line x1="374.67" y1="141" x2="374.67" y2="151" class="kf-s2"/>
+<line x1="385.83" y1="141" x2="385.83" y2="151" class="kf-s2"/>
+<line x1="397" y1="141" x2="397" y2="151" class="kf-s2"/>
+<line x1="408.17" y1="141" x2="408.17" y2="151" class="kf-s2"/>
+<line x1="419.33" y1="141" x2="419.33" y2="151" class="kf-s2"/>
+<line x1="430.5" y1="141" x2="430.5" y2="151" class="kf-s2"/>
+<line x1="441.67" y1="141" x2="441.67" y2="151" class="kf-s2"/>
+<line x1="452.83" y1="141" x2="452.83" y2="151" class="kf-s2"/>
+<line x1="464" y1="141" x2="464" y2="151" class="kf-s2"/>
+<line x1="475.17" y1="141" x2="475.17" y2="151" class="kf-s2"/>
+<line x1="486.33" y1="141" x2="486.33" y2="151" class="kf-s2"/>
+<line x1="497.5" y1="141" x2="497.5" y2="151" class="kf-s2"/>
+<line x1="508.67" y1="141" x2="508.67" y2="151" class="kf-s2"/>
+<line x1="519.83" y1="141" x2="519.83" y2="151" class="kf-s2"/>
+<line x1="531" y1="141" x2="531" y2="151" class="kf-s2"/>
+<line x1="542.17" y1="141" x2="542.17" y2="151" class="kf-s2"/>
+<line x1="553.33" y1="141" x2="553.33" y2="151" class="kf-s2"/>
+<line x1="564.5" y1="141" x2="564.5" y2="151" class="kf-s2"/>
+<line x1="575.67" y1="141" x2="575.67" y2="151" class="kf-s2"/>
+<line x1="586.83" y1="141" x2="586.83" y2="151" class="kf-s2"/>
+<line x1="598" y1="141" x2="598" y2="151" class="kf-s2"/>
+<line x1="609.17" y1="141" x2="609.17" y2="151" class="kf-s2"/>
+<line x1="620.33" y1="141" x2="620.33" y2="151" class="kf-s2"/>
+<line x1="631.5" y1="141" x2="631.5" y2="151" class="kf-s2"/>
+<line x1="642.67" y1="141" x2="642.67" y2="151" class="kf-s2"/>
+<line x1="653.83" y1="141" x2="653.83" y2="151" class="kf-s2"/>
+<line x1="665" y1="141" x2="665" y2="151" class="kf-s2"/>
+<line x1="676.17" y1="141" x2="676.17" y2="151" class="kf-s2"/>
+<line x1="687.33" y1="141" x2="687.33" y2="151" class="kf-s2"/>
+<line x1="698.5" y1="141" x2="698.5" y2="151" class="kf-s2"/>
+<line x1="709.67" y1="141" x2="709.67" y2="151" class="kf-s2"/>
+<line x1="720.83" y1="141" x2="720.83" y2="151" class="kf-s2"/>
+<line x1="732" y1="141" x2="732" y2="151" class="kf-s2"/>
+<line x1="743.17" y1="141" x2="743.17" y2="151" class="kf-s2"/>
+<line x1="754.33" y1="141" x2="754.33" y2="151" class="kf-s2"/>
+<line x1="765.5" y1="141" x2="765.5" y2="151" class="kf-s2"/>
+<line x1="776.67" y1="141" x2="776.67" y2="151" class="kf-s2"/>
+<line x1="787.83" y1="141" x2="787.83" y2="151" class="kf-s2"/>
+<line x1="799" y1="141" x2="799" y2="151" class="kf-s2"/>
+<line x1="810.17" y1="141" x2="810.17" y2="151" class="kf-s2"/>
+<line x1="821.33" y1="141" x2="821.33" y2="151" class="kf-s2"/>
+<line x1="832.5" y1="141" x2="832.5" y2="151" class="kf-s2"/>
+<line x1="843.67" y1="141" x2="843.67" y2="151" class="kf-s2"/>
+<line x1="854.83" y1="141" x2="854.83" y2="151" class="kf-s2"/>
+<line x1="866" y1="141" x2="866" y2="151" class="kf-s2"/>
+<line x1="0" y1="170.5" x2="866" y2="170.5" class="kf-sl"/>
+<text x="0" y="192" font-size="13" font-weight="500">Retake window</text>
+<text x="0" y="210" font-size="10.5" class="kf-2">needs: FBX, sidecar, Kotsudo rig</text>
+<rect x="330" y="179" width="536" height="18" class="kf-pn"/>
+<text x="198" y="192" font-size="11" class="kf-2">FK rig: the bake</text>
+<line x1="330" y1="183" x2="330" y2="193" class="kf-s2"/>
+<line x1="341.17" y1="183" x2="341.17" y2="193" class="kf-s2"/>
+<line x1="352.33" y1="183" x2="352.33" y2="193" class="kf-s2"/>
+<line x1="363.5" y1="183" x2="363.5" y2="193" class="kf-s2"/>
+<line x1="374.67" y1="183" x2="374.67" y2="193" class="kf-s2"/>
+<line x1="385.83" y1="183" x2="385.83" y2="193" class="kf-s2"/>
+<line x1="397" y1="183" x2="397" y2="193" class="kf-s2"/>
+<line x1="408.17" y1="183" x2="408.17" y2="193" class="kf-s2"/>
+<line x1="419.33" y1="183" x2="419.33" y2="193" class="kf-s2"/>
+<line x1="430.5" y1="183" x2="430.5" y2="193" class="kf-s2"/>
+<line x1="441.67" y1="183" x2="441.67" y2="193" class="kf-s2"/>
+<line x1="452.83" y1="183" x2="452.83" y2="193" class="kf-s2"/>
+<line x1="464" y1="183" x2="464" y2="193" class="kf-s2"/>
+<line x1="475.17" y1="183" x2="475.17" y2="193" class="kf-s2"/>
+<line x1="486.33" y1="183" x2="486.33" y2="193" class="kf-s2"/>
+<line x1="497.5" y1="183" x2="497.5" y2="193" class="kf-s2"/>
+<line x1="508.67" y1="183" x2="508.67" y2="193" class="kf-s2"/>
+<line x1="519.83" y1="183" x2="519.83" y2="193" class="kf-s2"/>
+<line x1="531" y1="183" x2="531" y2="193" class="kf-s2"/>
+<line x1="542.17" y1="183" x2="542.17" y2="193" class="kf-s2"/>
+<line x1="553.33" y1="183" x2="553.33" y2="193" class="kf-s2"/>
+<line x1="564.5" y1="183" x2="564.5" y2="193" class="kf-s2"/>
+<line x1="575.67" y1="183" x2="575.67" y2="193" class="kf-s2"/>
+<line x1="586.83" y1="183" x2="586.83" y2="193" class="kf-s2"/>
+<line x1="598" y1="183" x2="598" y2="193" class="kf-s2"/>
+<line x1="609.17" y1="183" x2="609.17" y2="193" class="kf-s2"/>
+<line x1="620.33" y1="183" x2="620.33" y2="193" class="kf-s2"/>
+<line x1="631.5" y1="183" x2="631.5" y2="193" class="kf-s2"/>
+<line x1="642.67" y1="183" x2="642.67" y2="193" class="kf-s2"/>
+<line x1="653.83" y1="183" x2="653.83" y2="193" class="kf-s2"/>
+<line x1="665" y1="183" x2="665" y2="193" class="kf-s2"/>
+<line x1="676.17" y1="183" x2="676.17" y2="193" class="kf-s2"/>
+<line x1="687.33" y1="183" x2="687.33" y2="193" class="kf-s2"/>
+<line x1="698.5" y1="183" x2="698.5" y2="193" class="kf-s2"/>
+<line x1="709.67" y1="183" x2="709.67" y2="193" class="kf-s2"/>
+<line x1="720.83" y1="183" x2="720.83" y2="193" class="kf-s2"/>
+<line x1="732" y1="183" x2="732" y2="193" class="kf-s2"/>
+<line x1="743.17" y1="183" x2="743.17" y2="193" class="kf-s2"/>
+<line x1="754.33" y1="183" x2="754.33" y2="193" class="kf-s2"/>
+<line x1="765.5" y1="183" x2="765.5" y2="193" class="kf-s2"/>
+<line x1="776.67" y1="183" x2="776.67" y2="193" class="kf-s2"/>
+<line x1="787.83" y1="183" x2="787.83" y2="193" class="kf-s2"/>
+<line x1="799" y1="183" x2="799" y2="193" class="kf-s2"/>
+<line x1="810.17" y1="183" x2="810.17" y2="193" class="kf-s2"/>
+<line x1="821.33" y1="183" x2="821.33" y2="193" class="kf-s2"/>
+<line x1="832.5" y1="183" x2="832.5" y2="193" class="kf-s2"/>
+<line x1="843.67" y1="183" x2="843.67" y2="193" class="kf-s2"/>
+<line x1="854.83" y1="183" x2="854.83" y2="193" class="kf-s2"/>
+<line x1="866" y1="183" x2="866" y2="193" class="kf-s2"/>
+<rect x="330" y="201" width="536" height="18" class="kf-pn"/>
+<text x="198" y="214" font-size="11" class="kf-2">Kotsudo rig</text>
+<path d="M519.83 219 C542.17 219 536.58 201 553.33 201 L665 201 C681.75 201 676.17 219 698.5 219 Z" class="kf-pn"/>
+<path d="M519.83 219 C542.17 219 536.58 201 553.33 201 L665 201 C681.75 201 676.17 219 698.5 219" class="kf-s2"/>
+<line x1="531" y1="207" x2="531" y2="215" class="kf-s2"/>
+<line x1="542.17" y1="207" x2="542.17" y2="215" class="kf-s2"/>
+<line x1="553.33" y1="207" x2="553.33" y2="215" class="kf-s2"/>
+<line x1="564.5" y1="207" x2="564.5" y2="215" class="kf-s2"/>
+<line x1="575.67" y1="207" x2="575.67" y2="215" class="kf-s2"/>
+<line x1="586.83" y1="207" x2="586.83" y2="215" class="kf-s2"/>
+<line x1="598" y1="207" x2="598" y2="215" class="kf-s2"/>
+<line x1="609.17" y1="207" x2="609.17" y2="215" class="kf-s2"/>
+<line x1="620.33" y1="207" x2="620.33" y2="215" class="kf-s2"/>
+<line x1="631.5" y1="207" x2="631.5" y2="215" class="kf-s2"/>
+<line x1="642.67" y1="207" x2="642.67" y2="215" class="kf-s2"/>
+<line x1="653.83" y1="207" x2="653.83" y2="215" class="kf-s2"/>
+<line x1="665" y1="207" x2="665" y2="215" class="kf-s2"/>
+<line x1="676.17" y1="207" x2="676.17" y2="215" class="kf-s2"/>
+<line x1="687.33" y1="207" x2="687.33" y2="215" class="kf-s2"/>
+<rect x="330" y="223" width="536" height="18" class="kf-pn"/>
+<text x="198" y="236" font-size="11" class="kf-2">Animator layer</text>
+<path d="M519.83 237 L553.33 227 L665 227 L698.5 237" class="kf-s2"/>
+<rect x="517.03" y="234.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 519.83 237)"/>
+<rect x="550.53" y="224.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 553.33 227)"/>
+<rect x="662.2" y="224.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 665 227)"/>
+<rect x="695.7" y="234.2" width="5.6" height="5.6" class="kf-fi" transform="rotate(45 698.5 237)"/>
+<text x="609.17" y="238.5" font-size="9.5" class="kf-2" text-anchor="middle">edit</text>
+<line x1="0" y1="256.5" x2="866" y2="256.5" class="kf-sl"/>
+<text x="0" y="278" font-size="13" class="kf-a" font-weight="500">Key copy (chosen)</text>
+<text x="0" y="296" font-size="10.5" class="kf-2">needs: sidecar only</text>
+<rect x="330" y="265" width="536" height="18" class="kf-pn"/>
+<text x="198" y="278" font-size="11">Animator layer</text>
+<path d="M519.83 279 L553.33 269 L665 269 L698.5 279" class="kf-sa"/>
+<rect x="517.03" y="276.2" width="5.6" height="5.6" class="kf-fa" transform="rotate(45 519.83 279)"/>
+<rect x="550.53" y="266.2" width="5.6" height="5.6" class="kf-fa" transform="rotate(45 553.33 269)"/>
+<rect x="662.2" y="266.2" width="5.6" height="5.6" class="kf-fa" transform="rotate(45 665 269)"/>
+<rect x="695.7" y="276.2" width="5.6" height="5.6" class="kf-fa" transform="rotate(45 698.5 279)"/>
+<text x="609.17" y="280.5" font-size="9.5" class="kf-2" text-anchor="middle">edit</text>
+<rect x="330" y="287" width="536" height="18" class="kf-pn"/>
+<rect x="198" y="294" width="8" height="6.5" rx="1" class="kf-s2"/><path d="M199.5 294v-2.2a2.5 2.5 0 0 1 5 0v2.2" class="kf-s2"/>
+<text x="212" y="300" font-size="11">Base layer</text>
+<rect x="326.6" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 330 296)"/>
+<rect x="404.77" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 408.17 296)"/>
+<rect x="494.1" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 497.5 296)"/>
+<rect x="594.6" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 598 296)"/>
+<rect x="672.77" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 676.17 296)"/>
+<rect x="773.27" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 776.67 296)"/>
+<rect x="862.6" y="292.6" width="6.8" height="6.8" class="kf-fa" transform="rotate(45 866 296)"/>
+<line x1="0" y1="320.5" x2="866" y2="320.5" class="kf-sl"/>
+<line x1="553.33" y1="30" x2="553.33" y2="320" class="kf-sl" stroke-dasharray="2 3"/>
+<line x1="665" y1="30" x2="665" y2="320" class="kf-sl" stroke-dasharray="2 3"/>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2M2FiOWMxNC1hNjVhLTRmMWUtODhjOS1jNWE0NWMwY2U3ZjAAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaEe5HaarHx8v0cd0cua7tlUAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo4NmVkY2VhOS00NzhjLTQ4ZDItYjkxNC0yMjc3NDhlZjM3MDVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoZdEJRhA62FiLlfO5ZEdetgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggYVHAHsKckXZVNy7q2QCNYx9yYepjYOgUXTJdIq6DKtykZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaJWP9hGQwy77HAJ/bUg/xNwAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIDQvnjFMETQWW6BPjzDefPZd0a5joeH618g2OQ0rf34JZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GUthZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjYzYWI5YzE0LWE2NWEtNGYxZS04OGM5LWM1YTQ1YzBjZTdmMC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmNmNmJkZTRlLTYzOTItNDZlNy1iNTEzLWI2MjQ1ZDNkYTY2YnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBhUcAewpyRdlU3LurZAI1jH3Jh6mNg6BRdMl0iroMq3KJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggzhh3nhlmt0FvzwfiD9ASILgmBDcwEB5jGog/7c+mUQ+iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggwrhwLeVcY6BuU2OSUAjBzRqrhEcuU6QXkV7nReDaBhl0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQDK+za1QLXyogztI2WeXDj3NU1xAnmY5HvqdMKHyje8/WCKkcDxzb6A5WbFXtKvbl8Q6eqK/F5Lrnwdv89mSnQQ=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 3.</span> Three retake methods, and key copy. Each method has a locked base layer and an additive Animator layer. The three compared methods hold a key on every frame; key copy holds the animator's own keys.</figcaption></figure>
+<p>For the same edit, all three give the <strong>same final clip</strong>, because the optional export takes the baked clip and adds only what the Animator layer changed. The differences are in the <strong>animator's experience</strong>:</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">Full control bake</th><th scope="col">FK layer</th><th scope="col">Retake window</th></tr></thead><tbody><tr><th scope="row">Head +10°, arm 45° in FK</th><td>lands 100 %</td><td>lands 100 %</td><td>lands 100 %</td></tr><tr><th scope="row">Hand moved 10 cm in IK</th><td>9.984 cm</td><td>not possible (no IK)</td><td>9.984 cm</td></tr><tr><th scope="row">What Sequencer shows, against the bake</th><td>0.38 to 0.55 cm off</td><td>0.008 to 0.012 cm</td><td>the bake outside, the rig inside</td></tr><tr><th scope="row">Steepest step of the head edit</th><td>3.3°/frame</td><td>3.3°/frame</td><td>7.0°/frame (eased)</td></tr></tbody></table></div>
+<p>No bone moved by more than 0.012 cm outside the edited frames, and each clip built in 2.4 to 4.9 seconds. (Unreal's own FK Control Rig froze on the first frame when baked from a script, so the FK layer uses a rig Kotsudo generates.)</p>
+<h2 id="a06-s5"><span class="art-h-n">05</span>The decision: copy the keys</h2>
+<p>On 1 December 2026, <strong>key copy</strong> became the retake method and the three methods were archived. It needs only the <strong>JSON sidecar</strong>, no FBX. The animator gets <strong>their own keys</strong> back, the same frames and the same curve shapes, instead of a key on every frame. And, as section 7 shows, it lands closer to Maya.</p>
+<figure class="art-fig" id="a06-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 316" class="kf" role="img" aria-labelledby="a06-fig4-en-t a06-fig4-en-d" lang="en">
+<title id="a06-fig4-en-t">Key copy: the same keys, the same tangents</title>
+<desc id="a06-fig4-en-d">Left, a Maya Graph Editor showing hand_ctrl.rotateY with five keys and their tangent handles, the last segment stepped. Right, Unreal's curve editor showing the same control's Rotation.Y channel: the same five keys at the same frames, mirrored because the sign flips, with the same tangents and the same stepped segment. Below, the rules of the copy.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0" y="0" width="410" height="250" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="409" height="249" class="kf-sl"/>
+<text x="14" y="22" font-size="13" font-weight="500">Graph Editor</text>
+<text x="396" y="22" font-size="11" class="kf-2" text-anchor="end">Maya</text>
+<line x1="0" y1="34.5" x2="410" y2="34.5" class="kf-sl"/>
+<text x="14" y="54" font-size="11" class="kf-a">hand_ctrl.rotateY</text>
+<line x1="34" y1="66" x2="34" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="34" y="230" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="123.5" y1="66" x2="123.5" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="123.5" y="230" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="213" y1="66" x2="213" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="213" y="230" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="302.5" y1="66" x2="302.5" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="302.5" y="230" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="392" y1="66" x2="392" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="392" y="230" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="34" y1="140" x2="392" y2="140" class="kf-sl"/>
+<text x="28" y="143.5" font-size="10" class="kf-2" text-anchor="end">0</text>
+<text x="392" y="244" font-size="10" class="kf-2" text-anchor="end">frame</text>
+<path d="M34 140 L37.11 139.74 L40.22 138.99 L43.32 137.78 L46.43 136.16 L49.54 134.18 L52.65 131.87 L55.75 129.28 L58.86 126.45 L61.97 123.42 L65.08 120.22 L68.18 116.92 L71.29 113.53 L74.4 110.12 L77.51 106.72 L80.61 103.37 L83.72 100.11 L86.83 96.98 L89.94 94.04 L93.05 91.31 L96.15 88.85 L99.26 86.69 L102.37 84.87 L105.48 83.44 L108.58 82.44 L112.31 81.72 L116.04 81.36 L119.77 81.35 L123.5 81.66 L127.23 82.26 L130.96 83.13 L134.69 84.22 L138.42 85.52 L142.15 87 L145.88 88.62 L149.6 90.37 L153.33 92.21 L157.06 94.11 L160.79 96.05 L164.52 98 L168.25 99.92 L171.98 101.8 L175.71 103.6 L179.44 105.3 L183.17 106.86 L186.9 108.27 L190.62 109.48 L194.35 110.47 L198.08 111.22 L201.81 111.62 L205.54 111.61 L209.27 111.23 L213 110.5 L216.73 109.47 L220.46 108.16 L224.19 106.63 L227.92 104.89 L231.65 102.98 L235.38 100.95 L239.1 98.82 L242.83 96.63 L246.56 94.41 L250.29 92.2 L254.02 90.04 L257.75 87.96 L261.48 85.99 L265.21 84.17 L268.94 82.53 L272.67 81.11 L276.4 79.95 L280.12 79.07 L283.85 78.52 L287.58 78.33 L347.25 78.33 L347.25 123.56 L347.25 123.56 L392 123.56" class="kf-sa"/>
+<text x="317.42" y="70.33" font-size="9.5" class="kf-2" text-anchor="middle">stepped</text>
+<line x1="34" y1="140" x2="56" y2="140" class="kf-s2"/>
+<circle cx="56" cy="140" r="2" class="kf-s2"/>
+<rect x="30.7" y="136.7" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 34 140)"/>
+<line x1="108.58" y1="82.44" x2="87.23" y2="87.74" class="kf-s2"/>
+<circle cx="87.23" cy="87.74" r="2" class="kf-s2"/>
+<line x1="108.58" y1="82.44" x2="129.94" y2="77.15" class="kf-s2"/>
+<circle cx="129.94" cy="77.15" r="2" class="kf-s2"/>
+<rect x="105.28" y="79.14" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 108.58 82.44)"/>
+<line x1="198.08" y1="111.22" x2="176.38" y2="107.63" class="kf-s2"/>
+<circle cx="176.38" cy="107.63" r="2" class="kf-s2"/>
+<line x1="198.08" y1="111.22" x2="219.79" y2="114.81" class="kf-s2"/>
+<circle cx="219.79" cy="114.81" r="2" class="kf-s2"/>
+<rect x="194.78" y="107.92" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 198.08 111.22)"/>
+<line x1="287.58" y1="78.33" x2="265.58" y2="78.33" class="kf-s2"/>
+<circle cx="265.58" cy="78.33" r="2" class="kf-s2"/>
+<rect x="284.28" y="75.03" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 287.58 78.33)"/>
+<rect x="343.95" y="120.26" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 347.25 123.56)"/>
+<rect x="470" y="0" width="410" height="250" class="kf-pn"/>
+<rect x="470.5" y="0.5" width="409" height="249" class="kf-sl"/>
+<text x="484" y="22" font-size="13" font-weight="500">Curve editor</text>
+<text x="866" y="22" font-size="11" class="kf-2" text-anchor="end">Unreal Sequencer</text>
+<line x1="470" y1="34.5" x2="880" y2="34.5" class="kf-sl"/>
+<text x="484" y="54" font-size="11" class="kf-a">hand_ctrl  Rotation.Y</text>
+<line x1="504" y1="66" x2="504" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="504" y="230" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="593.5" y1="66" x2="593.5" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="593.5" y="230" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="683" y1="66" x2="683" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="683" y="230" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="772.5" y1="66" x2="772.5" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="772.5" y="230" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="862" y1="66" x2="862" y2="214" class="kf-sl" opacity="0.4"/>
+<text x="862" y="230" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="504" y1="140" x2="862" y2="140" class="kf-sl"/>
+<text x="498" y="143.5" font-size="10" class="kf-2" text-anchor="end">0</text>
+<text x="862" y="244" font-size="10" class="kf-2" text-anchor="end">frame</text>
+<path d="M504 140 L507.11 140.26 L510.22 141.01 L513.32 142.22 L516.43 143.84 L519.54 145.82 L522.65 148.13 L525.75 150.72 L528.86 153.55 L531.97 156.58 L535.08 159.78 L538.18 163.08 L541.29 166.47 L544.4 169.88 L547.51 173.28 L550.61 176.63 L553.72 179.89 L556.83 183.02 L559.94 185.96 L563.05 188.69 L566.15 191.15 L569.26 193.31 L572.37 195.13 L575.48 196.56 L578.58 197.56 L582.31 198.28 L586.04 198.64 L589.77 198.65 L593.5 198.34 L597.23 197.74 L600.96 196.87 L604.69 195.78 L608.42 194.48 L612.15 193 L615.88 191.38 L619.6 189.63 L623.33 187.79 L627.06 185.89 L630.79 183.95 L634.52 182 L638.25 180.08 L641.98 178.2 L645.71 176.4 L649.44 174.7 L653.17 173.14 L656.9 171.73 L660.62 170.52 L664.35 169.53 L668.08 168.78 L671.81 168.38 L675.54 168.39 L679.27 168.77 L683 169.5 L686.73 170.53 L690.46 171.84 L694.19 173.37 L697.92 175.11 L701.65 177.02 L705.38 179.05 L709.1 181.18 L712.83 183.37 L716.56 185.59 L720.29 187.8 L724.02 189.96 L727.75 192.04 L731.48 194.01 L735.21 195.83 L738.94 197.47 L742.67 198.89 L746.4 200.05 L750.12 200.93 L753.85 201.48 L757.58 201.67 L817.25 201.67 L817.25 156.44 L817.25 156.44 L862 156.44" class="kf-sa"/>
+<text x="787.42" y="193.67" font-size="9.5" class="kf-2" text-anchor="middle">stepped</text>
+<line x1="504" y1="140" x2="526" y2="140" class="kf-s2"/>
+<circle cx="526" cy="140" r="2" class="kf-s2"/>
+<rect x="500.7" y="136.7" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 504 140)"/>
+<line x1="578.58" y1="197.56" x2="557.23" y2="192.26" class="kf-s2"/>
+<circle cx="557.23" cy="192.26" r="2" class="kf-s2"/>
+<line x1="578.58" y1="197.56" x2="599.94" y2="202.85" class="kf-s2"/>
+<circle cx="599.94" cy="202.85" r="2" class="kf-s2"/>
+<rect x="575.28" y="194.26" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 578.58 197.56)"/>
+<line x1="668.08" y1="168.78" x2="646.38" y2="172.37" class="kf-s2"/>
+<circle cx="646.38" cy="172.37" r="2" class="kf-s2"/>
+<line x1="668.08" y1="168.78" x2="689.79" y2="165.19" class="kf-s2"/>
+<circle cx="689.79" cy="165.19" r="2" class="kf-s2"/>
+<rect x="664.78" y="165.48" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 668.08 168.78)"/>
+<line x1="757.58" y1="201.67" x2="735.58" y2="201.67" class="kf-s2"/>
+<circle cx="735.58" cy="201.67" r="2" class="kf-s2"/>
+<rect x="754.28" y="198.37" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 757.58 201.67)"/>
+<rect x="813.95" y="153.14" width="6.6" height="6.6" class="kf-fi" transform="rotate(45 817.25 156.44)"/>
+<line x1="420" y1="125" x2="454.4" y2="125" class="kf-sa"/><path d="M460 125L453 127.94L453 122.06Z" class="kf-fa"/>
+<line x1="0" y1="269.5" x2="174" y2="269.5" class="kf-sl"/>
+<text x="0" y="288" font-size="11.5" font-weight="500">one key for one key</text>
+<text x="0" y="306" font-size="10.5" class="kf-2">same frames, same count</text>
+<line x1="190" y1="269.5" x2="384" y2="269.5" class="kf-sl"/>
+<text x="190" y="288" font-size="11.5" font-weight="500">value × sign</text>
+<text x="190" y="306" font-size="10.5" class="kf-2">the sign is measured per control</text>
+<line x1="400" y1="269.5" x2="654" y2="269.5" class="kf-sl"/>
+<text x="400" y="288" font-size="11.5" font-weight="500">slope × sign × fps ÷ tick rate</text>
+<text x="400" y="306" font-size="10.5" class="kf-2">user tangents, broken if in ≠ out</text>
+<line x1="670" y1="269.5" x2="864" y2="269.5" class="kf-sl"/>
+<text x="670" y="288" font-size="11.5" font-weight="500">stepped stays stepped</text>
+<text x="670" y="306" font-size="10.5" class="kf-2">infinity becomes extrapolation</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2MDk4MzE5OC0wMzY4LTQwMmQtOThhOC1lOTgzMjMxMjlmOTMAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaP9fAW9fjaDzGpwVWxLRT6MAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0MmY4MjU4Yy0wMDUxLTQ2MTUtYjE0NC0wNDUzYTFmYTA2ZmNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNof+VB+cm8DtDWUIlBaY28wwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgggFeb5NrhS8GKCJEtXdMTYz8Qj3SOIMLzLSb7bMtdXj2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDX15I2bNxz8d78+WkqAUy8AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJublkNatN8agqt/rvINYpBFgAboEIXG9xvIV/eNElyWZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSmNZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjYwOTgzMTk4LTAzNjgtNDAyZC05OGE4LWU5ODMyMzEyOWY5My9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjIwY2QwODg3LWJkNDEtNGI3OS1iYjBmLTU3NTFmZTkyNGY4MnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCAV5vk2uFLwYoIkS1d0xNjPxCPdI4gwvMtJvtsy11ePaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg1ldT7+stfwNsb7uaaapPidsgkJkuts0Tp4TMYhbyxu6iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg8vNKlM7iVMqDopCoNGguqH1uipgVRSK1GKCnuPFLG4h0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPa/XiY2CfTKeabO9X9BNc8fOwcPmjywZI1CVpuEjBqNxIsBfdZ5bvDiYtLAHsYGnF7YSNEMph16ICskjV20mnQ=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 4.</span> Key copy. Each Maya key becomes one Unreal key at the same frame, with the same tangents. When the channel's sign flips, the curve is mirrored, which is the same motion in Unreal's axes. Stepped keys stay stepped.</figcaption></figure>
+<p>Each Maya key becomes one Unreal key, its value multiplied by the channel's sign, with Maya's slopes as user <strong>tangents</strong> (broken when in and out differ). Unreal stores a slope per tick, not per frame, so the slope is multiplied by <strong>fps ÷ tick rate</strong>. <strong>Stepped keys</strong> stay stepped. Switches, spaces and sliders are plain numbers, copied as they are, and a 360° spin stays 0 to 360, because the numbers are Maya's own.</p>
+<h2 id="a06-s6"><span class="art-h-n">06</span>The channel map is measured</h2>
+<p>A copied key is only right when the Unreal channel means the same as the Maya one, so Kotsudo <strong>measures the map on the rig</strong>, per control, before copying. Each of the six Maya channels is moved alone at rest (5 cm or 20°), the move is turned into an Unreal target the way the pose check does it (article 4), and the control's value is read back. The map is clean when <strong>one Unreal channel answers by exactly ±1</strong> and nothing else moves. A last probe moves all six channels together, which proves the <strong>rotation order</strong> matches too.</p>
+<figure class="art-fig" id="a06-fig5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 354" class="kf" role="img" aria-labelledby="a06-fig5-en-t a06-fig5-en-d" lang="en">
+<title id="a06-fig5-en-t">The channel map is measured on the rig, per control</title>
+<desc id="a06-fig5-en-d">Top, the four probe steps: move one Maya channel alone by 5 cm or 20 degrees, read the Unreal control back, call the map clean when one Unreal channel answers by plus or minus one and nothing else moves, then move all six together to check the rotation order. Left, a clean map: translateX, Y, Z go to Location X, Y, Z with signs +1, -1, +1, and rotateX, Y, Z to Rotation X, Y, Z with signs +1, -1, -1; the keys are copied. Right, a control whose rest frame is a fraction of a degree off a quarter turn: rotateX and rotateY each move two Unreal channels, so the control gets a value on every frame. On test rig B, 73 of 87 controls have a clean map.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="14" font-size="11" class="kf-a" letter-spacing="0.06em">1</text>
+<text x="16" y="14" font-size="11.5">move one Maya channel</text>
+<text x="16" y="31" font-size="11.5" class="kf-2">alone: 5 cm or 20°</text>
+<line x1="198" y1="10" x2="208" y2="10" class="kf-sl"/><path d="M212 10L207 12.1L207 7.9Z" class="kf-fl"/>
+<text x="220" y="14" font-size="11" class="kf-a" letter-spacing="0.06em">2</text>
+<text x="236" y="14" font-size="11.5">read the Unreal</text>
+<text x="236" y="31" font-size="11.5" class="kf-2">control's value back</text>
+<line x1="418" y1="10" x2="428" y2="10" class="kf-sl"/><path d="M432 10L427 12.1L427 7.9Z" class="kf-fl"/>
+<text x="440" y="14" font-size="11" class="kf-a" letter-spacing="0.06em">3</text>
+<text x="456" y="14" font-size="11.5">clean: one channel</text>
+<text x="456" y="31" font-size="11.5" class="kf-2">by ±1, the rest still</text>
+<line x1="638" y1="10" x2="648" y2="10" class="kf-sl"/><path d="M652 10L647 12.1L647 7.9Z" class="kf-fl"/>
+<text x="660" y="14" font-size="11" class="kf-a" letter-spacing="0.06em">4</text>
+<text x="676" y="14" font-size="11.5">all six together:</text>
+<text x="676" y="31" font-size="11.5" class="kf-2">the rotation order</text>
+<rect x="0" y="52" width="430" height="270" class="kf-pn"/>
+<rect x="0.5" y="52.5" width="429" height="269" class="kf-sl"/>
+<text x="14" y="74" font-size="13" font-weight="500">Clean map</text>
+<text x="14" y="92" font-size="10.5" class="kf-2">most controls on test rig B</text>
+<text x="14" y="110" font-size="10" class="kf-2">Maya channels</text>
+<text x="280" y="110" font-size="10" class="kf-2">Unreal channels</text>
+<rect x="14" y="118" width="136" height="20" class="kf-gr"/>
+<text x="22" y="132" font-size="11">translateX</text>
+<rect x="280" y="118" width="136" height="20" class="kf-gr"/>
+<text x="288" y="132" font-size="11">Location.X</text>
+<rect x="14" y="142" width="136" height="20" class="kf-gr"/>
+<text x="22" y="156" font-size="11">translateY</text>
+<rect x="280" y="142" width="136" height="20" class="kf-gr"/>
+<text x="288" y="156" font-size="11">Location.Y</text>
+<rect x="14" y="166" width="136" height="20" class="kf-gr"/>
+<text x="22" y="180" font-size="11">translateZ</text>
+<rect x="280" y="166" width="136" height="20" class="kf-gr"/>
+<text x="288" y="180" font-size="11">Location.Z</text>
+<rect x="14" y="190" width="136" height="20" class="kf-gr"/>
+<text x="22" y="204" font-size="11">rotateX</text>
+<rect x="280" y="190" width="136" height="20" class="kf-gr"/>
+<text x="288" y="204" font-size="11">Rotation.X</text>
+<rect x="14" y="214" width="136" height="20" class="kf-gr"/>
+<text x="22" y="228" font-size="11">rotateY</text>
+<rect x="280" y="214" width="136" height="20" class="kf-gr"/>
+<text x="288" y="228" font-size="11">Rotation.Y</text>
+<rect x="14" y="238" width="136" height="20" class="kf-gr"/>
+<text x="22" y="252" font-size="11">rotateZ</text>
+<rect x="280" y="238" width="136" height="20" class="kf-gr"/>
+<text x="288" y="252" font-size="11">Rotation.Z</text>
+<line x1="154" y1="128" x2="272" y2="128" class="kf-sa"/><path d="M276 128L271 130.1L271 125.9Z" class="kf-fa"/>
+<text x="215" y="124" font-size="10.5" class="kf-a" text-anchor="middle">+1</text>
+<line x1="154" y1="152" x2="272" y2="152" class="kf-sa"/><path d="M276 152L271 154.1L271 149.9Z" class="kf-fa"/>
+<text x="215" y="148" font-size="10.5" class="kf-a" text-anchor="middle">−1</text>
+<line x1="154" y1="176" x2="272" y2="176" class="kf-sa"/><path d="M276 176L271 178.1L271 173.9Z" class="kf-fa"/>
+<text x="215" y="172" font-size="10.5" class="kf-a" text-anchor="middle">+1</text>
+<line x1="154" y1="200" x2="272" y2="200" class="kf-sa"/><path d="M276 200L271 202.1L271 197.9Z" class="kf-fa"/>
+<text x="215" y="196" font-size="10.5" class="kf-a" text-anchor="middle">+1</text>
+<line x1="154" y1="224" x2="272" y2="224" class="kf-sa"/><path d="M276 224L271 226.1L271 221.9Z" class="kf-fa"/>
+<text x="215" y="220" font-size="10.5" class="kf-a" text-anchor="middle">−1</text>
+<line x1="154" y1="248" x2="272" y2="248" class="kf-sa"/><path d="M276 248L271 250.1L271 245.9Z" class="kf-fa"/>
+<text x="215" y="244" font-size="10.5" class="kf-a" text-anchor="middle">−1</text>
+<line x1="14" y1="276.5" x2="416" y2="276.5" class="kf-sl"/>
+<text x="14" y="300" font-size="11.5" class="kf-a" font-weight="500">keys copied: value and slopes × sign</text>
+<rect x="450" y="52" width="430" height="270" class="kf-pn"/>
+<rect x="450.5" y="52.5" width="429" height="269" class="kf-sl"/>
+<text x="464" y="74" font-size="13" font-weight="500">No clean map</text>
+<text x="464" y="92" font-size="10.5" class="kf-2">rest frame 0.06–0.4° off a quarter turn</text>
+<text x="464" y="110" font-size="10" class="kf-2">Maya channels</text>
+<text x="730" y="110" font-size="10" class="kf-2">Unreal channels</text>
+<rect x="464" y="118" width="136" height="20" class="kf-gr"/>
+<text x="472" y="132" font-size="11">translateX</text>
+<rect x="730" y="118" width="136" height="20" class="kf-gr"/>
+<text x="738" y="132" font-size="11">Location.X</text>
+<rect x="464" y="142" width="136" height="20" class="kf-gr"/>
+<text x="472" y="156" font-size="11">translateY</text>
+<rect x="730" y="142" width="136" height="20" class="kf-gr"/>
+<text x="738" y="156" font-size="11">Location.Y</text>
+<rect x="464" y="166" width="136" height="20" class="kf-gr"/>
+<text x="472" y="180" font-size="11">translateZ</text>
+<rect x="730" y="166" width="136" height="20" class="kf-gr"/>
+<text x="738" y="180" font-size="11">Location.Z</text>
+<rect x="464" y="190" width="136" height="20" class="kf-gr"/>
+<text x="472" y="204" font-size="11">rotateX</text>
+<rect x="730" y="190" width="136" height="20" class="kf-gr"/>
+<text x="738" y="204" font-size="11">Rotation.X</text>
+<rect x="464" y="214" width="136" height="20" class="kf-gr"/>
+<text x="472" y="228" font-size="11">rotateY</text>
+<rect x="730" y="214" width="136" height="20" class="kf-gr"/>
+<text x="738" y="228" font-size="11">Rotation.Y</text>
+<rect x="464" y="238" width="136" height="20" class="kf-gr"/>
+<text x="472" y="252" font-size="11">rotateZ</text>
+<rect x="730" y="238" width="136" height="20" class="kf-gr"/>
+<text x="738" y="252" font-size="11">Rotation.Z</text>
+<line x1="604" y1="128" x2="722" y2="128" class="kf-s2"/><path d="M726 128L721 130.1L721 125.9Z" class="kf-f2"/>
+<line x1="604" y1="152" x2="722" y2="152" class="kf-s2"/><path d="M726 152L721 154.1L721 149.9Z" class="kf-f2"/>
+<line x1="604" y1="176" x2="722" y2="176" class="kf-s2"/><path d="M726 176L721 178.1L721 173.9Z" class="kf-f2"/>
+<line x1="604" y1="200" x2="722" y2="200" class="kf-s2"/><path d="M726 200L721 202.1L721 197.9Z" class="kf-f2"/>
+<line x1="604" y1="200" x2="724" y2="224" class="kf-s2" stroke-dasharray="2 3"/>
+<circle cx="725" cy="224" r="1.8" class="kf-f2"/>
+<line x1="604" y1="224" x2="722" y2="224" class="kf-s2"/><path d="M726 224L721 226.1L721 221.9Z" class="kf-f2"/>
+<line x1="604" y1="224" x2="724" y2="200" class="kf-s2" stroke-dasharray="2 3"/>
+<circle cx="725" cy="200" r="1.8" class="kf-f2"/>
+<line x1="604" y1="248" x2="722" y2="248" class="kf-s2"/><path d="M726 248L721 250.1L721 245.9Z" class="kf-f2"/>
+<line x1="464" y1="276.5" x2="866" y2="276.5" class="kf-sl"/>
+<text x="464" y="300" font-size="11.5" font-weight="500">a value on every frame, when animated</text>
+<text x="0" y="346" font-size="11" class="kf-2">test rig B: 73 of 87 controls clean, 14 per frame</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpiMjBjODUwYi1iMGI3LTRhZTAtOWVhNC03ODUzOGMxNjU1OWMAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaNefRS2M/AanBS1dO4/BzisAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphN2I5MmIwNC0xZTU4LTQ1ODgtYjc1OS1iYzQwMjg3NGJhZmJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNox4JTyEOIjXRlAKAxOhGngQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg9MvNEGCZQwnRiN9kJadq0XAyleACRLeU11KrzFWDU3SkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaMAVCT9uRmuFrUjxHPKymt4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYID8mmSoFIaUIM4Icn2TA2c6ej8qGyQNFVSWhG5rrmYm5ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSV9Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmIyMGM4NTBiLWIwYjctNGFlMC05ZWE0LTc4NTM4YzE2NTU5Yy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjY1YzE1MWQxLTBlMWUtNGNhOS1hM2VjLTU2NTkzOTVkNzA0ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCD0y80QYJlDCdGI32Qlp2rRcDKV4AJEt5TXUqvMVYNTdKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggvoFpBIosKK/D/TivPrUWsWEQblAitOSwyAPS+FP3+KCiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg/cJqKs64bpAC27Z25z0hWzFUht1upBhG+Gr9N6D+JR50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPC3QvwimQkP4Yj0NNShFaIjUatNd33TEq6teq7iMxzD0JkcN3H+Ss1dwEz80XIJ5kcmlyK/MUrWNRTttu66Zps=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 5.</span> The channel map. Each control's map is measured on the rig before its keys are copied. A control whose channels do not map one to one, with a sign, gets a value on every frame instead.</figcaption></figure>
+<p>On test rig B, <strong>14 of its 87 controls</strong> have no clean map: some arm controls sit 0.06 to 0.4° off a clean quarter turn, and the leg bend controls end up with another rotation order. When the clip animates them, they get their exact value <strong>on every frame</strong> instead, and the log names each one with its reason. The fix belongs to the rig builder, not to the copy.</p>
+<h2 id="a06-s7"><span class="art-h-n">07</span>Results</h2>
+<p>Two checks run on every clip. Sequencer evaluates every keyed channel on every frame against Maya's value: on six clips on test rig B, the largest difference is <strong>0.00002</strong>. Then Unreal bakes the sequence, and every bone on every frame is compared with Maya's joints. Worst bone per clip, next to the full control bake:</p>
+<div class="art-tbl"><table><thead><tr><th scope="col">Clip (test rig B)</th><th scope="col">Key copy</th><th scope="col">Full control bake</th></tr></thead><tbody><tr><th scope="row">Short clip keyed by hand</th><td>0.006 cm</td><td>0.008 cm</td></tr><tr><th scope="row">FK body</th><td>0.044 cm</td><td>0.415 cm</td></tr><tr><th scope="row">Spine</th><td>0.034 cm</td><td>0.467 cm</td></tr><tr><th scope="row">Stress: 360° spin, other rotation order, a layer</th><td>0.028 cm</td><td>0.280 cm</td></tr><tr><th scope="row">Whole character moved by its top control</th><td>0.011 cm</td><td>0.559 cm</td></tr><tr><th scope="row">IK/FK switch</th><td>0.309 cm</td><td>0.308 cm</td></tr></tbody></table></div>
+<p>The full control bake placed every control from Maya's <strong>world positions</strong> and let the rig solve, so it carried the solve's small error. Key copy gives each control the <strong>number Maya had</strong>, so the rig evaluates as Maya did. The IK/FK switch clip is the same for both: the rebuilt <strong>IK arm</strong> itself differs slightly from Maya's, a limit of the rig, not of the copy.</p>
+<p>The Animator layer adds as expected: +10° on the head control turns the head bone 10.0° at layer weight 1, and 5.0° at 0.5. The optional <strong>final export</strong> takes Maya's bake and adds only what the layer changes, so untouched bones stay <strong>0.0003 cm</strong> from Maya; without the FBX it bakes what Unreal plays (0.04 cm). All six clips build in <strong>16 seconds</strong>. On a walk cycle on the current version of rig B, both legs are fully straight on four frames; with the straight-limb scoring of article 4, its worst bone went from 0.149 to <strong>0.026 cm</strong>.</p>
+<h2 id="a06-s8"><span class="art-h-n">08</span>Unreal's own tools</h2>
+<p>Unreal has two stock routes. <strong>Import FBX onto Control Rig</strong> maps FBX curves to controls by name; it is only right where the frames differ by an axis swap, and it does not handle moved pivots or parents that are not rebuilt. It remains a comparison, not measured yet. <strong>Bake to Control Rig</strong>, like Unreal's layered Control Rig mode, works out control values from the bones, which needs a <strong>backwards solve</strong> for each module. Kotsudo rigs only solve forwards. The sidecar removes the need: Maya already says what every control did.</p>
+<h2 id="a06-s9"><span class="art-h-n">09</span>Limits</h2>
+<ul><li>The <strong>edit test</strong> has not run: the same edits made in Maya and in Unreal, then compared frame by frame. It is the direct measure of "editing in Unreal is like retaking in Maya".</li><li><strong>Iteration time</strong>, how long a retake takes in Unreal compared with Maya, is not measured.</li><li><strong>14 controls</strong> on rig B are keyed per frame when animated, and channels with no single Maya curve (animation layers, weighted tangents) arrive as values on every frame.</li><li>The IK/FK switch clip is limited by the rebuilt <strong>IK arm</strong> (0.31 cm).</li><li>All clips are short test clips on <strong>one character</strong>, and five of the six were generated by a script.</li><li>The next milestone is rigs built from <strong>many modules</strong> (article 7).</li></ul>
+<h2 id="a06-s41">Next in this series</h2>
+<ol><li>Carrying a rig through FBX</li><li>IK/FK limbs in Control Rig</li><li>Spline spines on Unreal's own spline nodes</li><li>Measuring parity: the pose check</li><li>From slider to target: rebuilding driven maths</li><li>Animation: bringing an animator's keys into Unreal (this article)</li><li>Rigs built from many modules</li></ol>
+<p class="art-by">--- Jeff Kharrat, research student, School of Media Science, Tokyo University of Technology.</p></article>
