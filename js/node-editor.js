@@ -24,8 +24,10 @@
   };
   const HEAD = 34, FIELD = 26, ROW = 22, PADB = 8, NAME = 20, GRID = 42;
   const T = {
-    en: { close: 'Close node graph', notes: 'Notes', overview: 'Overview', prev: 'Previous step', next: 'Next step', step: 'Step' },
-    ja: { close: 'ノードグラフを閉じる', notes: 'ノート', overview: '概要', prev: '前のステップ', next: '次のステップ', step: 'ステップ' }
+    en: { close: 'Close node graph', notes: 'Notes', overview: 'Overview', prev: 'Previous step', next: 'Next step', step: 'Step',
+      hide: 'Hide the text', show: 'Show the text', hint: 'Drag to pan · Scroll to zoom · Click a node', hintT: 'Drag to pan · Pinch to zoom · Tap a node' },
+    ja: { close: 'ノードグラフを閉じる', notes: 'ノート', overview: '概要', prev: '前のステップ', next: '次のステップ', step: 'ステップ',
+      hide: 'テキストを隠す', show: 'テキストを表示', hint: 'ドラッグで移動 · ホイールでズーム · ノードをクリック', hintT: 'ドラッグで移動 · ピンチでズーム · ノードをタップ' }
   };
   const lang = () => (document.documentElement.lang === 'ja' ? 'ja' : 'en');
   const L = v => (v && typeof v === 'object' ? v[lang()] ?? v.en : v ?? '');
@@ -80,6 +82,8 @@
 .ne-frames,.ne-wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .ne-fr{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.13);stroke-width:2;transition:opacity .3s}
 .ne-fr.is-cur{fill:rgba(110,190,153,.06);stroke:rgba(110,190,153,.55)}
+.ne-fr.is-hot{fill:rgba(110,190,153,.1);stroke:${MAYA.sel};opacity:1}
+.ne-sl.is-hot{opacity:1!important}.ne-sl.is-hot b{background:${MAYA.sel}}
 .ne-w{fill:none;stroke-width:2;transition:opacity .3s}
 .ne-f{fill:none;stroke-width:5;stroke-linecap:round;stroke-dasharray:0 90;opacity:0;transition:opacity .3s}
 .ne-f.is-run{opacity:1;animation:ne-flow 2.6s linear infinite}
@@ -118,16 +122,33 @@
 .ne-x{position:absolute;top:8px;right:8px;z-index:3;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:50%;cursor:pointer;
   background:rgba(20,20,20,.75);color:#EEE;font:14px/1 sans-serif}
 .ne-x:hover,.ne-x:focus-visible{background:#C42B1C;color:#fff;outline:none}
-.ne-tour{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 12px 10px;background:linear-gradient(transparent,rgba(18,18,18,.94) 22px);cursor:auto}
-.ne-tt{display:flex;align-items:baseline;gap:8px;margin:12px 0 3px;color:#fff;font-weight:600;font-size:14px}
-.ne-tt span{color:${MAYA.sel};font-size:12px;font-weight:600}
-.ne-tx{margin:0 0 9px;color:#D6D6D6;font-size:13px;line-height:1.45;max-width:62em;min-height:2.9em}
-.ne-steps{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
-.ne-steps::-webkit-scrollbar{display:none}
+.ne-tour{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 12px 11px;background:linear-gradient(transparent,rgba(18,18,18,.94) 24px);cursor:auto}
+.ne-hd2{display:flex;align-items:center;gap:10px;margin:14px 0 4px}
+.ne-tt{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px;margin:0;min-width:0;color:#fff;font-weight:600;font-size:14px}
+.ne-tt span{color:${MAYA.sel};font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ne-tt em{font-style:normal;font-weight:400;color:#9A9A9A}
+.ne-mn{flex:none;margin-left:auto;width:24px;height:20px;display:grid;place-items:center;padding:0;border:1px solid #4A4A4A;border-radius:10px;background:#2A2A2A;color:#CFCFCF;cursor:pointer}
+.ne-mn:hover,.ne-mn:focus-visible{border-color:#8A8A8A;color:#fff;outline:none}
+.ne-mn svg{width:10px;height:10px;transition:transform .2s}
+.ne-tour.is-min .ne-mn svg{transform:rotate(180deg)}
+.ne-tour.is-min .ne-tx{display:none}
+.ne-tour.is-min .ne-hd2{margin-bottom:8px}
+.ne-tx{margin:0 0 10px;color:#D6D6D6;font-size:13px;line-height:1.45;max-width:62em;min-height:2.9em}
+.ne-steps{display:flex;align-items:center;gap:6px}
+.ne-pills{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 22px),transparent);mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 22px),transparent);padding:0 14px}
+.ne-pills::-webkit-scrollbar{display:none}
+.ne-bar{flex:none;width:100%;height:2px;margin:0 0 9px;background:#3A3A3A;border-radius:1px;overflow:hidden}
+.ne-bar i{display:block;height:100%;background:${MAYA.sel};transform-origin:0 50%;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .ne-steps button{flex:none;border:1px solid #4A4A4A;background:#2A2A2A;color:#CFCFCF;font:12px/1 "Segoe UI",Tahoma,sans-serif;border-radius:12px;padding:5px 9px;cursor:pointer;white-space:nowrap}
 .ne-steps button:hover,.ne-steps button:focus-visible{border-color:#8A8A8A;color:#fff;outline:none}
 .ne-steps button[aria-current="step"]{background:${MAYA.sel};border-color:${MAYA.sel};color:#0F2A1F;font-weight:600}
-.ne-steps .ne-ar{width:26px;height:24px;padding:0;display:grid;place-items:center;font-size:14px}
+.ne-steps .ne-ar{width:28px;height:26px;padding:0;display:grid;place-items:center;font-size:15px}
+.ne-steps .ne-ar:disabled{opacity:.35;cursor:default;border-color:#4A4A4A;color:#CFCFCF}
+.ne-hint{position:absolute;left:10px;top:10px;z-index:2;padding:5px 10px;border-radius:12px;background:rgba(20,20,20,.72);color:#BDBDBD;font-size:12px;
+  pointer-events:none;white-space:nowrap;transition:opacity .4s}
+.ne-hint.is-gone{opacity:0}
+.ne.is-ov .ne-w.is-x{opacity:.45}
 .ne-card{position:absolute;left:10px;top:10px;z-index:3;width:min(330px,calc(100% - 60px));max-height:52%;overflow:auto;padding:9px 11px 10px;
   background:rgba(24,24,24,.94);border:1px solid #111;border-left:3px solid ${MAYA.sel};border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:auto;
   user-select:text;-webkit-user-select:text;font-size:12.5px}
@@ -140,6 +161,7 @@
   .ne-host .ne-tab{display:none}
   .ne-clip{bottom:auto;height:min(78vh,620px);height:min(78svh,620px)}
   .ne-tx{font-size:12.5px;min-height:0}
+  .ne-hint{white-space:normal;max-width:calc(100% - 60px)}
 }
 @media (prefers-reduced-motion:reduce){.ne{transition:none}.ne-f.is-run{animation:none;opacity:0}}`;
     document.head.append(s);
@@ -152,7 +174,9 @@
     el.setAttribute('role', 'region'); el.setAttribute('aria-label', g.setup); el.tabIndex = -1;
     el.innerHTML = `<div class="ne-world"><svg class="ne-frames"></svg><svg class="ne-wires"></svg></div><div class="ne-labels"></div>
       <button class="ne-x" type="button">✕</button><div class="ne-card" hidden></div>
-      <div class="ne-tour"><p class="ne-tt"></p><p class="ne-tx"></p><div class="ne-steps"></div></div>`;
+      <p class="ne-hint"></p>
+      <div class="ne-tour"><div class="ne-hd2"><p class="ne-tt"></p><button class="ne-mn" type="button"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3.5l3 3 3-3"/></svg></button></div>
+        <p class="ne-tx"></p><div class="ne-bar"><i></i></div><div class="ne-steps"></div></div>`;
     clip.append(el); fig.append(clip);
     const st = { g, fig, el, clip, tab, video: fig.querySelector('video'), tx: 0, ty: 0, s: 1, sel: null, step: -1, nodes: {}, wires: [] };
     const world = el.querySelector('.ne-world');
@@ -186,15 +210,33 @@
     // steps bar
     const steps = el.querySelector('.ne-steps');
     const prev = h('button', 'ne-ar', '‹'); prev.type = 'button'; prev.addEventListener('click', () => go(st, Math.max(-1, st.step - 1)));
-    steps.append(prev);
-    st.stepBtns = [-1, ...(g.stages || []).map((_, k) => k)].map(k => { const b = h('button'); b.type = 'button'; b.addEventListener('click', () => go(st, k)); steps.append(b); return b; });
+    const pills = h('div', 'ne-pills');                       // the arrows stay put at both ends, the steps scroll between them
+    st.stepBtns = [-1, ...(g.stages || []).map((_, k) => k)].map(k => {
+      const b = h('button'); b.type = 'button'; b.addEventListener('click', () => go(st, k)); pills.append(b);
+      if (k >= 0) {                                           // pointing at a step lights its frame in the graph
+        const hot = on => { const f = st.frames && st.frames[k]; if (f) f.r.classList.toggle('is-hot', on); if (st.labels[k]) st.labels[k].classList.toggle('is-hot', on); };
+        b.addEventListener('pointerenter', () => hot(true)); b.addEventListener('pointerleave', () => hot(false));
+        b.addEventListener('focus', () => hot(true)); b.addEventListener('blur', () => hot(false));
+      }
+      return b;
+    });
     const next = h('button', 'ne-ar', '›'); next.type = 'button'; next.addEventListener('click', () => go(st, Math.min(g.stages.length - 1, st.step + 1)));
-    steps.append(next); st.prev = prev; st.next = next;
+    steps.append(prev, pills, next); st.prev = prev; st.next = next; st.pills = pills;
+    // the text can fold away to give the graph more room (the step bar stays)
+    const mn = el.querySelector('.ne-mn'), tour = el.querySelector('.ne-tour');
+    mn.addEventListener('click', () => {
+      tour.classList.toggle('is-min'); mn.setAttribute('aria-expanded', String(!tour.classList.contains('is-min'))); texts(st);
+      if (st.step < 0) frameAll(st, true); else frameBox(st, st.frames[st.step].box, 1, true);
+    });
+    mn.setAttribute('aria-expanded', 'true');
     // events
     const x = el.querySelector('.ne-x');
     x.addEventListener('click', () => close());
     ['.ne-x', '.ne-card', '.ne-tour'].forEach(q => el.querySelector(q).addEventListener('pointerdown', e => e.stopPropagation()));
     el.addEventListener('pointerdown', e => down(st, e));
+    const gone = () => el.querySelector('.ne-hint').classList.add('is-gone');
+    ['pointerdown', 'wheel'].forEach(ev => el.addEventListener(ev, gone, { once: true, passive: true }));
+    st.hintTimer = setTimeout(gone, 6000);
     el.addEventListener('mousedown', e => { if (!e.target.closest('.ne-x,.ne-card,.ne-tour')) e.preventDefault(); });
     el.addEventListener('wheel', e => wheel(st, e), { passive: false });
     el.addEventListener('dblclick', e => { if (!e.target.closest('.ne-n,.ne-card,.ne-x,.ne-tour')) frameAll(st, true); });
@@ -222,6 +264,7 @@
       const p = sv('path', { d, class: 'ne-w', stroke: col === '#000000' ? '#111' : col });
       const f = sv('path', { d, class: 'ne-f', stroke: col === '#000000' ? '#9A9A9A' : lighten(col), style: `animation-delay:${-(i * .53) % 2.6}s` });
       svg.append(p, f);
+      if (st.nodes[a].s !== st.nodes[b].s) p.classList.add('is-x');   // wires between stages: quieter in the overview
       return { a, b, p, f, sa: st.nodes[a].s, sb: st.nodes[b].s };
     });
     // stage frames
@@ -254,18 +297,26 @@
     st.labels.forEach((l, i) => { l.classList.toggle('is-cur', i === k); l.style.opacity = k >= 0 && i !== k ? .35 : 1; });
     st.stepBtns.forEach((b, i) => { if (i - 1 === k) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
     st.prev.disabled = k < 0; st.next.disabled = k >= st.g.stages.length - 1;
-    const cur = st.stepBtns[k + 1]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    st.el.classList.toggle('is-ov', k < 0);
+    st.el.querySelector('.ne-bar i').style.transform = `scaleX(${(k + 1) / st.g.stages.length})`;
+    const cur = st.stepBtns[k + 1], P = st.pills;              // scroll the strip only, never the page
+    if (cur && P) { const l = cur.offsetLeft - P.offsetLeft, r = l + cur.offsetWidth;
+      if (l < P.scrollLeft + 16) P.scrollLeft = l - 16; else if (r > P.scrollLeft + P.clientWidth - 24) P.scrollLeft = r - P.clientWidth + 24; }
   }
   function texts(st) {
     const k = st.step, g = st.g;
     st.el.querySelector('.ne-x').setAttribute('aria-label', t('close'));
     st.prev.setAttribute('aria-label', t('prev')); st.next.setAttribute('aria-label', t('next'));
     st.stepBtns.forEach((b, i) => { b.textContent = i === 0 ? t('overview') : i + ' · ' + L(g.stages[i - 1].title); });
-    st.labels.forEach((l, i) => { l.lastChild.textContent = L(g.stages[i].title); });
+    st.labels.forEach((l, i) => { l.lastChild.textContent = L(g.stages[i].title); l._w = 0; });
+    if (st.frames) apply(st);
     const tt = st.el.querySelector('.ne-tt'); tt.textContent = '';
-    if (k < 0) tt.append(t('overview'));
+    if (k < 0) { tt.append(L(g.title) || t('overview')); if (g.title) tt.append(h('em', '', t('overview'))); }
     else { tt.append(h('span', '', t('step') + ' ' + (k + 1) + '/' + g.stages.length), L(g.stages[k].title)); }
     st.el.querySelector('.ne-tx').textContent = k < 0 ? L(g.overview) : L(g.stages[k].text);
+    const mn = st.el.querySelector('.ne-mn'), min = st.el.querySelector('.ne-tour').classList.contains('is-min');
+    mn.setAttribute('aria-label', t(min ? 'show' : 'hide')); mn.title = t(min ? 'show' : 'hide');
+    st.el.querySelector('.ne-hint').textContent = t(matchMedia('(hover: none)').matches ? 'hintT' : 'hint');
     card(st);
   }
 
@@ -275,11 +326,18 @@
     let g = GRID * st.s; while (g < 14) g *= 4;            // like Maya, the grid coarsens as you zoom out
     st.el.style.backgroundSize = `${g}px ${g}px,${g}px ${g}px`;
     st.el.style.backgroundPosition = `${st.tx}px ${st.ty}px`;
-    (st.frames || []).forEach((f, i) => {
+    const fs = st.frames || [], LH = 28 / st.s;                 // a label's height, in graph units
+    fs.forEach((f, i) => {
       const l = st.labels[i]; if (!l) return;
-      l.style.left = (st.tx + (f.box.x0 + 14) * st.s) + 'px'; l.style.top = (st.ty + (f.box.y0 + 12) * st.s) + 'px';
-      const room = (f.box.x1 - f.box.x0 - 28) * st.s;          // the title shortens to fit its frame, down to just the number
-      l.style.maxWidth = Math.max(27, room) + 'px'; l.classList.toggle('is-num', room < 70);
+      const x = f.box.x0 + 14, y = f.box.y0 + 12;
+      l.style.left = (st.tx + x * st.s) + 'px'; l.style.top = (st.ty + y * st.s) + 'px';
+      // the title may run past its own frame, up to the next frame on the same line; if it still doesn't fit whole, only the number shows
+      // (the step bar below names every stage anyway)
+      let edge = Math.max(f.box.x1 - 14, x + 520 / st.s);
+      fs.forEach((o, j) => { if (j !== i && o.box.x0 > x && o.box.y0 < y + LH && o.box.y1 > y) edge = Math.min(edge, o.box.x0 - 6); });
+      const room = Math.min(st.el.clientWidth - 10 - (st.tx + x * st.s), (edge - x) * st.s);
+      if (!l._w) { l.style.maxWidth = 'none'; l.classList.remove('is-num'); l._w = l.offsetWidth; }
+      l.classList.toggle('is-num', room < l._w); l.style.maxWidth = Math.max(27, room) + 'px';
     });
   }
   function bounds(st, ids, withName) {
@@ -428,6 +486,7 @@
     if (st.tab) { st.tab.setAttribute('aria-expanded', 'false'); if (!quick) st.tab.focus({ preventScroll: true }); }
     if (st.wasPlaying && st.video) st.video.play().catch(() => {});
     if (st.pad !== undefined) document.body.style.paddingBottom = st.pad;
+    clearTimeout(st.hintTimer);
     setTimeout(() => { st.clip.remove(); if (!(open_ && open_.fig === st.fig)) st.fig.classList.remove('ne-host'); }, quick || still.matches ? 0 : 340);
   }
   document.addEventListener('click', e => { if (open_ && e.target.closest('[data-lang]')) setTimeout(() => { if (open_) texts(open_); }, 0); });

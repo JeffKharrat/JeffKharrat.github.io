@@ -532,19 +532,30 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .shot .fill--yt{aspect-ratio:16/9;height:auto}
 /* a clip with a node graph: a tab sticks out of its right edge and opens the node editor */
 .shot-v{position:relative}
-.ne-tab{position:absolute;z-index:4;top:0;right:0;display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.45rem .65rem;border:0;cursor:pointer;
+.ne-tab{position:absolute;z-index:4;top:0;right:0;display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.5rem .7rem;border:0;cursor:pointer;
   font:inherit;font-family:var(--mono);font-size:.74rem;font-weight:700;line-height:1;letter-spacing:.1em;text-transform:uppercase;
-  background:var(--accent);color:var(--on-accent);transition:filter .15s,transform .15s,background-color .2s,color .2s}
+  background:var(--accent);color:var(--on-accent);transition:filter .15s,transform .2s cubic-bezier(.2,.8,.2,1),background-color .2s,color .2s}
 .ne-tab svg{width:.95rem;height:.95rem;flex:none}
+.ne-tab .ne-tab-x{display:none}
+.ne-tab-n{padding-left:.5rem;border-left:1px solid currentColor;font-weight:500;opacity:.8}
 .ne-tab:hover,.ne-tab:focus-visible{filter:brightness(1.08);outline:2px solid var(--ink);outline-offset:2px}
 .ne-tab[aria-expanded="true"]{background:var(--ink);color:var(--ground)}
+.ne-tab[aria-expanded="true"] .ne-tab-i{display:none}
+.ne-tab[aria-expanded="true"] .ne-tab-x{display:block}
 @media (min-width:64rem){
-  /* sticks out of the clip's right edge: the label reads top to bottom, centred, in the site's current accent */
-  .ne-tab{right:auto;left:100%;top:1rem;width:max(1.65rem,min(var(--pad),2.1rem));padding:.95rem 0;writing-mode:vertical-rl;text-orientation:mixed;
-    clip-path:polygon(0 0,100% 6px,100% calc(100% - 6px),0 100%)}
-  .ne-tab svg{display:none}
-  .ne-tab:hover,.ne-tab:focus-visible{transform:translateX(3px);outline:0}
+  /* sticks out of the clip's right edge, joined to it by a thin accent rail: icon, label read top to bottom, step count */
+  .shot-v::after{content:"";position:absolute;z-index:4;top:0;bottom:0;right:-1px;width:2px;background:var(--accent);opacity:.55;pointer-events:none;transition:opacity .2s,background-color .2s}
+  .shot-v:hover::after,.shot-v.ne-host::after{opacity:1}
+  .shot-v.ne-host::after{background:var(--ink)}
+  .ne-tab{right:auto;left:100%;top:0;flex-direction:column;gap:.7rem;width:max(1.85rem,min(var(--pad),2.3rem));padding:.75rem 0 .85rem;
+    clip-path:polygon(0 0,100% 7px,100% calc(100% - 7px),0 100%)}
+  .ne-tab-l{writing-mode:vertical-rl;text-orientation:mixed}
+  html:lang(ja) .ne-tab-l{text-orientation:upright;letter-spacing:.04em}
+  .ne-tab-n{padding:.55rem 0 0;border-left:0;border-top:1px solid currentColor;font-size:.6875rem;letter-spacing:.02em}
+  .ne-tab:hover,.ne-tab:focus-visible{transform:translateX(4px);outline:0}
+  .ne-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--on-accent)}
 }
+@media (prefers-reduced-motion:reduce){.ne-tab{transition:none}.ne-tab:hover,.ne-tab:focus-visible{transform:none}}
 @media (min-width:64rem){
   .proj{grid-template-columns:repeat(4,minmax(0,1fr))}
   .proj-info{grid-column:4;grid-row:1;border-bottom:0;background:none}
@@ -1229,7 +1240,7 @@ body[data-view="page"] .lore--bg{display:none}
 <script src="js/moon-scan.js?v=1"></script>
 <script src="js/about-gen.js?v=12"></script>
 <script type="module" src="js/about-planets.js?v=30"></script>
-<script src="js/node-editor.js?v=8" defer></script>
+<script src="js/node-editor.js?v=9" defer></script>
 <script src="js/graphs-fiffy.js?v=3" defer></script>
 <script src="js/flower-wave.js?v=3" defer></script>
 <script>
@@ -1442,7 +1453,7 @@ const T = {
     'rw.s3': 'Import', 'rw.s3d': 'The skeleton arrives in Unreal Engine 5.6', 'rw.s4': 'Build', 'rw.s4d': 'A Control Rig rebuilt automatically',
     'latest.title': 'Latest additions', 'latest.all': 'See all work', 'feat.title': 'Selected work', 'feat.cta': 'Browse all work', 'slot.todo': 'add file',
     'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research', 'cat.studio': 'Studio work', 'pj.visit': 'Official site',
-    'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph',
+    'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph', 'pj.steps': '{n} steps',
     'st.live': 'Work in progress', 'st.last': 'Last milestone', 'st.next': 'Next', 'pj.type': 'Type', 'pj.year': 'Date', 'pj.time': 'Time spent', 'pj.role': 'Role', 'pj.rig': 'Rig by', 'pj.soft': 'Software',
     'ab.bio1': 'I am a rigging artist and technical animator. Through research on 3D animation and rigging, I work on improving the workflow between Maya and Unreal Engine.',
     'ab.bio2': 'Data compatibility and production efficiency between the two are where I kept running into problems, so I have been developing a rigging pipeline that is more intuitive and more flexible.',
@@ -1493,7 +1504,7 @@ const T = {
     'rw.s3': '読み込み', 'rw.s3d': 'スケルトンをUnreal Engine 5.6へ', 'rw.s4': '構築', 'rw.s4d': 'Control Rigを自動で再構築',
     'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'feat.title': '代表作', 'feat.cta': '作品一覧へ', 'slot.todo': 'ファイル未設定',
     'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究', 'cat.studio': 'スタジオ作品', 'pj.visit': '公式サイト',
-    'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ',
+    'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ', 'pj.steps': '{n}ステップ',
     'st.live': '制作中', 'st.last': '直近の到達点', 'st.next': '次の目標', 'pj.type': '種別', 'pj.year': '制作日', 'pj.time': '制作期間', 'pj.role': '担当', 'pj.rig': 'リグ提供', 'pj.soft': '使用ソフト',
     'ab.bio1': '3Dアニメーションとリギングの研究を通して、MayaとUnreal Engineのワークフローを改善することを目指しています。',
     'ab.bio2': 'これまで、両ソフト間のデータ互換性や制作効率に課題があることを実感し、より直感的で柔軟なリギングパイプラインの開発に取り組んできました。',
@@ -1814,7 +1825,8 @@ function softify(node, list) {
 $$('[data-soft]').forEach(n => softify(n, n.dataset.soft));
 { const t = $('.strip-t'); if (t) [...t.children].forEach(li => { const c = li.cloneNode(true); c.setAttribute('aria-hidden', 'true'); t.append(c); }); }
 
-const NE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="5" height="4"/><rect x="10" y="10" width="5" height="4"/><path d="M6 4c4 0 0 8 4 8"/></svg>';
+const NE_X = '<svg class="ne-tab-x" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l10 10M13 3L3 13"/></svg>';
+const NE_ICON = '<svg class="ne-tab-i" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="5" height="4"/><rect x="10" y="10" width="5" height="4"/><path d="M6 4c4 0 0 8 4 8"/></svg>';
 /* narrow screens: a long project summary shows its first lines, with Read more under it, so the media is close to the title */
 function clampSum() {
   const s = $('#pj-sum'); let b = $('#pj-more');
@@ -1857,8 +1869,13 @@ function renderProject(p) {
     const f = mk('figure', 'shot'), fr = frame((lang === 'ja' && m.srcJa) || m.src, 'wide', false, L(m.label));   // srcJa: a Japanese version of the image, shown when the site is in Japanese
     if (m.nodes) {                                                          // a node graph for this clip: the tab that opens it
       const w = mk('div', 'shot-v'), b = mk('button', 'ne-tab');
-      b.type = 'button'; b.innerHTML = NE_ICON; b.append(mk('span', '', tr('pj.nodes')));
+      b.type = 'button'; b.innerHTML = NE_ICON + NE_X; b.append(mk('span', 'ne-tab-l', tr('pj.nodes')));
       b.setAttribute('aria-expanded', 'false');
+      const steps = () => { const g = (window.NODE_GRAPHS || {})[m.nodes], k = g && g.stages ? g.stages.length : 0;   // the step count, once the graphs have loaded
+        if (!k || b.querySelector('.ne-tab-n')) return;
+        const c = mk('span', 'ne-tab-n', String(k).padStart(2, '0')); c.setAttribute('aria-hidden', 'true'); b.append(c);
+        b.setAttribute('aria-label', tr('pj.nodes') + ', ' + tr('pj.steps').replace('{n}', k)); b.title = tr('pj.steps').replace('{n}', k); };
+      if (window.NODE_GRAPHS) steps(); else addEventListener('load', steps, { once: true });
       b.addEventListener('click', () => window.NodeEditor && NodeEditor.open(m.nodes, { host: w, tab: b }));
       w.append(fr, b); f.append(w);
     } else f.append(fr);
