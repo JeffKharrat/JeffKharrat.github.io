@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="kf" lang="ja" viewBox="0 38.5 430 241.875" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="16" font-size="12" class="kf-2" letter-spacing="0.02em">同じ編集を加える　フレーム24のキーを10°上げる</text>
+<rect x="0" y="32" width="430" height="268" class="kf-pn"/>
+<rect x="0.5" y="32.5" width="429" height="267" class="kf-sl"/>
+<text x="14" y="54" font-size="13" font-weight="500">アニメーターのキー（5個）</text>
+<line x1="40" y1="76" x2="40" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="40" y="276" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="133" y1="76" x2="133" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="133" y="276" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="226" y1="76" x2="226" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="226" y="276" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="319" y1="76" x2="319" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="319" y="276" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="412" y1="76" x2="412" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="412" y="276" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="40" y1="237" x2="412" y2="237" class="kf-sl"/>
+<text x="34" y="240.5" font-size="10" class="kf-2" text-anchor="end">0°</text>
+<text x="412" y="290" font-size="10" class="kf-2" text-anchor="end">フレーム</text>
+<path d="M40 237 L43.88 236.57 L47.75 235.34 L51.62 233.36 L55.5 230.72 L59.38 227.47 L63.25 223.7 L67.12 219.47 L71 214.85 L74.88 209.91 L78.75 204.72 L82.62 199.35 L86.5 193.88 L90.38 188.36 L94.25 182.87 L98.12 177.48 L102 172.26 L105.88 167.28 L109.75 162.61 L113.62 158.32 L117.5 154.48 L121.38 151.15 L125.25 148.42 L129.12 146.35 L133 145 L136.88 144.37 L140.75 144.37 L144.62 144.93 L148.5 146.01 L152.38 147.55 L156.25 149.49 L160.12 151.78 L164 154.37 L167.88 157.2 L171.75 160.21 L175.62 163.35 L179.5 166.56 L183.38 169.8 L187.25 173 L191.12 176.11 L195 179.07 L198.88 181.84 L202.75 184.35 L206.62 186.55 L210.5 188.39 L214.38 189.81 L218.25 190.75 L222.12 191.17 L226 191 L229.88 190.19 L233.75 188.76 L237.62 186.78 L241.5 184.29 L245.38 181.37 L249.25 178.06 L253.12 174.44 L257 170.56 L260.88 166.47 L264.75 162.25 L268.62 157.95 L272.5 153.62 L276.38 149.34 L280.25 145.16 L284.12 141.14 L288 137.33 L291.88 133.81 L295.75 130.62 L299.62 127.84 L303.5 125.51 L307.38 123.71 L311.25 122.48 L315.12 121.89 L319 122 L322.88 122.91 L326.75 124.62 L330.62 127.05 L334.5 130.15 L338.38 133.82 L342.25 137.99 L346.12 142.6 L350 147.56 L353.88 152.79 L357.75 158.24 L361.62 163.81 L365.5 169.44 L369.38 175.05 L373.25 180.56 L377.12 185.9 L381 191 L384.88 195.78 L388.75 200.16 L392.62 204.08 L396.5 207.45 L400.38 210.2 L404.25 212.26 L408.12 213.55 L412 214" class="kf-s2" stroke-dasharray="4 3"/>
+<path d="M40 237 L43.88 236.6 L47.75 235.46 L51.62 233.62 L55.5 231.16 L59.38 228.13 L63.25 224.6 L67.12 220.63 L71 216.27 L74.88 211.6 L78.75 206.66 L82.62 201.53 L86.5 196.27 L90.38 190.93 L94.25 185.58 L98.12 180.29 L102 175.1 L105.88 170.08 L109.75 165.3 L113.62 160.82 L117.5 156.7 L121.38 152.99 L125.25 149.76 L129.12 147.08 L133 145 L136.88 143.44 L140.75 142.27 L144.62 141.45 L148.5 140.95 L152.38 140.75 L156.25 140.81 L160.12 141.1 L164 141.59 L167.88 142.26 L171.75 143.07 L175.62 143.99 L179.5 145 L183.38 146.06 L187.25 147.14 L191.12 148.22 L195 149.26 L198.88 150.23 L202.75 151.11 L206.62 151.86 L210.5 152.45 L214.38 152.86 L218.25 153.05 L222.12 153 L226 152.67 L229.88 152.02 L233.75 151.06 L237.62 149.83 L241.5 148.35 L245.38 146.67 L249.25 144.82 L253.12 142.83 L257 140.74 L260.88 138.58 L264.75 136.39 L268.62 134.21 L272.5 132.06 L276.38 129.99 L280.25 128.02 L284.12 126.2 L288 124.56 L291.88 123.12 L295.75 121.94 L299.62 121.04 L303.5 120.46 L307.38 120.23 L311.25 120.38 L315.12 120.96 L319 122 L322.88 123.64 L326.75 125.96 L330.62 128.89 L334.5 132.36 L338.38 136.32 L342.25 140.69 L346.12 145.4 L350 150.4 L353.88 155.6 L357.75 160.95 L361.62 166.39 L365.5 171.83 L369.38 177.23 L373.25 182.5 L377.12 187.59 L381 192.42 L384.88 196.93 L388.75 201.06 L392.62 204.74 L396.5 207.9 L400.38 210.47 L404.25 212.39 L408.12 213.59 L412 214" class="kf-sa"/>
+<rect x="36.8" y="233.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 40 237)"/>
+<rect x="129.8" y="141.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 133 145)"/>
+<rect x="222.8" y="149.47" width="6.4" height="6.4" class="kf-fa" transform="rotate(45 226 152.67)"/>
+<rect x="315.8" y="118.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 319 122)"/>
+<rect x="408.8" y="210.8" width="6.4" height="6.4" class="kf-fi" transform="rotate(45 412 214)"/>
+<circle cx="226" cy="191" r="3" class="kf-s2"/>
+<line x1="226" y1="186" x2="226" y2="162.67" class="kf-sa"/><path d="M226 158.67L228.1 163.67L223.9 163.67Z" class="kf-fa"/>
+<text x="412" y="54" font-size="11" class="kf-2" text-anchor="end">前後のキーに向かって</text>
+<text x="412" y="69" font-size="11" class="kf-2" text-anchor="end">なめらかに曲がる</text>
+<rect x="450" y="32" width="430" height="268" class="kf-pn"/>
+<rect x="450.5" y="32.5" width="429" height="267" class="kf-sl"/>
+<text x="464" y="54" font-size="13" font-weight="500">毎フレームのキー（49個）</text>
+<line x1="490" y1="76" x2="490" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="490" y="276" font-size="10" class="kf-2" text-anchor="middle">0</text>
+<line x1="583" y1="76" x2="583" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="583" y="276" font-size="10" class="kf-2" text-anchor="middle">12</text>
+<line x1="676" y1="76" x2="676" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="676" y="276" font-size="10" class="kf-2" text-anchor="middle">24</text>
+<line x1="769" y1="76" x2="769" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="769" y="276" font-size="10" class="kf-2" text-anchor="middle">36</text>
+<line x1="862" y1="76" x2="862" y2="260" class="kf-sl" opacity="0.45"/>
+<text x="862" y="276" font-size="10" class="kf-2" text-anchor="middle">48</text>
+<line x1="490" y1="237" x2="862" y2="237" class="kf-sl"/>
+<text x="484" y="240.5" font-size="10" class="kf-2" text-anchor="end">0°</text>
+<text x="862" y="290" font-size="10" class="kf-2" text-anchor="end">フレーム</text>
+<path d="M490 237 L493.88 236.57 L497.75 235.34 L501.62 233.36 L505.5 230.72 L509.38 227.47 L513.25 223.7 L517.12 219.47 L521 214.85 L524.88 209.91 L528.75 204.72 L532.62 199.35 L536.5 193.88 L540.38 188.36 L544.25 182.87 L548.12 177.48 L552 172.26 L555.88 167.28 L559.75 162.61 L563.62 158.32 L567.5 154.48 L571.38 151.15 L575.25 148.42 L579.12 146.35 L583 145 L586.88 144.37 L590.75 144.37 L594.62 144.93 L598.5 146.01 L602.38 147.55 L606.25 149.49 L610.12 151.78 L614 154.37 L617.88 157.2 L621.75 160.21 L625.62 163.35 L629.5 166.56 L633.38 169.8 L637.25 173 L641.12 176.11 L645 179.07 L648.88 181.84 L652.75 184.35 L656.62 186.55 L660.5 188.39 L664.38 189.81 L668.25 190.75 L672.12 191.17 L676 191 L679.88 190.19 L683.75 188.76 L687.62 186.78 L691.5 184.29 L695.38 181.37 L699.25 178.06 L703.12 174.44 L707 170.56 L710.88 166.47 L714.75 162.25 L718.62 157.95 L722.5 153.62 L726.38 149.34 L730.25 145.16 L734.12 141.14 L738 137.33 L741.88 133.81 L745.75 130.62 L749.62 127.84 L753.5 125.51 L757.38 123.71 L761.25 122.48 L765.12 121.89 L769 122 L772.88 122.91 L776.75 124.62 L780.62 127.05 L784.5 130.15 L788.38 133.82 L792.25 137.99 L796.12 142.6 L800 147.56 L803.88 152.79 L807.75 158.24 L811.62 163.81 L815.5 169.44 L819.38 175.05 L823.25 180.56 L827.12 185.9 L831 191 L834.88 195.78 L838.75 200.16 L842.62 204.08 L846.5 207.45 L850.38 210.2 L854.25 212.26 L858.12 213.55 L862 214" class="kf-s2" stroke-dasharray="4 3"/>
+<path d="M490 237 L497.75 235.34 L505.5 230.72 L513.25 223.7 L521 214.85 L528.75 204.72 L536.5 193.88 L544.25 182.87 L552 172.26 L559.75 162.61 L567.5 154.48 L575.25 148.42 L583 145 L590.75 144.37 L598.5 146.01 L606.25 149.49 L614 154.37 L621.75 160.21 L629.5 166.56 L637.25 173 L645 179.07 L652.75 184.35 L660.5 188.39 L668.25 190.75 L676 152.67 L683.75 188.76 L691.5 184.29 L699.25 178.06 L707 170.56 L714.75 162.25 L722.5 153.62 L730.25 145.16 L738 137.33 L745.75 130.62 L753.5 125.51 L761.25 122.48 L769 122 L776.75 124.62 L784.5 130.15 L792.25 137.99 L800 147.56 L807.75 158.24 L815.5 169.44 L823.25 180.56 L831 191 L838.75 200.16 L846.5 207.45 L854.25 212.26 L862 214" class="kf-sa"/>
+<circle cx="490" cy="237" r="1.6" class="kf-fi"/>
+<circle cx="497.75" cy="235.34" r="1.6" class="kf-fi"/>
+<circle cx="505.5" cy="230.72" r="1.6" class="kf-fi"/>
+<circle cx="513.25" cy="223.7" r="1.6" class="kf-fi"/>
+<circle cx="521" cy="214.85" r="1.6" class="kf-fi"/>
+<circle cx="528.75" cy="204.72" r="1.6" class="kf-fi"/>
+<circle cx="536.5" cy="193.88" r="1.6" class="kf-fi"/>
+<circle cx="544.25" cy="182.87" r="1.6" class="kf-fi"/>
+<circle cx="552" cy="172.26" r="1.6" class="kf-fi"/>
+<circle cx="559.75" cy="162.61" r="1.6" class="kf-fi"/>
+<circle cx="567.5" cy="154.48" r="1.6" class="kf-fi"/>
+<circle cx="575.25" cy="148.42" r="1.6" class="kf-fi"/>
+<circle cx="583" cy="145" r="1.6" class="kf-fi"/>
+<circle cx="590.75" cy="144.37" r="1.6" class="kf-fi"/>
+<circle cx="598.5" cy="146.01" r="1.6" class="kf-fi"/>
+<circle cx="606.25" cy="149.49" r="1.6" class="kf-fi"/>
+<circle cx="614" cy="154.37" r="1.6" class="kf-fi"/>
+<circle cx="621.75" cy="160.21" r="1.6" class="kf-fi"/>
+<circle cx="629.5" cy="166.56" r="1.6" class="kf-fi"/>
+<circle cx="637.25" cy="173" r="1.6" class="kf-fi"/>
+<circle cx="645" cy="179.07" r="1.6" class="kf-fi"/>
+<circle cx="652.75" cy="184.35" r="1.6" class="kf-fi"/>
+<circle cx="660.5" cy="188.39" r="1.6" class="kf-fi"/>
+<circle cx="668.25" cy="190.75" r="1.6" class="kf-fi"/>
+<rect x="672.8" y="149.47" width="6.4" height="6.4" class="kf-fa" transform="rotate(45 676 152.67)"/>
+<circle cx="683.75" cy="188.76" r="1.6" class="kf-fi"/>
+<circle cx="691.5" cy="184.29" r="1.6" class="kf-fi"/>
+<circle cx="699.25" cy="178.06" r="1.6" class="kf-fi"/>
+<circle cx="707" cy="170.56" r="1.6" class="kf-fi"/>
+<circle cx="714.75" cy="162.25" r="1.6" class="kf-fi"/>
+<circle cx="722.5" cy="153.62" r="1.6" class="kf-fi"/>
+<circle cx="730.25" cy="145.16" r="1.6" class="kf-fi"/>
+<circle cx="738" cy="137.33" r="1.6" class="kf-fi"/>
+<circle cx="745.75" cy="130.62" r="1.6" class="kf-fi"/>
+<circle cx="753.5" cy="125.51" r="1.6" class="kf-fi"/>
+<circle cx="761.25" cy="122.48" r="1.6" class="kf-fi"/>
+<circle cx="769" cy="122" r="1.6" class="kf-fi"/>
+<circle cx="776.75" cy="124.62" r="1.6" class="kf-fi"/>
+<circle cx="784.5" cy="130.15" r="1.6" class="kf-fi"/>
+<circle cx="792.25" cy="137.99" r="1.6" class="kf-fi"/>
+<circle cx="800" cy="147.56" r="1.6" class="kf-fi"/>
+<circle cx="807.75" cy="158.24" r="1.6" class="kf-fi"/>
+<circle cx="815.5" cy="169.44" r="1.6" class="kf-fi"/>
+<circle cx="823.25" cy="180.56" r="1.6" class="kf-fi"/>
+<circle cx="831" cy="191" r="1.6" class="kf-fi"/>
+<circle cx="838.75" cy="200.16" r="1.6" class="kf-fi"/>
+<circle cx="846.5" cy="207.45" r="1.6" class="kf-fi"/>
+<circle cx="854.25" cy="212.26" r="1.6" class="kf-fi"/>
+<circle cx="862" cy="214" r="1.6" class="kf-fi"/>
+<line x1="664" y1="189" x2="664" y2="158.67" class="kf-sa"/><path d="M664 154.67L666.1 159.67L661.9 159.67Z" class="kf-fa"/>
+<text x="862" y="54" font-size="11" class="kf-2" text-anchor="end">1フレームだけが変わり、</text>
+<text x="862" y="69" font-size="11" class="kf-2" text-anchor="end">とがった山になる</text>
+<line x1="0" y1="322" x2="28" y2="322" class="kf-s2" stroke-dasharray="4 3"/>
+<text x="36" y="326" font-size="11" class="kf-2">編集前</text>
+<line x1="97" y1="322" x2="125" y2="322" class="kf-sa"/>
+<text x="133" y="326" font-size="11" class="kf-2">編集後</text>
+</svg>

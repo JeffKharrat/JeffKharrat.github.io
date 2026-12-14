@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="kf" lang="ja" viewBox="296 0 584 328.5" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="0" y="44" width="280" height="270" class="kf-sl"/>
+<text x="0" y="18" font-size="12">ik_fk_switch = 0</text>
+<text x="274" y="18" font-size="12" class="kf-a" text-anchor="end">FK</text>
+<path d="M60 144L138.69 96.34L215 136" class="kf-s2 kf-dot"/><circle cx="60" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="138.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="215" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="60" cy="144" rx="15" ry="4.5" transform="rotate(165 60 144)" class="kf-s2"/>
+<ellipse cx="83.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 83.81 232.87)" class="kf-s2"/>
+<path d="M55.99 149.11L82.13 226.59L66.03 146.42" class="kf-s"/>
+<path d="M83.46 239.36L144.71 283.97L90.14 231.39" class="kf-s"/>
+<circle cx="60" cy="144" r="6.5" class="kf-s"/><ellipse cx="60" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="83.81" cy="232.87" r="6.5" class="kf-s"/><ellipse cx="83.81" cy="232.87" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="149.69" cy="288.14" r="4.88" class="kf-s"/><ellipse cx="149.69" cy="288.14" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="300" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="300" y="44" width="280" height="270" class="kf-sl"/>
+<text x="300" y="18" font-size="12">ik_fk_switch = 0.5</text>
+<text x="574" y="18" font-size="12" class="kf-a" text-anchor="end">ブレンド</text>
+<path d="M360 144L383.81 232.87L449.69 288.14" class="kf-s2 kf-dash"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="383.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="449.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<path d="M360 144L438.69 96.34L515 136" class="kf-s2 kf-dot"/><circle cx="360" cy="144" r="3" class="kf-s2 kf-dot"/><circle cx="438.69" cy="96.34" r="3" class="kf-s2 kf-dot"/><circle cx="515" cy="136" r="3" class="kf-s2 kf-dot"/>
+<ellipse cx="360" cy="144" rx="15" ry="4.5" transform="rotate(165 360 144)" class="kf-s2"/>
+<ellipse cx="383.81" cy="232.87" rx="15" ry="4.5" transform="rotate(130 383.81 232.87)" class="kf-s2"/>
+<rect x="504" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M442 56L448 62L442 68L436 62Z" class="kf-sa"/>
+<text x="515" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="454" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M361.68 150.28L439.33 175.89L365.56 140.63" class="kf-s"/>
+<path d="M445.72 184.8L511.48 222.46L451.49 176.15" class="kf-s"/>
+<circle cx="360" cy="144" r="6.5" class="kf-s"/><ellipse cx="360" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="445.36" cy="178.31" r="6.5" class="kf-s"/><ellipse cx="445.36" cy="178.31" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="516.88" cy="226.07" r="4.88" class="kf-s"/><ellipse cx="516.88" cy="226.07" rx="4.88" ry="1.66" class="kf-s2"/>
+<rect x="600" y="44" width="280" height="270" class="kf-pn"/>
+<rect x="600" y="44" width="280" height="270" class="kf-sl"/>
+<text x="600" y="18" font-size="12">ik_fk_switch = 1</text>
+<text x="874" y="18" font-size="12" class="kf-a" text-anchor="end">IK</text>
+<path d="M660 144L683.81 232.87L749.69 288.14" class="kf-s2 kf-dash"/><circle cx="660" cy="144" r="3" class="kf-s2 kf-dash"/><circle cx="683.81" cy="232.87" r="3" class="kf-s2 kf-dash"/><circle cx="749.69" cy="288.14" r="3" class="kf-s2 kf-dash"/>
+<rect x="804" y="125" width="22" height="22" class="kf-sa"/>
+<path d="M742 56L748 62L742 68L736 62Z" class="kf-sa"/>
+<text x="815" y="164" font-size="11" class="kf-2" text-anchor="middle">hand_ctrl</text>
+<text x="754" y="66" font-size="11" class="kf-2">elbow_pole_ctrl</text>
+<path d="M666.03 146.43L733.13 99.71L660.64 137.53" class="kf-s"/>
+<path d="M739.75 102.75L809.23 133L744.55 93.52" class="kf-s"/>
+<circle cx="660" cy="144" r="6.5" class="kf-s"/><ellipse cx="660" cy="144" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="738.69" cy="96.34" r="6.5" class="kf-s"/><ellipse cx="738.69" cy="96.34" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="815" cy="136" r="4.88" class="kf-s"/><ellipse cx="815" cy="136" rx="4.88" ry="1.66" class="kf-s2"/>
+<line x1="0" y1="340" x2="26" y2="340" class="kf-s"/>
+<text x="34" y="344" font-size="12" class="kf-2">結果</text>
+<line x1="88" y1="340" x2="114" y2="340" class="kf-s2 kf-dash"/>
+<text x="122" y="344" font-size="12" class="kf-2">FKのポーズ</text>
+<line x1="212" y1="340" x2="238" y2="340" class="kf-s2 kf-dot"/>
+<text x="246" y="344" font-size="12" class="kf-2">IKのポーズ</text>
+<ellipse cx="349" cy="340" rx="11" ry="4" class="kf-s2"/>
+<text x="370" y="344" font-size="12" class="kf-2">FKコントローラー</text>
+<rect x="503" y="334" width="12" height="12" class="kf-sa"/>
+<text x="530" y="344" font-size="12" class="kf-2">IKコントローラー</text>
+<line x1="0" y1="367.5" x2="880" y2="367.5" class="kf-sl"/>
+<text x="0" y="392" font-size="12" class="kf-2">FKのポーズを必ず先に書き込み、そのあとBasic IKを実行します。WeightはIK/FK切替で決まります。</text>
+<text x="0" y="412" font-size="12" class="kf-2">0のときソルバーは何も変えないので、FKコントローラーはそれぞれ自分のボーンだけを動かします。</text>
+</svg>

@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="kf" lang="ja" viewBox="0 0 532 299.25" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="879" height="310" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="879" height="310" class="kf-sl"/>
+<text x="202" y="22" font-size="11" class="kf-2">レスト</text>
+<line x1="202" y1="32.5" x2="230" y2="32.5" class="kf-s2"/>
+<text x="246" y="22" font-size="11" class="kf-2">プローブ（1列に1チャンネル）</text>
+<line x1="246" y1="32.5" x2="592" y2="32.5" class="kf-s2"/>
+<text x="620" y="22" font-size="11" class="kf-2">ランダム（1列に4チャンネル）</text>
+<line x1="620" y1="32.5" x2="866" y2="32.5" class="kf-s2"/>
+<rect x="1" y="46" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="61" font-size="11.5">spine_01_ctrl.rotateX</text>
+<text x="14" y="83" font-size="11.5">spine_01_ctrl.rotateY</text>
+<rect x="1" y="90" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="105" font-size="11.5">spine_02_ctrl.rotateZ</text>
+<text x="14" y="127" font-size="11.5">head_ctrl.rotateY</text>
+<rect x="1" y="134" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="149" font-size="11.5">upper_arm_fk_ctrl.rotateZ</text>
+<text x="14" y="171" font-size="11.5">hand_ctrl.translateX</text>
+<rect x="1" y="178" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="193" font-size="11.5">hand_ctrl.rotateZ</text>
+<text x="14" y="215" font-size="11.5">elbow_pole_ctrl.translateY</text>
+<rect x="1" y="222" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="237" font-size="11.5">head_ctrl.space</text>
+<text x="14" y="259" font-size="11.5">arm_L.stretch</text>
+<line x1="1" y1="269.5" x2="879" y2="269.5" class="kf-sl"/>
+<text x="14" y="289" font-size="11.5" class="kf-2">arm_L のモード</text>
+<line x1="199.5" y1="46" x2="199.5" y2="296" class="kf-sl"/>
+<line x1="238.5" y1="46" x2="238.5" y2="296" class="kf-sl"/>
+<line x1="595.5" y1="46" x2="595.5" y2="296" class="kf-sl"/>
+<line x1="612.5" y1="46" x2="612.5" y2="296" class="kf-sl"/>
+<rect x="246" y="49" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="260" y="61" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="260" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="278" y="71" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="292" y="83" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="292" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="310" y="93" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="324" y="105" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="324" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="342" y="115" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="356" y="127" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="356" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="374" y="137" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="388" y="149" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="388" y="289" font-size="10.5" text-anchor="middle">FK</text>
+<rect x="406" y="159" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="420" y="171" font-size="10" class="kf-a" text-anchor="middle">+5cm</text>
+<text x="420" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="438" y="181" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="452" y="193" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="452" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="470" y="203" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="484" y="215" font-size="10" class="kf-a" text-anchor="middle">+5cm</text>
+<text x="484" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="502" y="225" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="516" y="237" font-size="10" class="kf-a" text-anchor="middle">=1</text>
+<text x="516" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="534" y="225" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="548" y="237" font-size="10" class="kf-a" text-anchor="middle">=2</text>
+<text x="548" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="566" y="247" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="580" y="259" font-size="10" class="kf-a" text-anchor="middle">max</text>
+<text x="580" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<text x="607" y="160" font-size="13" class="kf-2" text-anchor="middle">…</text>
+<text x="217" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<path d="M628.5 52.4L633.1 57L628.5 61.6L623.9 57Z" class="kf-fi"/>
+<path d="M628.5 74.4L633.1 79L628.5 83.6L623.9 79Z" class="kf-fi"/>
+<path d="M628.5 96.4L633.1 101L628.5 105.6L623.9 101Z" class="kf-fi"/>
+<path d="M628.5 118.4L633.1 123L628.5 127.6L623.9 123Z" class="kf-fi"/>
+<text x="628.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M649.5 52.4L654.1 57L649.5 61.6L644.9 57Z" class="kf-fi"/>
+<path d="M649.5 96.4L654.1 101L649.5 105.6L644.9 101Z" class="kf-fi"/>
+<path d="M649.5 162.4L654.1 167L649.5 171.6L644.9 167Z" class="kf-fi"/>
+<path d="M649.5 206.4L654.1 211L649.5 215.6L644.9 211Z" class="kf-fi"/>
+<text x="649.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M670.5 52.4L675.1 57L670.5 61.6L665.9 57Z" class="kf-fi"/>
+<path d="M670.5 74.4L675.1 79L670.5 83.6L665.9 79Z" class="kf-fi"/>
+<path d="M670.5 162.4L675.1 167L670.5 171.6L665.9 167Z" class="kf-fi"/>
+<path d="M670.5 206.4L675.1 211L670.5 215.6L665.9 211Z" class="kf-fi"/>
+<text x="670.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M691.5 52.4L696.1 57L691.5 61.6L686.9 57Z" class="kf-fi"/>
+<path d="M691.5 96.4L696.1 101L691.5 105.6L686.9 101Z" class="kf-fi"/>
+<path d="M691.5 118.4L696.1 123L691.5 127.6L686.9 123Z" class="kf-fi"/>
+<path d="M691.5 140.4L696.1 145L691.5 149.6L686.9 145Z" class="kf-fi"/>
+<text x="691.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M712.5 52.4L717.1 57L712.5 61.6L707.9 57Z" class="kf-fi"/>
+<path d="M712.5 96.4L717.1 101L712.5 105.6L707.9 101Z" class="kf-fi"/>
+<path d="M712.5 118.4L717.1 123L712.5 127.6L707.9 123Z" class="kf-fi"/>
+<path d="M712.5 140.4L717.1 145L712.5 149.6L707.9 145Z" class="kf-fi"/>
+<text x="712.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M733.5 52.4L738.1 57L733.5 61.6L728.9 57Z" class="kf-fi"/>
+<path d="M733.5 74.4L738.1 79L733.5 83.6L728.9 79Z" class="kf-fi"/>
+<path d="M733.5 96.4L738.1 101L733.5 105.6L728.9 101Z" class="kf-fi"/>
+<path d="M733.5 140.4L738.1 145L733.5 149.6L728.9 145Z" class="kf-fi"/>
+<text x="733.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M754.5 52.4L759.1 57L754.5 61.6L749.9 57Z" class="kf-fi"/>
+<path d="M754.5 74.4L759.1 79L754.5 83.6L749.9 79Z" class="kf-fi"/>
+<path d="M754.5 96.4L759.1 101L754.5 105.6L749.9 101Z" class="kf-fi"/>
+<path d="M754.5 118.4L759.1 123L754.5 127.6L749.9 123Z" class="kf-fi"/>
+<text x="754.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M775.5 52.4L780.1 57L775.5 61.6L770.9 57Z" class="kf-fi"/>
+<path d="M775.5 74.4L780.1 79L775.5 83.6L770.9 79Z" class="kf-fi"/>
+<path d="M775.5 96.4L780.1 101L775.5 105.6L770.9 101Z" class="kf-fi"/>
+<path d="M775.5 140.4L780.1 145L775.5 149.6L770.9 145Z" class="kf-fi"/>
+<text x="775.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M796.5 52.4L801.1 57L796.5 61.6L791.9 57Z" class="kf-fi"/>
+<path d="M796.5 96.4L801.1 101L796.5 105.6L791.9 101Z" class="kf-fi"/>
+<path d="M796.5 118.4L801.1 123L796.5 127.6L791.9 123Z" class="kf-fi"/>
+<path d="M796.5 140.4L801.1 145L796.5 149.6L791.9 145Z" class="kf-fi"/>
+<text x="796.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M817.5 118.4L822.1 123L817.5 127.6L812.9 123Z" class="kf-fi"/>
+<path d="M817.5 162.4L822.1 167L817.5 171.6L812.9 167Z" class="kf-fi"/>
+<path d="M817.5 184.4L822.1 189L817.5 193.6L812.9 189Z" class="kf-fi"/>
+<path d="M817.5 206.4L822.1 211L817.5 215.6L812.9 211Z" class="kf-fi"/>
+<text x="817.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M838.5 74.4L843.1 79L838.5 83.6L833.9 79Z" class="kf-fi"/>
+<path d="M838.5 96.4L843.1 101L838.5 105.6L833.9 101Z" class="kf-fi"/>
+<path d="M838.5 118.4L843.1 123L838.5 127.6L833.9 123Z" class="kf-fi"/>
+<path d="M838.5 140.4L843.1 145L838.5 149.6L833.9 145Z" class="kf-fi"/>
+<text x="838.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M859.5 52.4L864.1 57L859.5 61.6L854.9 57Z" class="kf-fi"/>
+<path d="M859.5 74.4L864.1 79L859.5 83.6L854.9 79Z" class="kf-fi"/>
+<path d="M859.5 184.4L864.1 189L859.5 193.6L854.9 189Z" class="kf-fi"/>
+<path d="M859.5 206.4L864.1 211L859.5 215.6L854.9 211Z" class="kf-fi"/>
+<text x="859.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<text x="0" y="340" font-size="12" class="kf-2">1列が1ポーズです。Mayaは動かしたチャンネルと、全ジョイントのワールド空間での位置・回転を記録します。</text>
+<text x="0" y="360" font-size="12" class="kf-2">ランダムポーズのシードは固定で、同じリグには常に同じ12個が作られます。リグAでは合計298ポーズです。</text>
+</svg>
