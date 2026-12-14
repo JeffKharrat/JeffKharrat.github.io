@@ -59,6 +59,7 @@
   --gl-a:#FF2E4D; --gl-b:#12C8F0;
   --acc-l:#2433FF; --on-acc-l:#FFFFFF; --acc-d:#4A5BFF; --on-acc-d:#FFFFFF;
   --accent:var(--acc-l); --on-accent:var(--on-acc-l);
+  --ink-acc-l:#2433FF; --ink-acc-d:#7381FF; --accent-ink:var(--ink-acc-l);   /* accent used as text: kept at 4.5:1 or more on the page ground */
   --display:'Tektur','M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;
   --mono:'M PLUS 1 Code',ui-monospace,'SFMono-Regular',Menlo,Consolas,'Noto Sans JP',monospace;
   --rail:clamp(16px,4vw,64px);
@@ -72,7 +73,7 @@
     --tile:#050608; --on-tile:#EEF0F4; --ghost:#1D2029; --key:#121419;
     --fig-lit:#D6DAE4; --fig-shade:#5A6172;
     --ctl-l:#5C84FF; --ctl-r:#FF5E4F; --ctl-c:#FFD23F; --ax-y:#3DD68C;
-    --accent:var(--acc-d); --on-accent:var(--on-acc-d); color-scheme:dark;
+    --accent:var(--acc-d); --on-accent:var(--on-acc-d); --accent-ink:var(--ink-acc-d); color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
@@ -80,12 +81,12 @@
   --tile:#050608; --on-tile:#EEF0F4; --ghost:#1D2029; --key:#121419;
   --fig-lit:#D6DAE4; --fig-shade:#5A6172;
   --ctl-l:#5C84FF; --ctl-r:#FF5E4F; --ctl-c:#FFD23F; --ax-y:#3DD68C;
-  --accent:var(--acc-d); --on-accent:var(--on-acc-d); color-scheme:dark;
+  --accent:var(--acc-d); --on-accent:var(--on-acc-d); --accent-ink:var(--ink-acc-d); color-scheme:dark;
 }
 /* Accent variants, for trying colours. Each sets the light and dark pair. */
-:root[data-accent="red"]{--acc-l:#D52E16;--on-acc-l:#FFFFFF;--acc-d:#FF5A3D;--on-acc-d:#14161C}
-:root[data-accent="lime"]{--acc-l:#B4F000;--on-acc-l:#14161C;--acc-d:#B4F000;--on-acc-d:#14161C}
-:root[data-accent="yellow"]{--acc-l:#FFC400;--on-acc-l:#14161C;--acc-d:#FFC400;--on-acc-d:#14161C}
+:root[data-accent="red"]{--acc-l:#D52E16;--on-acc-l:#FFFFFF;--acc-d:#FF5A3D;--on-acc-d:#14161C;--ink-acc-l:#B8260F;--ink-acc-d:#FF5A3D}
+:root[data-accent="lime"]{--acc-l:#B4F000;--on-acc-l:#14161C;--acc-d:#B4F000;--on-acc-d:#14161C;--ink-acc-l:#4A6600;--ink-acc-d:#B4F000}
+:root[data-accent="yellow"]{--acc-l:#FFC400;--on-acc-l:#14161C;--acc-d:#FFC400;--on-acc-d:#14161C;--ink-acc-l:#7E5900;--ink-acc-d:#FFC400}
 
 *,*::before,*::after{box-sizing:border-box}
 html{font-size:clamp(14px,.32vw + 11.5px,17px);scroll-behavior:smooth}
@@ -203,6 +204,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .band > .dot:nth-of-type(2){right:var(--pad);top:1rem}
 .band > .dot:nth-of-type(3){right:var(--pad);bottom:1.35rem}
 .mq{display:flex;width:max-content;animation:mq 46s linear infinite}
+.band:hover .mq{animation-play-state:paused}
 .mq span{font-size:clamp(1.875rem,6.75vw,6.75rem);white-space:nowrap;padding-right:.32em}
 .mq span::after{content:"";display:inline-block;width:.16em;height:.16em;margin-left:.32em;background:var(--accent);vertical-align:.28em}
 @keyframes mq{to{transform:translateX(-50%)}}
@@ -225,11 +227,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .ft-m .fill,.ft-m .slot{border:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .3s}
 .ft-m::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid var(--line);transition:border-color .15s}
 .ft-c{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.1rem .7rem;align-items:baseline}
-.ft-n{grid-row:1/3;font-size:.75rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.ft-n{grid-row:1/3;font-size:.75rem;color:var(--accent-ink);font-variant-numeric:tabular-nums}
 .ft-c b{font-weight:500;line-height:1.3;overflow-wrap:anywhere}
 .ft:hover .ft-m::after,.ft:focus-visible .ft-m::after{border-color:var(--accent)}
 .ft:hover .fill,.ft:focus-visible .fill{transform:scale(1.035)}
-.ft:hover .ft-c b,.ft:focus-visible .ft-c b{color:var(--accent)}
+.ft:hover .ft-c b,.ft:focus-visible .ft-c b{color:var(--accent-ink)}
 /* hover: a viewport frame locks on, one scan pass, a one-second charge bar, then a clip of the project plays */
 .ft-hud{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .18s steps(3)}
 .ft-hud::before{content:"";position:absolute;inset:.6rem;--b:var(--accent);transform:scale(1.07);transition:transform .24s steps(4);
@@ -282,6 +284,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%}
 .stage video{object-fit:contain}   /* contain: the whole body stays in frame at any stage aspect */
 .hud{position:absolute;left:var(--pad);top:1rem;display:grid;gap:.2rem;max-width:15rem;z-index:2}
+.hud:not(.lore-cap){padding:.4rem .55rem;margin:-.4rem -.55rem;background:color-mix(in srgb,var(--ground) 86%,transparent)}
 .hud-n{font-size:.75rem;letter-spacing:.06em;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .hud-m{font-family:var(--display);font-weight:700;font-size:1.2rem;text-transform:uppercase;line-height:1.05}
 .hud-d{font-size:.8125rem;color:var(--ink-2);line-height:1.4}
@@ -303,7 +306,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .strip li:nth-of-type(even){border-right:0}
 .inside,.latest{padding:var(--pad)}
 .pin{display:grid;gap:1.4rem;align-content:start}
-.inside h2{font-size:clamp(2.6rem,4.6vw,4.9rem)}
+.inside h2{font-size:clamp(2.6rem,4.6vw,4.9rem);text-wrap:balance}
+html:lang(ja) :is(h1,h2,h3,.disp,.hud-m,.intro p,.hire-d,.rwin-t,.ft-c b,.cards b){word-break:auto-phrase}
 .inside p.lede{max-width:32ch}
 .steps{display:grid;border:1px solid var(--line);background:var(--ground)}
 .steps button{display:grid;grid-template-columns:2.2rem 1fr;gap:.1rem .5rem;align-items:baseline;width:100%;min-height:3.6rem;padding:.8rem .9rem}
@@ -328,7 +332,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rwin-b{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;padding:1rem .9rem;min-height:0}
 .rwin-v{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:.35rem;border-right:1px solid var(--line);padding-right:.8rem}
 .rwin-v small{writing-mode:vertical-rl;white-space:nowrap}
-.rwin-v b{display:grid;font-family:var(--display);font-weight:800;font-size:clamp(2.2rem,3vw,3.4rem);line-height:1.05;color:var(--accent)}
+.rwin-v b{display:grid;font-family:var(--display);font-weight:800;font-size:clamp(2.2rem,3vw,3.4rem);line-height:1.05;color:var(--accent-ink)}
 .rwin-v b i{font-style:normal}
 .rwin-v small{font-size:.6875rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-2)}
 .rwin-c{display:grid;gap:.9rem;align-content:start;min-width:0}
@@ -518,7 +522,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .pj-st-live i{width:.45rem;height:.45rem;background:var(--accent);animation:rw-blink 1.2s steps(2,start) infinite}
 .pj-st-b dl{display:grid;gap:.55rem}
 .pj-st-b div{display:grid;gap:.15rem}
-.pj-st-b dt{color:var(--accent);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase}
+.pj-st-b dt{color:var(--accent-ink);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase}
 .pj-st-b dd{margin:0}
 .pj-st-n{padding-top:.45rem;border-top:1px dashed var(--line);color:var(--ink-2);font-size:.75rem}
 @media (prefers-reduced-motion:reduce){.pj-st-live i{animation:none}}
@@ -549,7 +553,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .art-card:hover,.art-card:focus-visible,.art-card[aria-expanded="true"]{border-color:var(--accent)}
 .art-card-n{display:flex;gap:1rem;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
 .art-card-t{font-size:clamp(1.05rem,1.5vw,1.3rem);line-height:1.1}
-.art-card-go{font-size:.8rem;color:var(--accent)}
+.art-card-go{font-size:.8rem;color:var(--accent-ink)}
 .art-card[aria-expanded="true"] .art-card-go{visibility:hidden}
 .art-slot{display:grid;grid-template-columns:minmax(0,1fr);gap:1.6rem;justify-items:start;padding-top:1.6rem;border-top:1px solid var(--line);scroll-margin-top:5rem}
 .art-slot[aria-busy="true"]{min-height:40vh}
@@ -566,14 +570,14 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .art-toc li{margin:0}
 .art-toc a{display:flex;gap:.7rem;padding:.3rem 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
 .art-toc a:hover,.art-toc a:focus-visible{color:var(--ink);border-bottom-color:var(--accent)}
-.art-toc a span{color:var(--accent)}
+.art-toc a span{color:var(--accent-ink)}
 .art h2{scroll-margin-top:5rem}
 .art-head{display:grid;gap:.7rem;padding-bottom:1.4rem;margin-bottom:.4rem;border-bottom:1px solid var(--line)}
 .art-series{display:flex;flex-wrap:wrap;gap:1rem;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
 .art h1{font-size:clamp(1.9rem,3.6vw,3rem);line-height:1}
 .art-sub{color:var(--ink-2);line-height:1.6}
 .art h2{display:flex;gap:.8rem;align-items:baseline;font-size:1.05rem;font-weight:700;line-height:1.4;margin:2.4rem 0 .7rem}
-.art-h-n{color:var(--accent);font-size:.8rem;letter-spacing:.04em}
+.art-h-n{color:var(--accent-ink);font-size:.8rem;letter-spacing:.04em}
 .art p,.art ul,.art ol{margin:0 0 1rem}
 .art ul,.art ol{padding-left:1.3rem}
 .art li{margin:.35rem 0}
@@ -657,9 +661,9 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
   visibility:hidden;opacity:0;background:none;outline:0;
   text-shadow:0 0 6px var(--ground),0 0 2px var(--ground)}
 .run-p h3{font-size:2.1rem;line-height:.95}
-.run-p .run-r{color:var(--accent)}
+.run-p .run-r{color:var(--accent-ink)}
 .run-p h3 a{color:inherit;text-decoration:none;cursor:pointer;transition:color .15s}
-.run-p h3 a:hover,.run-p h3 a:focus-visible{color:var(--accent);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.12em}
+.run-p h3 a:hover,.run-p h3 a:focus-visible{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.12em}
 /* a small chain + cursor after each title, in the title's colour, so it reads as a link */
 .run-p h3 a::after{content:"";display:inline-block;width:.5em;height:.5em;margin-left:.3em;vertical-align:.08em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.6%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M9.2 12.6 6.9 14.9a3.3 3.3 0 0 1-4.7-4.7l3.3-3.3a3.3 3.3 0 0 1 4.7 0%22/%3E%3Cpath d=%22M10.6 5.2 12.9 2.9a3.3 3.3 0 0 1 4.7 4.7l-1.4 1.4%22/%3E%3Cpath d=%22M7.4 10.4l3-3%22/%3E%3C/g%3E%3Cpath d=%22M11.6 11.6 22.4 15.4 18 17.1 21.5 20.6 20.2 21.9 16.7 18.4 15.2 22.6Z%22/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.6%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M9.2 12.6 6.9 14.9a3.3 3.3 0 0 1-4.7-4.7l3.3-3.3a3.3 3.3 0 0 1 4.7 0%22/%3E%3Cpath d=%22M10.6 5.2 12.9 2.9a3.3 3.3 0 0 1 4.7 4.7l-1.4 1.4%22/%3E%3Cpath d=%22M7.4 10.4l3-3%22/%3E%3C/g%3E%3Cpath d=%22M11.6 11.6 22.4 15.4 18 17.1 21.5 20.6 20.2 21.9 16.7 18.4 15.2 22.6Z%22/%3E%3C/svg%3E") center/contain no-repeat;opacity:.75;transition:opacity .15s}
 .run-p h3 a:hover::after,.run-p h3 a:focus-visible::after{opacity:1}
@@ -681,7 +685,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .run-tl button:hover{color:var(--ink)}
 .run-tl button[aria-current]{color:var(--ink);border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
 .tl li[data-run]{cursor:pointer}
-.tl li[data-run]:hover b,.tl li[data-run]:focus-visible b{color:var(--accent)}
+.tl li[data-run]:hover b,.tl li[data-run]:focus-visible b{color:var(--accent-ink)}
 .tl li[data-run] b::after{content:"";display:inline-block;width:.42em;height:.42em;margin-left:.55em;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:translateY(-.12em) rotate(-45deg);opacity:0;transition:opacity .15s}
 .tl li[data-run]:hover b::after,.tl li[data-run]:focus-visible b::after{opacity:1}
 @media (max-width:40rem){.run-tl{right:var(--pad)}}
@@ -689,6 +693,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 /* the planets (js/about-planets.js): seven stops of scroll (the map, five planets, the spark), always dark, the panel on the left third */
 .run[data-planets]{height:calc((100vh - var(--hdr)) * 7);height:calc((100svh - var(--hdr)) * 7)}
 .run[data-planets] .run-st{background:#050608;color:#E9EBF0}
+.run[data-planets]{--accent-ink:var(--ink-acc-d)}
 .run-gl,.run-fx2{position:absolute;inset:0;width:100%;height:100%;display:block}
 .run-fx2{pointer-events:none}
 .run-snap{position:absolute;left:0;width:1px;height:1px;scroll-snap-align:start;pointer-events:none}
@@ -816,7 +821,7 @@ body[data-view="page"] .lore--bg{display:none}
   .modes .n{font-size:.6875rem;font-variant-numeric:tabular-nums}
   html:lang(ja) .modes .t{overflow-wrap:anywhere}
   .modes button[aria-pressed="true"]{color:var(--ink);background:var(--panel)}
-  .modes [data-step][aria-pressed="true"] .n{color:var(--accent)}
+  .modes [data-step][aria-pressed="true"] .n{color:var(--accent-ink)}
   .modes [data-step] i{position:absolute;left:0;right:0;top:-1px;height:3px;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0))}
   .modes [data-step]:not([aria-pressed="true"]) i{display:none}
   .modes-auto{place-items:center;border-right:0!important;color:var(--ink)!important;background:none!important}
@@ -947,6 +952,7 @@ body[data-view="page"] .lore--bg{display:none}
 .strip{display:block;overflow:hidden}
 .strip .strip-t{display:flex;width:max-content;animation:mq 34s linear infinite}
 .strip:hover .strip-t,.strip:focus-within .strip-t{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.strip .strip-t{animation:none}}
 .strip .strip-t li,.strip .strip-t li:nth-of-type(n),.strip .strip-t li:nth-of-type(n):last-child{flex:none;width:clamp(12rem,25vw,27rem);min-height:6.5rem;border-bottom:0;border-right:1px solid var(--line)}
 @media (min-width:1000px){.strip .strip-t li:nth-of-type(n){min-height:8.5rem}}
 </style>
@@ -1544,7 +1550,7 @@ const T = {
     'rw.head': 'Research', 'rw.live': 'In progress', 'rw.go': 'Open research', 'rw.n': 'Tokyo University of Technology',
     'rw.s1': 'Tag', 'rw.s1d': 'Joint chains labelled as modules in Maya', 'rw.s2': 'Export', 'rw.s2d': 'A manifest saved inside the FBX',
     'rw.s3': 'Import', 'rw.s3d': 'The skeleton arrives in Unreal Engine 5.6', 'rw.s4': 'Build', 'rw.s4d': 'A Control Rig rebuilt automatically',
-    'latest.title': 'Latest additions', 'latest.all': 'See all work', 'feat.title': 'Selected work', 'feat.cta': 'Browse all work', 'slot.todo': 'add file',
+    'latest.title': 'Latest additions', 'latest.all': 'See all work', 'feat.title': 'Selected work', 'feat.cta': 'See all work', 'slot.todo': 'add file',
     'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research', 'cat.studio': 'Studio work', 'pj.visit': 'Official site',
     'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph', 'pj.steps': '{n} steps', 'art.part': 'Research notes', 'art.intro': 'Six short articles on how Kotsudo rebuilds a Maya rig in Unreal and measures each part against Maya. Start with 01, which explains the idea; the others can be read in any order. Published December 2026, about 9 minutes each.', 'art.start': 'Start here', 'art.go': 'Research notes ({n})', 'art.read': 'Read', 'art.close': 'Close', 'art.fail': 'This article could not be loaded. Please try again.',
     'st.live': 'Work in progress', 'st.last': 'Last milestone', 'st.next': 'Next', 'pj.type': 'Type', 'pj.year': 'Date', 'pj.time': 'Time spent', 'pj.role': 'Role', 'pj.rig': 'Rig by', 'pj.soft': 'Software',
@@ -1595,7 +1601,7 @@ const T = {
     'rw.head': '研究', 'rw.live': '進行中', 'rw.go': '研究を見る', 'rw.n': '東京工科大学',
     'rw.s1': 'タグ付け', 'rw.s1d': 'Mayaでジョイントチェーンをモジュールとして設定', 'rw.s2': '書き出し', 'rw.s2d': 'マニフェストをFBXに埋め込み',
     'rw.s3': '読み込み', 'rw.s3d': 'スケルトンをUnreal Engine 5.6へ', 'rw.s4': '構築', 'rw.s4d': 'Control Rigを自動で再構築',
-    'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'feat.title': '代表作', 'feat.cta': '作品一覧へ', 'slot.todo': 'ファイル未設定',
+    'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'feat.title': '代表作', 'feat.cta': 'すべての作品を見る', 'slot.todo': 'ファイル未設定',
     'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究', 'cat.studio': 'スタジオ作品', 'pj.visit': '公式サイト',
     'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ', 'pj.steps': '{n}ステップ', 'art.part': '研究ノート', 'art.intro': '骨道がMayaのリグをUnrealでどう組み直し、各部分をMayaとどう比べて測っているかを、6本の短い記事にまとめました。考え方を説明する第1回から読み始めてください。2回目以降はどの順番でも読めます。2026年12月公開、1本12分ほどです。', 'art.start': 'ここから', 'art.go': '研究ノート（{n}本）', 'art.read': '読む', 'art.close': '閉じる', 'art.fail': '記事を読み込めませんでした。もう一度お試しください。',
     'st.live': '制作中', 'st.last': '直近の到達点', 'st.next': '次の目標', 'pj.type': '種別', 'pj.year': '制作日', 'pj.time': '制作期間', 'pj.role': '担当', 'pj.rig': 'リグ提供', 'pj.soft': '使用ソフト',
@@ -1913,7 +1919,7 @@ function renderWork() {
   const list = PROJECTS.filter(p => filter === 'all' || inCat(p, filter));
   list.forEach(p => {
     const li = mk('li'), a = link(mk('a', 'gtile'), 'p-' + p.id), cap = mk('span', 'gcap');
-    cap.append(mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year), L(p.time)].filter(Boolean).join(', ')));
+    cap.append(mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year), L(p.time)].filter(Boolean).join(' · ')));
     a.append(frame(p.thumb, 'sq', true, L(p.title)), cap); li.append(a); ul.append(li);
   });
   const pad = filter === 'all' ? SITE.emptyTiles : 0;
