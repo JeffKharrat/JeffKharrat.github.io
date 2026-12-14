@@ -213,6 +213,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .feat-h{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.25rem;padding:1rem var(--pad);border-bottom:1px solid var(--line)}
 .feat-h h2{margin-right:auto}
 .feat-led{font-size:.75rem}
+.feat-act{display:flex;gap:.5rem}.feat-act .btn{min-height:2.75rem;padding:.45rem 1rem;gap:.5rem}.feat-act .btn svg{width:.85rem;height:.85rem;flex:none}.feat-act .btn[hidden]{display:none}
 .feat-all{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;font-size:.8125rem;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
 .feat-all:hover span:first-child,.feat-all:focus-visible span:first-child{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
 .feat-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -650,7 +651,7 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .run{position:relative;height:calc((100vh - var(--hdr)) * 8);height:calc((100svh - var(--hdr)) * 8);border-top:1px solid var(--line)}
 .run-st{position:sticky;top:var(--hdr);height:calc(100vh - var(--hdr));height:calc(100svh - var(--hdr));overflow:hidden;background:var(--ground)}
 
-.run--flat{height:auto}.run--flat .run-st{position:static;height:auto;display:grid;gap:1rem;padding:var(--pad)}
+.run--flat,.run[data-planets].run--flat{height:auto}.run--flat .run-st{position:static;height:auto;display:grid;gap:1rem;padding:var(--pad)}
 .run--flat .run-hud,.run--flat .run-tl,.run--flat .run-sp,.run--flat .run-nav{display:none!important}.run--flat .run-p{position:static;visibility:visible;opacity:1;transform:none;width:auto}
 .run-p{position:absolute;left:0;top:0;width:26rem;display:grid;gap:.65rem;padding:1.5rem 1.6rem;transform-origin:0 0;will-change:transform,opacity;
   visibility:hidden;opacity:0;background:none;outline:0;
@@ -926,7 +927,7 @@ body[data-view="page"] .lore--bg{display:none}
   .ticks{display:none}
   .feat{border-top:0}
   .feat-h{padding-block:.75rem}
-  .feat-h .feat-led{display:none}
+  .feat-h .feat-led,.feat-h .feat-act{display:none}
   .feat-g .feat-big .ft-c b{font-family:var(--display);font-weight:700;font-size:1.5rem;text-transform:uppercase;line-height:1}
   .feat-g .feat-big .fill{aspect-ratio:4/3}
   .feat-cta{width:calc(100% - var(--pad) * 2);max-width:none;justify-content:center;min-height:48px}
@@ -1019,6 +1020,10 @@ body[data-view="page"] .lore--bg{display:none}
           <h2 class="label" id="feat-h" data-i18n="feat.title">Selected work</h2>
           <p class="led feat-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
           <a class="feat-all" href="#work" data-route="work"><span data-i18n="latest.all">See all work</span><span aria-hidden="true">&rarr;</span></a>
+          <span class="feat-act">
+            <button class="btn" type="button" data-open="dlg-reel" data-glitch><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span class="t" data-i18n="hero.cta">Play the reel</span></button>
+            <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" data-glitch hidden><span class="t" data-i18n="ab.cvs">Résumé (PDF)</span></a>
+          </span>
         </div>
         <ul class="feat-g" id="feat" role="list"></ul>
         <a class="btn feat-cta" href="#work" data-route="work" data-glitch><span class="t" data-i18n="feat.cta">Browse all work</span></a>
@@ -1088,7 +1093,7 @@ body[data-view="page"] .lore--bg{display:none}
 
         <section class="inside" aria-labelledby="inside-h">
           <div class="pin">
-            <h2 class="disp" id="inside-h">Inside the rig</h2>
+            <h2 class="disp" id="inside-h" data-i18n="inside.t">Inside the rig</h2>
             <a class="rwin" id="rwin" href="#p-kotsudo" data-route="p-kotsudo" aria-describedby="rwin-t">
               <span class="rwin-h"><span data-i18n="rw.head">Research</span><span class="rwin-live"><i></i><span data-i18n="rw.live">In progress</span></span></span>
               <span class="rwin-b">
@@ -1201,7 +1206,7 @@ body[data-view="page"] .lore--bg{display:none}
             <h2 class="label" data-i18n="ab.edu">Education</h2>
             <ul class="tl">
               <li data-run="0" tabindex="0" role="button"><span class="label">2025.10 –</span><b data-i18n="ab.tut">Tokyo University of Technology, School of Media Science</b><span data-i18n="ab.rs">Research student</span></li>
-              <li data-run="4" tabindex="0" role="button"><span class="label">2020.09 – 2025.06</span><b data-i18n="ab.isart">Isart Digital, Paris</b><span data-i18n="ab.ms">Master's, 3D cinema</span></li>
+              <li data-run="4" tabindex="0" role="button"><span class="label">2020.09 – 2025.06</span><b data-i18n="ab.isart">ISART Digital, Paris</b><span data-i18n="ab.ms">Master's, 3D cinema</span></li>
             </ul>
           </div>
         </section>
@@ -1216,16 +1221,16 @@ body[data-view="page"] .lore--bg{display:none}
       </div>
       <section class="run" id="run" aria-labelledby="run-t" data-planets>
         <div class="run-st" id="run-st">
-        <article class="run-p" tabindex="-1"><p class="label">2025.10 – · 01</p><h3 class="disp"><a href="https://www.teu.ac.jp/" target="_blank" rel="noopener" data-i18n="ab.tut2">Tokyo University of Technology</a></h3><p class="run-r label" data-i18n="run.rs">Research student, Kawashima Lab</p><p data-i18n="run.b4"></p><p class="run-g">Maya · Python · FBX · Unreal Engine 5.6 · Control Rig</p></article>
+        <article class="run-p" tabindex="-1"><p class="label">2025.10 – <span data-i18n="now">now</span> · 01</p><h3 class="disp"><a href="https://www.teu.ac.jp/" target="_blank" rel="noopener" data-i18n="ab.tut2">Tokyo University of Technology</a></h3><p class="run-r label" data-i18n="run.rs">Research student, Kawashima Lab</p><p data-i18n="run.b4"></p><p class="run-g">Maya · Python · FBX · Unreal Engine 5.6 · Control Rig</p></article>
         <article class="run-p" tabindex="-1"><p class="label">2023.09 – 2025.07 · 02</p><h3 class="disp"><a href="https://miraculous.com/" target="_blank" rel="noopener">Miraculous Corp</a></h3><p class="run-r label" data-i18n="ab.gen">3D generalist</p><p data-i18n="run.b3"></p><p class="run-g">Maya 2024 · Unreal Engine 5.4 · Matrix rigging</p></article>
         <article class="run-p" tabindex="-1"><p class="label">2023.01 – 2023.06 · 03</p><h3 class="disp"><a href="https://www.linkedin.com/company/zagstudios/home/" target="_blank" rel="noopener">Zag Studios</a></h3><p class="run-r label" data-i18n="ab.gen">3D generalist</p><p data-i18n="run.b2"></p><p class="run-g">Maya · Unreal Engine · Photoshop</p></article>
         <article class="run-p" tabindex="-1"><p class="label">2022.01 – 2022.06 · 04</p><h3 class="disp"><a href="https://mathematic.tv/" target="_blank" rel="noopener">Mathematic Studio</a></h3><p class="run-r label" data-i18n="ab.gen">3D generalist</p><p data-i18n="run.b1"></p><p class="run-g">Maya · Unreal Engine</p></article>
-        <article class="run-p" tabindex="-1"><p class="label">2020.09 – 2025.06 · 05</p><h3 class="disp"><a href="https://www.isart.com/" target="_blank" rel="noopener" data-i18n="ab.isart">Isart Digital, Paris</a></h3><p class="run-r label" data-i18n="ab.ms2">Master's, 3D cinema</p><p data-i18n="run.b0"></p><p class="run-g">Maya · Creature rig · Joint-based muscles · Team pipeline</p></article>
+        <article class="run-p" tabindex="-1"><p class="label">2020.09 – 2025.06 · 05</p><h3 class="disp"><a href="https://www.isart.com/" target="_blank" rel="noopener" data-i18n="ab.isart">ISART Digital, Paris</a></h3><p class="run-r label" data-i18n="ab.ms2">Master's, 3D cinema</p><p data-i18n="run.b0"></p><p class="run-g">Maya · Creature rig · Joint-based muscles · Team pipeline</p></article>
           <p class="run-sp label" id="run-sp" data-i18n="run.sp">Frame 0</p>
           <button type="button" class="run-spb" id="run-spb" hidden><span class="vh" data-i18n="run.spb">Enter the spark</span></button>
           <div class="run-hud"><span class="label"><span data-i18n="run.k">The path</span> <span id="run-n">—</span></span><b id="run-t" data-i18n="run.hint">Scroll to follow the path</b></div>
           <div class="run-nav"><button type="button" class="sq" id="run-prev" aria-label="Previous stop" data-i18n-aria="run.prev"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.5 4 6.5 10l6 6"/></svg></button><button type="button" class="sq" id="run-next" aria-label="Next stop" data-i18n-aria="run.next"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7.5 4 6 6-6 6"/></svg></button></div>
-          <nav class="run-tl" id="run-tl" aria-label="Path stops"><button type="button" data-stop="0" data-i18n="run.map">Map</button><button type="button" data-run="0">2025 TUT</button><button type="button" data-run="1">2023 Miraculous</button><button type="button" data-run="2">2023 Zag</button><button type="button" data-run="3">2022 Mathematic</button><button type="button" data-run="4">2020 Isart</button><button type="button" data-run="5">✦</button></nav>
+          <nav class="run-tl" id="run-tl" aria-label="Path stops"><button type="button" data-stop="0" data-i18n="run.map">Map</button><button type="button" data-run="0">2025 TUT</button><button type="button" data-run="1">2023 Miraculous</button><button type="button" data-run="2">2023 Zag</button><button type="button" data-run="3">2022 Mathematic</button><button type="button" data-run="4">2020 ISART</button><button type="button" data-run="5">✦</button></nav>
         </div>
       </section>
     </main>
@@ -1325,7 +1330,7 @@ const SITE = {
     reel: 'https://youtu.be/siUl_4TZB5U' },   // reel: a YouTube link or a video file
   intro: 'off',    // the intro behind the home page behind the home page: 'always' plays on every load, 'once' once per browser, 'off' never
   intros: ['origin', 'bloom', 'gimbal', 'matrix', 'hyper', 'hopf'],   // intros to pick from at random on each load (never the same one twice in a row)
-  featured: ['creature-rig', 'fiffy-flower', 'amari', 'proto', 'miraculous'],   // the home page's Selected work, best first (the first one shows large)
+  featured: ['creature-rig', 'kotsudo', 'fiffy-flower', 'amari', 'proto'],   // the home page's Selected work, best first (the first one shows large)
   cast: 'Proto',   // the character the origin assembles: shown on the rack label and in the last caption
   cv: 'media/cv/Kharrat_Jean-Francois_Rirekisho_2026-11.pdf',   // Japanese rirekisho, Nov 2026
   ball: 'scan',     // the HUD tile: 'scan' (Kiroku Line survey globe, click opens the Kanji Archive), 'moon' (moon hologram, hover shows the labels), or the lookdev ball: 'wire', 'powder', 'xray' or 'dither'
@@ -1365,7 +1370,7 @@ const ALL_PROJECTS = [
       { label: { en: 'Mouth setup: the lip controls ride on the blendshape result through a proximityPin, so they stay on the lips in every shape. The lip joints only carry the control offsets, so the blendshapes are not applied twice in Unreal.',
           ja: '口のセットアップ：唇のコントローラーはproximityPinでブレンドシェイプの結果に追従し、どの形でも唇の上に留まります。唇のジョイントはコントローラーの差分だけを持つため、Unrealでブレンドシェイプが二重にかかりません。' },
         src: 'media/fiffy-flower/mouth-setups.mp4', nodes: 'fiffy-mouth' }] },
-  { id: 'kotsudo', cat: 'research', year: '2025 – now', thumb: 'media/kotsudo/thumb.jpg',
+  { id: 'kotsudo', cat: 'research', year: { en: '2025 – now', ja: '2025 – 現在' }, thumb: 'media/kotsudo/thumb.jpg',
     title: { en: '骨道研究 (Kotsudō Research): Maya to UE5 Control Rig', ja: '骨道研究：Maya → UE5 Control Rig' },
     kind: { en: 'Research tool, work in progress', ja: '研究ツール（制作中）' },
     role: { en: 'Research and development', ja: '研究・開発' },
@@ -1521,7 +1526,7 @@ const T = {
     'sign': 'Jeff Kharrat',
     'hero.role1': 'Character rigging', 'hero.role2': 'Technical animation',
     'hero.intro': 'Character rigger and technical animator based in Tokyo. I build production rigs in Maya and Unreal Engine, from dozens of props on Miraculous to the main rigs of the festival-selected short AMARI. At Tokyo University of Technology, I research rebuilding Maya rigs automatically as Unreal Control Rigs.',
-    'hero.cta': 'Play the reel',
+    'hero.cta': 'Play the reel', 'now': 'now', 'inside.t': 'Inside the rig',
     'hud.viewport': 'Viewport', 'ph.fig': 'Stand-in figure',
     'lore.k': 'Origin', 'lore.1': 'Uncharted system', 'lore.2': 'A moon that built itself', 'lore.3': 'The data center',
     'lore.4': 'Digitising', 'lore.5': '{cast} online', 'lore.skip': 'Skip', 'lore.replay': 'Replay intro',
@@ -1548,18 +1553,18 @@ const T = {
     'ab.bio3': 'Next I want to work in Japanese production: using real-time engines for new ways of making animation, and helping build pipelines that are flexible and efficient.',
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
-    'ab.isart': 'Isart Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
+    'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
     'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Kanji Archive', 'cam.live': 'Live', 'cam.d': 'Unit 01 on its rounds. The capsules change with my Anki reviews.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
     'run.k': 'The path', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
-    'run.b1': 'Internship during my years at Isart. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
+    'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
     'run.b2': 'Internship in Paris, at the studio that became Miraculous Corp while I was there. Modelling, rigging, layout and lookdev in Maya, Unreal Engine and Photoshop. My first look at how a real-time engine fits into a professional animation pipeline, and the start of the two-year work-study that followed.',
     'run.b3': 'Work-study alongside my master\'s, on Miraculous season 6. As a generalist I moved between departments, wherever a production phase needed hands. Modelled about a dozen sets and many props, and rigged a dozen props. Took my sets from Maya into Unreal, laid them out and optimised them for the other departments. R&D on cube-mapped apartment interiors for background buildings. Trained on the studio\'s matrix-based auto-rig and helped the five-person rigging team when I could. Animation reached Unreal as Alembic caches; that workflow problem is where my research started.',
     'run.b4': 'Research on a rigging pipeline between Maya and Unreal Engine 5.6. Rigs and animation still cross from one to the other as baked caches or manual rebuilds, and production needs a better bridge. I design the pipeline and the rig logic: the Maya rig\'s setup travels inside the FBX as metadata and is rebuilt in Unreal as a Control Rig.',
     'ab.fr': 'French, native', 'ab.en': 'English, professional (TOEIC 885)', 'ab.ja': 'Japanese, intermediate (around JLPT N3–N2)', 'ab.kendo': 'Kendo, bonsai, nature walks, Japanese history',
         'ft.site': 'Site', 'ft.find': 'Find me', 'ft.theme': 'Light / dark', 'ft.top': 'Back to top',
     'ct.title': 'Contact', 'ct.email': 'Email', 'ct.copy': 'Copy', 'ct.copied': 'Copied', 'ct.mailcopied': 'Address copied', 'ct.links': 'Elsewhere',
-    'mid.lede': 'Production rigs in Maya and Unreal Engine, based in Tokyo.', 'mid.cv': 'Résumé', 'ct.write': 'Write an email', 'pj.more': 'Read more', 'pj.less': 'Show less',
+    'mid.lede': 'Production rigs in Maya and Unreal Engine, based in Tokyo.', 'mid.cv': 'Résumé', 'ab.cvs': 'Résumé (PDF)', 'ct.write': 'Write an email', 'pj.more': 'Read more', 'pj.less': 'Show less',
     'ct.where': 'Based in', 'ct.loc': 'Hachioji, Tokyo (JST, UTC+9)', 'ct.avail': 'Availability', 'ct.close': 'Close', 'ct.todo': 'add link',
     'rl.title': 'Reel', 'rl.slot': 'Reel slot: 16:9, H.264 MP4',
     'pg.note': 'Temporary page', 'pg.back': 'Back to home'
@@ -1572,7 +1577,7 @@ const T = {
     'sign': 'カラットジェフ',
     'hero.role1': 'キャラクターリギング', 'hero.role2': 'テクニカルアニメーション',
     'hero.intro': '東京を拠点とするキャラクターリガー／テクニカルアニメーター。MayaとUnreal Engineで、『ミラキュラス』の多数のプロップから、映画祭入選作『AMARI』のメインリグまで、制作現場のリグを手がけてきました。現在は東京工科大学で、MayaのリグをUnrealのControl Rigとして自動で再構築する研究に取り組んでいます。',
-    'hero.cta': 'デモリールを再生',
+    'hero.cta': 'デモリールを再生', 'now': '現在', 'inside.t': 'リグの中身', 'ab.cvs': '履歴書（PDF）',
     'hud.viewport': 'ビューポート', 'ph.fig': '仮のフィギュア',
     'lore.k': '起源', 'lore.1': '未登録の星系', 'lore.2': '自らを造った月', 'lore.3': 'データセンター',
     'lore.4': 'デジタル化', 'lore.5': '{cast} 起動', 'lore.skip': 'スキップ', 'lore.replay': 'イントロをもう一度再生',
@@ -1599,11 +1604,11 @@ const T = {
     'ab.bio3': '今後は、日本の制作現場での経験を通じて、リアルタイムエンジンを活かした新しい映像制作の形を模索し、柔軟かつ効率的なパイプライン構築に貢献したいと考えています。',
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
-    'ab.isart': 'Isart Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
+    'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
     'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '漢字アーカイブ', 'cam.live': 'ライブ', 'cam.d': '巡回中のユニット01。カプセルはAnkiの復習に合わせて変わります。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
     'run.k': '軌跡', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
-    'run.b1': 'Isart在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
+    'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
     'run.b2': 'パリでのインターンシップ。在籍中にこのスタジオがMiraculous Corpへと移行しました。Maya、Unreal Engine、Photoshopでモデリング、リギング、レイアウト、ルックデヴを担当。リアルタイムエンジンがプロのアニメーションパイプラインにどう組み込まれるのかを初めて学んだ場であり、その後2年間のアルタナンスにつながりました。',
     'run.b3': '修士課程と並行したアルタナンス（企業での実務と学業を両立するフランスの制度）で、『ミラキュラス』シーズン6に参加。ジェネラリストとして、制作の時期に応じて人手が必要な部署を行き来しました。背景セット約12点と多数のプロップをモデリングし、プロップ約12点をリギング。自分のセットをMayaからUnrealへ書き出してレイアウトし、他部署が使えるよう最適化しました。背景ビルの室内をキューブマップで表現するR&Dにも参加。社内のマトリクスベースのオートリグを学び、5人のリギングチームを可能な範囲でサポート。アニメーションはAlembicキャッシュでUnrealへ渡していましたが、この工程の課題が現在の研究の出発点です。',
     'run.b4': 'MayaとUnreal Engine 5.6をつなぐリギングパイプラインを研究中。制作現場では、リグやアニメーションをベイクしたキャッシュや手作業の再構築で受け渡すことが多く、より良い橋渡しが求められています。パイプラインとリグのロジックを設計し、Mayaリグの構成をメタデータとしてFBXに格納、Unreal側でControl Rigとして再構築する仕組みを開発しています。',
@@ -1649,6 +1654,8 @@ const POOL_J = 'アイウエオカキクケコサシスセソタチツテトナ�
 function scramble(el) {
   if (el._sc) return;   // a text swap, not movement: kept even with reduced motion
   el._sc = true; el._txt = el.textContent;
+  const host = el.closest('a,button'), named = host && host.hasAttribute('aria-label');
+  if (host && !named) host.setAttribute('aria-label', host.textContent.trim());
   const n0 = el._txt.length, t0 = performance.now(), dur = Math.min(560, 200 + n0 * 16);
   el.classList.add('is-glitch');
   (function tick(now) {
@@ -1660,7 +1667,7 @@ function scramble(el) {
     }
     el.textContent = out;
     if (p < 1) requestAnimationFrame(tick);
-    else { el.textContent = txt; el._sc = false; el.classList.remove('is-glitch'); }
+    else { el.textContent = txt; el._sc = false; el.classList.remove('is-glitch'); if (host && !named) host.removeAttribute('aria-label'); }
   })(t0);
 }
 document.addEventListener('pointerover', e => {
@@ -1810,6 +1817,7 @@ function fillPage(name) {
 }
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const L = o => (o && (o[lang] ?? o.en)) ?? '';
+const Y = y => typeof y === 'string' ? y : L(y);   // a project's year: plain text, or { en, ja } when it holds words
 /* Only projects with a thumbnail or at least one clip are shown; the rest wait as drafts. */
 const PROJECTS = ALL_PROJECTS.filter(p => p.thumb || p.media.some(m => m.src));
 const inCat = (p, c) => [].concat(p.cat).includes(c);   // cat is one section or a list of them
@@ -1851,7 +1859,7 @@ function renderFeatured() {
   ids.map(id => PROJECTS.find(p => p.id === id)).filter(Boolean).forEach((p, i) => {
     const li = mk('li', i ? '' : 'feat-big'), a = link(mk('a', 'ft'), 'p-' + p.id), cap = mk('span', 'ft-c');
     a.dataset.glitch = '';
-    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', 't', L(p.title)), mk('span', 'label', [L(p.kind), p.year].filter(Boolean).join(' · ')));
+    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', 't', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year)].filter(Boolean).join(' · ')));
     const m = mk('span', 'ft-m'), hud = mk('span', 'ft-hud');
     hud.setAttribute('aria-hidden', 'true');
     const clip = (p.media || []).find(x => typeof x.src === 'string' && /\.(mp4|webm)$/i.test(x.src));
@@ -1905,7 +1913,7 @@ function renderWork() {
   const list = PROJECTS.filter(p => filter === 'all' || inCat(p, filter));
   list.forEach(p => {
     const li = mk('li'), a = link(mk('a', 'gtile'), 'p-' + p.id), cap = mk('span', 'gcap');
-    cap.append(mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), p.year, L(p.time)].filter(Boolean).join(', ')));
+    cap.append(mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year), L(p.time)].filter(Boolean).join(', ')));
     a.append(frame(p.thumb, 'sq', true, L(p.title)), cap); li.append(a); ul.append(li);
   });
   const pad = filter === 'all' ? SITE.emptyTiles : 0;
@@ -1943,7 +1951,7 @@ function clampSum() {
 function renderProject(p) {
   $('#pj-title').textContent = L(p.title);
   const facts = $('#pj-facts'); facts.textContent = '';
-  [['pj.type', L(p.kind)], ['pj.year', p.year], ['pj.time', L(p.time)], ['pj.role', L(p.role)], ['pj.rig', L(p.rig)], ['pj.soft', p.software.join(', ')]].filter(([, v]) => v).forEach(([k, v]) => {
+  [['pj.type', L(p.kind)], ['pj.year', Y(p.year)], ['pj.time', L(p.time)], ['pj.role', L(p.role)], ['pj.rig', L(p.rig)], ['pj.soft', p.software.join(', ')]].filter(([, v]) => v).forEach(([k, v]) => {
     const d = mk('div'), dd = mk('dd', '', v); if (k === 'pj.soft') softify(dd, v); d.append(mk('dt', '', tr(k)), dd); facts.append(d);
   });
   const st = $('#pj-st'), sl = $('#pj-st-l');
