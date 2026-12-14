@@ -1089,7 +1089,7 @@ body[data-view="page"] .lore--bg{display:none}
         <section class="inside" aria-labelledby="inside-h">
           <div class="pin">
             <h2 class="disp" id="inside-h">Inside the rig</h2>
-            <a class="rwin" id="rwin" href="#work" data-route="work" data-filter="research" aria-describedby="rwin-t">
+            <a class="rwin" id="rwin" href="#p-kotsudo" data-route="p-kotsudo" aria-describedby="rwin-t">
               <span class="rwin-h"><span data-i18n="rw.head">Research</span><span class="rwin-live"><i></i><span data-i18n="rw.live">In progress</span></span></span>
               <span class="rwin-b">
                 <span class="rwin-v" aria-hidden="true"><b><i>研</i><i>究</i></b><small>R&amp;D / 01</small></span>
@@ -1558,7 +1558,7 @@ const T = {
     'run.b4': 'Research on a rigging pipeline between Maya and Unreal Engine 5.6. Rigs and animation still cross from one to the other as baked caches or manual rebuilds, and production needs a better bridge. I design the pipeline and the rig logic: the Maya rig\'s setup travels inside the FBX as metadata and is rebuilt in Unreal as a Control Rig.',
     'ab.fr': 'French, native', 'ab.en': 'English, professional (TOEIC 885)', 'ab.ja': 'Japanese, intermediate (around JLPT N3–N2)', 'ab.kendo': 'Kendo, bonsai, nature walks, Japanese history',
         'ft.site': 'Site', 'ft.find': 'Find me', 'ft.theme': 'Light / dark', 'ft.top': 'Back to top',
-    'ct.title': 'Contact', 'ct.email': 'Email', 'ct.copy': 'Copy', 'ct.copied': 'Copied', 'ct.links': 'Elsewhere',
+    'ct.title': 'Contact', 'ct.email': 'Email', 'ct.copy': 'Copy', 'ct.copied': 'Copied', 'ct.mailcopied': 'Address copied', 'ct.links': 'Elsewhere',
     'mid.lede': 'Production rigs in Maya and Unreal Engine, based in Tokyo.', 'mid.cv': 'Résumé', 'ct.write': 'Write an email', 'pj.more': 'Read more', 'pj.less': 'Show less',
     'ct.where': 'Based in', 'ct.loc': 'Hachioji, Tokyo (JST, UTC+9)', 'ct.avail': 'Availability', 'ct.close': 'Close', 'ct.todo': 'add link',
     'rl.title': 'Reel', 'rl.slot': 'Reel slot: 16:9, H.264 MP4',
@@ -1609,7 +1609,7 @@ const T = {
     'run.b4': 'MayaとUnreal Engine 5.6をつなぐリギングパイプラインを研究中。制作現場では、リグやアニメーションをベイクしたキャッシュや手作業の再構築で受け渡すことが多く、より良い橋渡しが求められています。パイプラインとリグのロジックを設計し、Mayaリグの構成をメタデータとしてFBXに格納、Unreal側でControl Rigとして再構築する仕組みを開発しています。',
     'ab.fr': 'フランス語（ネイティブ）', 'ab.en': '英語（ビジネスレベル、TOEIC 885点）', 'ab.ja': '日本語（中級、JLPT N3〜N2程度）', 'ab.kendo': '剣道、盆栽、自然散策、日本史',
         'ft.site': 'サイト', 'ft.find': 'リンク', 'ft.theme': 'ライト / ダーク', 'ft.top': 'ページ上部へ',
-    'ct.title': '連絡先', 'ct.email': 'メール', 'ct.copy': 'コピー', 'ct.copied': 'コピーしました', 'ct.links': 'その他のリンク',
+    'ct.title': '連絡先', 'ct.email': 'メール', 'ct.copy': 'コピー', 'ct.copied': 'コピーしました', 'ct.mailcopied': 'アドレスをコピーしました', 'ct.links': 'その他のリンク',
     'mid.lede': 'MayaとUnreal Engineで制作向けのリグを作っています。東京在住。', 'mid.cv': '履歴書', 'ct.write': 'メールを送る', 'pj.more': '続きを読む', 'pj.less': '閉じる',
     'ct.where': '拠点', 'ct.loc': '東京都八王子市（JST, UTC+9）', 'ct.avail': '稼働状況', 'ct.close': '閉じる', 'ct.todo': 'リンク未設定',
     'rl.title': 'デモリール', 'rl.slot': 'リール枠：16:9、H.264 MP4',
@@ -1731,6 +1731,20 @@ $('#copy').addEventListener('click', async e => {
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   }
 });
+
+/* Email buttons: open the mail app and copy the address too, since many
+   computers have no mail app set up and a mailto link then does nothing. */
+$$('#mailto,[data-mailto]').forEach(mt => mt.addEventListener('click', () => {
+  if (!SITE.email) return;
+  const lab = $('.t', mt) || $('span', mt);
+  const say = txt => { if (lab._sc) lab._txt = txt; else lab.textContent = txt; };
+  const done = () => {
+    say(tr('ct.mailcopied'));
+    clearTimeout(mt._rt);
+    mt._rt = setTimeout(() => say(tr('ct.write')), 2600);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SITE.email).then(done, () => {});
+}));
 
 /* ---------- theme and accent ---------- */
 const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : darkMq.matches);
@@ -1876,6 +1890,7 @@ function renderResearch() {
   const p = PROJECTS.find(q => inCat(q, 'research')), w = $('#rwin');
   if (!w) return;
   w.hidden = !p; if (!p) return;
+  link(w, 'p-' + p.id);
   $('#rwin-t').textContent = L(p.title);
   $('#rwin-n').textContent = tr('rw.n');
 }
