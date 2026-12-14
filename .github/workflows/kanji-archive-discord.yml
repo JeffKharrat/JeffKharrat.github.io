@@ -12,9 +12,10 @@ on:
       - kanji-archive/kanji-state.json
       - kanji-archive/errata-save.json
   schedule:
-    # the study post and status report every 12 hours, at 10:00 and 22:00 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
-    # '0 1,13 * * *' = 10:00 and 22:00, '0 0,12 * * *' = 09:00 and 21:00, '0 13 * * *' = 22:00 only. GitHub can run it a few minutes late.
-    - cron: '0 1,13 * * *'
+    # the study post every 12 hours, at 10:07 and 22:07 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
+    # '7 1,13 * * *' = 10:07 and 22:07, '7 0,12 * * *' = 09:07 and 21:07. Keep the minutes off :00: GitHub is busiest on the hour,
+    # and runs set for :00 are the ones it delays most or skips.
+    - cron: '7 1,13 * * *'
   workflow_dispatch:          # Actions tab › Kanji Archive to Discord › Run workflow: a report right now
 
 permissions:

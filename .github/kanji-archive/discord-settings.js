@@ -1,7 +1,7 @@
 /* Kanji Archive → Discord: what the posts say and when they go out.
    Edit this file on GitHub (the pencil icon), change a value, then "Commit changes". It takes effect on the next post.
    true = on, false = off. Keep the commas and quote marks as they are.
-   The times of the reports (10:00 and 22:00 Tokyo) are not here: it is the "cron" line in .github/workflows/kanji-archive-discord.yml. */
+   The times of the reports (10:07 and 22:07 Tokyo) are not here: it is the "cron" line in .github/workflows/kanji-archive-discord.yml. */
 module.exports = {
 
   // ── After each Anki sync ──────────────────────────────────────────────────────────────
