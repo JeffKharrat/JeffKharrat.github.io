@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="kf" lang="ja" viewBox="-4 17 648 364.5" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="13" font-size="12">Maya のノードエディタ</text>
+<text x="874" y="13" font-size="11" class="kf-2" text-anchor="end">スライダー = 4</text>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="48.5" x2="175.5" y2="48.5" class="kf-sl"/>
+<text x="10" y="42" font-size="12">face_ctrl</text>
+<text x="10" y="63" font-size="11" class="kf-2">smile</text>
+<text x="166" y="63" font-size="11" text-anchor="end">4.0</text>
+<text x="10" y="80" font-size="11" class="kf-2">スライダー 0-10</text>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="48.5" x2="409.5" y2="48.5" class="kf-sl"/>
+<text x="244" y="42" font-size="12">multiplyDivide1</text>
+<text x="244" y="63" font-size="11" class="kf-2">operation</text>
+<text x="400" y="63" font-size="11" text-anchor="end">Multiply</text>
+<text x="244" y="80" font-size="11" class="kf-2">input2X</text>
+<text x="400" y="80" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="48.5" x2="643.5" y2="48.5" class="kf-sl"/>
+<text x="478" y="42" font-size="12">reverse1</text>
+<text x="478" y="63" font-size="11" class="kf-2">inputX</text>
+<text x="634" y="63" font-size="11" text-anchor="end">0.4</text>
+<text x="478" y="80" font-size="11" class="kf-2">outputX</text>
+<text x="634" y="80" font-size="11" text-anchor="end">0.6</text>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="702.5" y1="48.5" x2="877.5" y2="48.5" class="kf-sl"/>
+<text x="712" y="42" font-size="12">blendShape1</text>
+<text x="712" y="63" font-size="11" class="kf-2">smile</text>
+<text x="868" y="63" font-size="11" text-anchor="end">0.6</text>
+<text x="712" y="80" font-size="11" class="kf-2">ターゲットのウェイト</text>
+<circle cx="176" cy="56" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="56" x2="228.2" y2="56" class="kf-s2"/><path d="M233 56L227 58.52L227 53.48Z" class="kf-f2"/>
+<circle cx="410" cy="56" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="56" x2="462.2" y2="56" class="kf-s2"/><path d="M467 56L461 58.52L461 53.48Z" class="kf-f2"/>
+<circle cx="644" cy="56" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="56" x2="696.2" y2="56" class="kf-s2"/><path d="M701 56L695 58.52L695 53.48Z" class="kf-f2"/>
+<text x="0" y="135" font-size="12">骨道が書き留めた計算</text>
+<line x1="870" y1="152" x2="13.6" y2="152" class="kf-sa kf-dash"/><path d="M8 152L15 149.06L15 154.94Z" class="kf-fa"/>
+<text x="440" y="145" font-size="11" class="kf-a" text-anchor="middle">ウェイトから出発し、スライダーまで上流へたどる</text>
+<rect x="0.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="10" y="188" font-size="11">"control": "face_ctrl"</text>
+<text x="10" y="205" font-size="11" class="kf-2">"attr": "smile"</text>
+<rect x="234.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="244" y="188" font-size="11">{"op": "mul",</text>
+<text x="244" y="205" font-size="11" class="kf-2">"value": 0.1}</text>
+<rect x="468.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="478" y="188" font-size="11">{"op": "reverse"}</text>
+<text x="478" y="205" font-size="11" class="kf-2">1 - x</text>
+<rect x="702.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="712" y="188" font-size="11">"target": "smile"</text>
+<line x1="182" y1="192" x2="223.2" y2="192" class="kf-sl"/><path d="M228 192L222 194.52L222 189.48Z" class="kf-fl"/>
+<line x1="416" y1="192" x2="457.2" y2="192" class="kf-sl"/><path d="M462 192L456 194.52L456 189.48Z" class="kf-fl"/>
+<line x1="650" y1="192" x2="691.2" y2="192" class="kf-sl"/><path d="M696 192L690 194.52L690 189.48Z" class="kf-fl"/>
+<text x="0" y="234" font-size="11" class="kf-2">両端ともアニメーターが見る単位で記録</text>
+<text x="0" y="277" font-size="12">Unreal の Control Rig</text>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="312.5" x2="175.5" y2="312.5" class="kf-sl"/>
+<text x="10" y="306" font-size="12">Get Float Channel</text>
+<text x="10" y="327" font-size="11" class="kf-2">Control</text>
+<text x="166" y="327" font-size="11" text-anchor="end">face_ctrl</text>
+<text x="10" y="344" font-size="11" class="kf-2">Channel</text>
+<text x="166" y="344" font-size="11" text-anchor="end">smile</text>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="312.5" x2="409.5" y2="312.5" class="kf-sl"/>
+<text x="244" y="306" font-size="12">Multiply</text>
+<text x="244" y="327" font-size="11" class="kf-2">A</text>
+<text x="400" y="327" font-size="11" text-anchor="end">value</text>
+<text x="244" y="344" font-size="11" class="kf-2">B</text>
+<text x="400" y="344" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="312.5" x2="643.5" y2="312.5" class="kf-sl"/>
+<text x="478" y="306" font-size="12">Subtract</text>
+<text x="478" y="327" font-size="11" class="kf-2">A</text>
+<text x="634" y="327" font-size="11" text-anchor="end">1.0</text>
+<text x="478" y="344" font-size="11" class="kf-2">B</text>
+<text x="634" y="344" font-size="11" text-anchor="end">value</text>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-sa"/>
+<line x1="702.5" y1="312.5" x2="877.5" y2="312.5" class="kf-sl"/>
+<text x="712" y="306" font-size="12" class="kf-a">Set Curve Value</text>
+<text x="712" y="327" font-size="11" class="kf-2">Curve</text>
+<text x="868" y="327" font-size="11" text-anchor="end">smile</text>
+<text x="712" y="344" font-size="11" class="kf-2">モーフターゲットのカーブ</text>
+<circle cx="176" cy="320" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="320" x2="228.2" y2="320" class="kf-s2"/><path d="M233 320L227 322.52L227 317.48Z" class="kf-f2"/>
+<circle cx="410" cy="320" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="320" x2="462.2" y2="320" class="kf-s2"/><path d="M467 320L461 322.52L461 317.48Z" class="kf-f2"/>
+<circle cx="644" cy="320" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="320" x2="696.2" y2="320" class="kf-s2"/><path d="M701 320L695 322.52L695 317.48Z" class="kf-f2"/>
+<text x="88" y="372" font-size="11" class="kf-a" text-anchor="middle">4</text>
+<text x="322" y="372" font-size="11" class="kf-a" text-anchor="middle">0.4</text>
+<text x="556" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+<text x="790" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+</svg>
