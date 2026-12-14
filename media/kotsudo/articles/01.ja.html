@@ -1,0 +1,1023 @@
+<article class="art" lang="ja"><header class="art-head"><p class="art-series">骨道 研究ノート<span>01</span><span>2026.12</span></p><h1 class="disp">リグをFBXで運ぶ</h1><p class="art-sub">MayaのリグをUnrealで再構築するために、骨道はリグをどう記述しているか</p></header><section class="art-lede" aria-label="概要"><p>FBXにはキャラクターのスケルトン、メッシュ、スキンウェイトは入りますが、リグは入りません。コントローラー、コンストレイント、IKハンドル、そしてそれらをつなぐ計算は、Mayaに残ったままです。骨道（Kotsudo）は、リグの内容を記述したデータ「<strong>マニフェスト</strong>」を、Unrealの軸と単位に変換したうえでFBXの中に書き込みます。Unreal側ではビルダーがこれを読み、Unreal標準のノードでリグを<strong>Control Rig</strong>として再構築します。</p>
+<ul class="art-points"><li><strong>課題：</strong> キャラクターがMayaを離れるとリグは置き去りになるため、終盤にポーズを直すにはMayaに戻るしかありません。</li><li><strong>方法：</strong> 骨道が記録するのは、Mayaのどのノードを使っているかではなく、リグが何をしているかです。手作業で組んだリグでも、ジョイントチェーンごとにタグを1つ付けるだけで済みます。記述できないものは推測せず、報告します。</li><li><strong>これまでの測定：</strong> 両方のリグで同じテストポーズを再生して比較しています。1体のキャラクターを2通りの方法でリギングしたテストでは、52モジュールすべてが位置0.1 cm・回転0.5°以内という基準を満たしています。大きいほうのリグでは、書き出しが36秒、ビルドが5分弱です。</li></ul>
+<p>本記事は骨道についての連載の<strong>第1回</strong>で、基本的な考え方と、<strong>ファイルと一緒に運ばれるデータ</strong>について書きます。各モジュール、ポーズチェック、アニメーションは、それぞれ別の回で扱います。</p></section>
+<nav class="art-toc" aria-label="目次"><p>目次</p><ol><li><a href="#a01-s1" data-art-to="a01-s1"><span>01</span>FBXに残るもの</a></li><li><a href="#a01-s2" data-art-to="a01-s2"><span>02</span>ノードではなく結果を記述する</a></li><li><a href="#a01-s3" data-art-to="a01-s3"><span>03</span>マニフェスト</a></li><li><a href="#a01-s4" data-art-to="a01-s4"><span>04</span>変換はMaya側で一度だけ</a></li><li><a href="#a01-s5" data-art-to="a01-s5"><span>05</span>コントローラーはピボットの位置に</a></li><li><a href="#a01-s6" data-art-to="a01-s6"><span>06</span>コントローラーの形状</a></li><li><a href="#a01-s7" data-art-to="a01-s7"><span>07</span>検証と結果</a></li><li><a href="#a01-s8" data-art-to="a01-s8"><span>08</span>現状の制限</a></li></ol></nav>
+<h2 id="a01-s1"><span class="art-h-n">01</span>FBXに残るもの</h2>
+<p>この研究を始める前に参加していたシリーズでは、アニメーションを<strong>Alembicキャッシュ</strong>でUnrealへ渡していました。Alembicキャッシュは、変形後のメッシュを毎フレーム記録したものです。そのため終盤にポーズを少し直したくなっても、Unreal上では調整できず、Mayaに戻って修正し、もう一度書き出す必要がありました。</p>
+<p>その理由は、FBXの書き出しで何が残るかを見るとわかります。ジョイントはボーンとして、メッシュはスケルタルメッシュとして届き、<strong>スキンウェイト</strong>も一緒に入ります。一方で、アニメーターが実際に触るものは届きません。<strong>コントローラー</strong>、IKハンドルとポールベクター、コンストレイント、multiplyDivideなどのユーティリティノード、ドリブンキーです。</p>
+<figure class="art-fig" id="a01-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 417" class="kf" role="img" aria-labelledby="kf-fig1-ja-t kf-fig1-ja-d" lang="ja">
+<title id="kf-fig1-ja-t">素のFBX書き出しで残るもの</title>
+<desc id="kf-fig1-ja-d">左はシンプルな腕のセットアップを表示したMayaのアウトライナ。右は素のFBXインポート後にUnrealが受け取るもの。ジョイント、メッシュ、スキンウェイトは届き、コントローラー、IKハンドル、コンストレイント、ユーティリティノード、ドリブンキーは失われる。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="1.5" width="359" height="374" class="kf-pn"/>
+<rect x="0.5" y="1.5" width="359" height="374" class="kf-sl"/>
+<line x1="0.5" y1="31.5" x2="359.5" y2="31.5" class="kf-sl"/>
+<text x="14" y="21" font-size="12.5">アウトライナ</text>
+<text x="346" y="21" font-size="11" class="kf-2" text-anchor="end">Maya</text>
+<rect x="10.5" y="39.5" width="339" height="19" rx="2" class="kf-sl"/>
+<circle cx="21.5" cy="48.5" r="3.5" class="kf-s2"/><line x1="24" y1="51" x2="27" y2="54" class="kf-s2"/>
+<text x="34" y="53" font-size="11" class="kf-2">検索...</text>
+<rect x="520.5" y="1.5" width="359" height="374" class="kf-pn"/>
+<rect x="520.5" y="1.5" width="359" height="374" class="kf-sl"/>
+<line x1="520.5" y1="31.5" x2="879.5" y2="31.5" class="kf-sl"/>
+<text x="534" y="21" font-size="12.5">インポート後</text>
+<text x="866" y="21" font-size="11" class="kf-2" text-anchor="end">Unreal Engine 5.6</text>
+<rect x="530.5" y="39.5" width="339" height="19" rx="2" class="kf-sl"/>
+<circle cx="541.5" cy="48.5" r="3.5" class="kf-s2"/><line x1="544" y1="51" x2="547" y2="54" class="kf-s2"/>
+<text x="554" y="53" font-size="11" class="kf-2">検索...</text>
+<rect x="404.5" y="1.5" width="71" height="374" class="kf-sl kf-dash"/>
+<text x="440" y="21" font-size="12.5" text-anchor="middle" letter-spacing="0.12em">FBX</text>
+<g>
+<path d="M14 76h6l-3 4z" class="kf-f2"/>
+<circle cx="30" cy="80" r="3" class="kf-s2"/><line x1="32.2" y1="77.8" x2="36" y2="74" class="kf-s2"/><circle cx="36.6" cy="73.4" r="1.4" class="kf-s2"/>
+<text x="44" y="82" font-size="12">root</text>
+<text x="346" y="82" font-size="11" class="kf-2" text-anchor="end">ジョイント</text>
+</g>
+<circle cx="360" cy="78" r="2.2" class="kf-fi"/>
+<line x1="362" y1="78" x2="512.2" y2="78" class="kf-s2"/><path d="M517 78L511 80.52L511 75.48Z" class="kf-f2"/>
+<g>
+<path d="M28 98h6l-3 4z" class="kf-f2"/>
+<circle cx="44" cy="102" r="3" class="kf-s2"/><line x1="46.2" y1="99.8" x2="50" y2="96" class="kf-s2"/><circle cx="50.6" cy="95.4" r="1.4" class="kf-s2"/>
+<text x="58" y="104" font-size="12">spine_01</text>
+<text x="346" y="104" font-size="11" class="kf-2" text-anchor="end">ジョイント</text>
+</g>
+<circle cx="360" cy="100" r="2.2" class="kf-fi"/>
+<line x1="362" y1="100" x2="512.2" y2="100" class="kf-s2"/><path d="M517 100L511 102.52L511 97.48Z" class="kf-f2"/>
+<g>
+<path d="M42 120h6l-3 4z" class="kf-f2"/>
+<circle cx="58" cy="124" r="3" class="kf-s2"/><line x1="60.2" y1="121.8" x2="64" y2="118" class="kf-s2"/><circle cx="64.6" cy="117.4" r="1.4" class="kf-s2"/>
+<text x="72" y="126" font-size="12">shoulder</text>
+<text x="346" y="126" font-size="11" class="kf-2" text-anchor="end">ジョイント</text>
+</g>
+<circle cx="360" cy="122" r="2.2" class="kf-fi"/>
+<line x1="362" y1="122" x2="512.2" y2="122" class="kf-s2"/><path d="M517 122L511 124.52L511 119.48Z" class="kf-f2"/>
+<g>
+<path d="M56 142h6l-3 4z" class="kf-f2"/>
+<circle cx="72" cy="146" r="3" class="kf-s2"/><line x1="74.2" y1="143.8" x2="78" y2="140" class="kf-s2"/><circle cx="78.6" cy="139.4" r="1.4" class="kf-s2"/>
+<text x="86" y="148" font-size="12">elbow</text>
+<text x="346" y="148" font-size="11" class="kf-2" text-anchor="end">ジョイント</text>
+</g>
+<circle cx="360" cy="144" r="2.2" class="kf-fi"/>
+<line x1="362" y1="144" x2="512.2" y2="144" class="kf-s2"/><path d="M517 144L511 146.52L511 141.48Z" class="kf-f2"/>
+<g>
+<circle cx="86" cy="168" r="3" class="kf-s2"/><line x1="88.2" y1="165.8" x2="92" y2="162" class="kf-s2"/><circle cx="92.6" cy="161.4" r="1.4" class="kf-s2"/>
+<text x="100" y="170" font-size="12">wrist</text>
+<text x="346" y="170" font-size="11" class="kf-2" text-anchor="end">ジョイント</text>
+</g>
+<circle cx="360" cy="166" r="2.2" class="kf-fi"/>
+<line x1="362" y1="166" x2="512.2" y2="166" class="kf-s2"/><path d="M517 166L511 168.52L511 163.48Z" class="kf-f2"/>
+<g>
+<path d="M27 186h7v7h-7zM27 186l3 -3h7v7l-3 3M34 186l3 -3" class="kf-s2"/>
+<text x="44" y="192" font-size="12">arm_geo</text>
+<text x="346" y="192" font-size="11" class="kf-2" text-anchor="end">メッシュ</text>
+</g>
+<circle cx="360" cy="188" r="2.2" class="kf-fi"/>
+<line x1="362" y1="188" x2="512.2" y2="188" class="kf-s2"/><path d="M517 188L511 190.52L511 185.48Z" class="kf-f2"/>
+<g class="kf-lost">
+<path d="M26.5 214C30 201 34 219 37.5 206" class="kf-s2"/>
+<text x="44" y="214" font-size="12">hand_ctrl</text>
+<line x1="42" y1="210.5" x2="100" y2="210.5" class="kf-s2"/>
+<text x="346" y="214" font-size="11" class="kf-2" text-anchor="end">コントローラー</text>
+</g>
+<line x1="360" y1="210" x2="398" y2="210" class="kf-sl"/>
+<line x1="398" y1="206.5" x2="398" y2="213.5" class="kf-sl"/>
+<g class="kf-lost">
+<path d="M26.5 236C30 223 34 241 37.5 228" class="kf-s2"/>
+<text x="44" y="236" font-size="12">elbow_pole_ctrl</text>
+<line x1="42" y1="232.5" x2="136" y2="232.5" class="kf-s2"/>
+<text x="346" y="236" font-size="11" class="kf-2" text-anchor="end">コントローラー</text>
+</g>
+<line x1="360" y1="232" x2="398" y2="232" class="kf-sl"/>
+<line x1="398" y1="228.5" x2="398" y2="235.5" class="kf-sl"/>
+<g class="kf-lost">
+<path d="M14 252h6l-3 4z" class="kf-f2"/>
+<line x1="27.5" y1="259" x2="36" y2="250.5" class="kf-s2"/><circle cx="27.8" cy="258.6" r="1.4" class="kf-s2"/><path d="M33.5 252.5l2.5 -3.5l1 4.5z" class="kf-s2"/>
+<text x="44" y="258" font-size="12">ik_handle</text>
+<line x1="42" y1="254.5" x2="100" y2="254.5" class="kf-s2"/>
+<text x="346" y="258" font-size="11" class="kf-2" text-anchor="end">IKハンドル</text>
+</g>
+<line x1="360" y1="254" x2="398" y2="254" class="kf-sl"/>
+<line x1="398" y1="250.5" x2="398" y2="257.5" class="kf-sl"/>
+<g class="kf-lost">
+<rect x="40.5" y="271" width="6" height="6" class="kf-s2"/><rect x="45.5" y="275.5" width="6" height="6" class="kf-s2"/>
+<text x="58" y="280" font-size="12">ik_handle_parentConstraint1</text>
+<line x1="56" y1="276.5" x2="222" y2="276.5" class="kf-s2"/>
+<text x="346" y="280" font-size="11" class="kf-2" text-anchor="end">コンストレイント</text>
+</g>
+<line x1="360" y1="276" x2="398" y2="276" class="kf-sl"/>
+<line x1="398" y1="272.5" x2="398" y2="279.5" class="kf-sl"/>
+<line x1="10" y1="291.5" x2="350" y2="291.5" class="kf-sl"/>
+<g>
+<path d="M27 307q3 -6 5 0t5 0" class="kf-s2"/><rect x="26.5" y="300.5" width="11" height="11" class="kf-s2"/>
+<text x="44" y="310" font-size="12">skinCluster1</text>
+<text x="346" y="310" font-size="11" class="kf-2" text-anchor="end">スキン</text>
+</g>
+<circle cx="360" cy="306" r="2.2" class="kf-fi"/>
+<line x1="362" y1="306" x2="512.2" y2="306" class="kf-s2"/><path d="M517 306L511 308.52L511 303.48Z" class="kf-f2"/>
+<g class="kf-lost">
+<rect x="26.5" y="322.5" width="11" height="11" class="kf-s2"/><line x1="29" y1="328" x2="35" y2="328" class="kf-s2"/><circle cx="32" cy="325.2" r="0.6" class="kf-f2"/><circle cx="32" cy="330.8" r="0.6" class="kf-f2"/>
+<text x="44" y="332" font-size="12">multiplyDivide1</text>
+<line x1="42" y1="328.5" x2="136" y2="328.5" class="kf-s2"/>
+<text x="346" y="332" font-size="11" class="kf-2" text-anchor="end">ユーティリティ</text>
+</g>
+<line x1="360" y1="328" x2="398" y2="328" class="kf-sl"/>
+<line x1="398" y1="324.5" x2="398" y2="331.5" class="kf-sl"/>
+<g class="kf-lost">
+<path d="M26.5 354.5C31 354.5 32 345.5 37.5 345.5" class="kf-s2"/><rect x="25.7" y="353.2" width="2.6" height="2.6" class="kf-f2"/><rect x="36.2" y="344.2" width="2.6" height="2.6" class="kf-f2"/>
+<text x="44" y="354" font-size="12">wrist_rotateZ</text>
+<line x1="42" y1="350.5" x2="124" y2="350.5" class="kf-s2"/>
+<text x="346" y="354" font-size="11" class="kf-2" text-anchor="end">ドリブンキー</text>
+</g>
+<line x1="360" y1="350" x2="398" y2="350" class="kf-sl"/>
+<line x1="398" y1="346.5" x2="398" y2="353.5" class="kf-sl"/>
+<line x1="539" y1="81" x2="545" y2="75" class="kf-s2"/><circle cx="537.9" cy="80.6" r="1.6" class="kf-s2"/><circle cx="539.4" cy="82.1" r="1.6" class="kf-s2"/><circle cx="544.6" cy="73.9" r="1.6" class="kf-s2"/><circle cx="546.1" cy="75.4" r="1.6" class="kf-s2"/>
+<text x="554" y="82" font-size="12">root</text>
+<text x="866" y="82" font-size="11" class="kf-2" text-anchor="end">ボーン</text>
+<path d="M542 85V100H550" class="kf-sl"/>
+<line x1="555" y1="103" x2="561" y2="97" class="kf-s2"/><circle cx="553.9" cy="102.6" r="1.6" class="kf-s2"/><circle cx="555.4" cy="104.1" r="1.6" class="kf-s2"/><circle cx="560.6" cy="95.9" r="1.6" class="kf-s2"/><circle cx="562.1" cy="97.4" r="1.6" class="kf-s2"/>
+<text x="570" y="104" font-size="12">spine_01</text>
+<text x="866" y="104" font-size="11" class="kf-2" text-anchor="end">ボーン</text>
+<path d="M558 107V122H566" class="kf-sl"/>
+<line x1="571" y1="125" x2="577" y2="119" class="kf-s2"/><circle cx="569.9" cy="124.6" r="1.6" class="kf-s2"/><circle cx="571.4" cy="126.1" r="1.6" class="kf-s2"/><circle cx="576.6" cy="117.9" r="1.6" class="kf-s2"/><circle cx="578.1" cy="119.4" r="1.6" class="kf-s2"/>
+<text x="586" y="126" font-size="12">shoulder</text>
+<text x="866" y="126" font-size="11" class="kf-2" text-anchor="end">ボーン</text>
+<path d="M574 129V144H582" class="kf-sl"/>
+<line x1="587" y1="147" x2="593" y2="141" class="kf-s2"/><circle cx="585.9" cy="146.6" r="1.6" class="kf-s2"/><circle cx="587.4" cy="148.1" r="1.6" class="kf-s2"/><circle cx="592.6" cy="139.9" r="1.6" class="kf-s2"/><circle cx="594.1" cy="141.4" r="1.6" class="kf-s2"/>
+<text x="602" y="148" font-size="12">elbow</text>
+<text x="866" y="148" font-size="11" class="kf-2" text-anchor="end">ボーン</text>
+<path d="M590 151V166H598" class="kf-sl"/>
+<line x1="603" y1="169" x2="609" y2="163" class="kf-s2"/><circle cx="601.9" cy="168.6" r="1.6" class="kf-s2"/><circle cx="603.4" cy="170.1" r="1.6" class="kf-s2"/><circle cx="608.6" cy="161.9" r="1.6" class="kf-s2"/><circle cx="610.1" cy="163.4" r="1.6" class="kf-s2"/>
+<text x="618" y="170" font-size="12">wrist</text>
+<text x="866" y="170" font-size="11" class="kf-2" text-anchor="end">ボーン</text>
+<path d="M537 186h7v7h-7zM537 186l3 -3h7v7l-3 3M544 186l3 -3" class="kf-s2"/>
+<text x="554" y="192" font-size="12">arm_geo</text>
+<text x="866" y="192" font-size="11" class="kf-2" text-anchor="end">スケルタルメッシュ</text>
+<rect x="537" y="307" width="2.4" height="4.5" class="kf-f2"/><rect x="540.8" y="303.5" width="2.4" height="8" class="kf-f2"/><rect x="544.6" y="301" width="2.4" height="10.5" class="kf-f2"/>
+<text x="554" y="310" font-size="12">arm_geo</text>
+<text x="866" y="310" font-size="11" class="kf-2" text-anchor="end">スキンウェイト</text>
+<circle cx="2" cy="401" r="2.2" class="kf-fi"/>
+<line x1="4" y1="401" x2="29.2" y2="401" class="kf-s2"/><path d="M34 401L28 403.52L28 398.48Z" class="kf-f2"/>
+<text x="42" y="405" font-size="11" class="kf-2">届く</text>
+<line x1="92" y1="401" x2="110" y2="401" class="kf-sl"/>
+<line x1="110" y1="397.5" x2="110" y2="404.5" class="kf-sl"/>
+<g class="kf-lost"><text x="120" y="405" font-size="11">ノード</text><line x1="118" y1="401.5" x2="155" y2="401.5" class="kf-s2"/></g>
+<text x="161" y="405" font-size="11" class="kf-2">途中で失われる</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1NWI0ZDE5Yi1mZTQwLTQ5ZWYtOTExZC03MGU5YzY3YjY2ZWMAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaD0fLc0VaOvmVR8JOg3zVIwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDplODM1ZGU1NC1lNGIyLTQ0MTUtODJjMC0yOTUwYzdjOGEyNTdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo16gwang30dI6WmJ8wolnpwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggsTGoUcflQ/9fGGGcwlFMyu+e4FdKVvUPWSnY/f0Cu3WkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaEAPg5eE8LI+qDy8AnyPV5sAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIG0Ef0Cd/S5buuLDO6BcPcHoGBXFOskSxExpHYPfASisZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTKOZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjU1YjRkMTliLWZlNDAtNDllZi05MTFkLTcwZTljNjdiNjZlYy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjgwYzk1MDAxLTNjMGEtNDM5Ni04YmNhLTFjY2VlZjNlNDNiOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCxMahRx+VD/18YYZzCUUzK757gV0pW9Q9ZKdj9/QK7daJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggkZI0ed9LpNJh0+WaoT6ZiOonx+zRlBdlceVqAN8FCwKiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggjSFfgxZwX0WX711+XdpnmQrfVYg5a5RYhpZQuiiUxFx0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQEMmOU11HvR0OvNIrbd65oR5JmDYRm52I5w5+MBweNF1wcMhcV7+p9xeVHubolfpxl9GWcNrrGoaW0f5cb7htrE=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図1</span> FBXで残るもの、消えるもの。通常のFBX書き出しで残るのは、ジョイント、メッシュ、スキンウェイトだけです。コントローラー、IKハンドル、コンストレイント、ユーティリティノード、ドリブンキーはUnrealに届きません。</figcaption></figure>
+<p>Unrealには<strong>Control Rig</strong>という独自のリギング機能があり、Mayaのリグでできることの大半はControl Rigでも実現できます。足りないのは、Mayaで組んだリグを<strong>手で組み直さずに</strong>Control Rigへ持っていく方法です。</p>
+<h2 id="a01-s2"><span class="art-h-n">02</span>ノードではなく結果を記述する</h2>
+<p>最初に思いつくのは、Mayaのノードを1つずつUnrealのノードに置き換える方法です。しかし、これはすぐに行き詰まります。同じ腕でも、組むリガーが違えば<strong>ノードの構成</strong>はまったく変わりますし、Control Rigに直接対応するものがないMayaノードも少なくありません。</p>
+<p>そこで骨道は、問いの立て方を変えています。「Xというノードがあるか」ではなく、「<strong>何が何を、どれだけ動かしているか</strong>」を調べます。その答えを<strong>どちらのソフトにも依存しない</strong>形で書き留め、Unreal側では自分のノードで組み直します。この考え方から、次の5つの原則が決まっています。</p>
+<ul><li><strong>根拠を読む。</strong> リグが何をしているかは、ノードの種類、接続、コンストレイントの設定から読み取り、名前からは判断しません。リガーのタグが示すのはモジュールの種類だけで、それもシーンと照合します。たとえばIKのチェーンには、本当にIKハンドルがなければなりません。</li><li><strong>意図を記述する。</strong> 記述するのは位置、軸、親子関係、そしてスライダーから動かす対象までの計算の手順です。Mayaノードの一覧ではありません。</li><li><strong>Unrealの標準ノードで再構築する。</strong> リグはControl Rigの標準ノードで組むので、通常のControl Rigと同じように開いて編集できます。</li><li><strong>一致を測る。</strong> 再構築したものは、同じ入力に対してMayaが計算する値と比較します。</li><li><strong>黙って推測しない。</strong> 記述できないものは理由を添えて報告します。代わりの処理を使った場合も、必ずそのことを明示します。</li></ul>
+<p>処理は<strong>4つの段階</strong>に分かれています。前半の2つはMaya、後半の2つはUnreal Engine 5.6で動きます。</p>
+<figure class="art-fig" id="a01-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 341" class="kf" role="img" aria-labelledby="kf-fig2-ja-t kf-fig2-ja-d" lang="ja">
+<title id="kf-fig2-ja-t">骨道のパイプライン：記述、書き出し、再構築、検証</title>
+<desc id="kf-fig2-ja-d">4つの工程。Mayaでリグを記述し、マニフェストを含むFBX 1つとして書き出す（横にコントローラー形状とテストポーズ）。Unrealでマニフェストから Control Rig を再構築し、同じポーズを再生してMayaと比較する。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="14" font-size="11" class="kf-2" letter-spacing="0.04em">Maya</text>
+<line x1="32" y1="10.5" x2="410" y2="10.5" class="kf-sl"/>
+<line x1="410" y1="6.5" x2="410" y2="14.5" class="kf-sl"/>
+<text x="440" y="14" font-size="11" class="kf-2" letter-spacing="0.04em">Unreal Engine 5.6</text>
+<line x1="543.5" y1="10.5" x2="870" y2="10.5" class="kf-sl"/>
+
+<line x1="18" y1="46" x2="208.4" y2="46" class="kf-s2"/><path d="M214 46L207 48.94L207 43.06Z" class="kf-f2"/>
+<circle cx="6.5" cy="46" r="5.5" class="kf-gr"/>
+<circle cx="6.5" cy="46" r="5.5" class="kf-s"/>
+<line x1="238" y1="46" x2="428.4" y2="46" class="kf-sa"/><path d="M434 46L427 48.94L427 43.06Z" class="kf-fa"/>
+<circle cx="226.5" cy="46" r="5.5" class="kf-gr"/>
+<circle cx="226.5" cy="46" r="5.5" class="kf-s"/>
+<line x1="458" y1="46" x2="648.4" y2="46" class="kf-s2"/><path d="M654 46L647 48.94L647 43.06Z" class="kf-f2"/>
+<circle cx="446.5" cy="46" r="5.5" class="kf-gr"/>
+<circle cx="446.5" cy="46" r="5.5" class="kf-s"/>
+<circle cx="666.5" cy="46" r="5.5" class="kf-gr"/>
+<circle cx="666.5" cy="46" r="5.5" class="kf-s"/>
+<text x="336" y="38" font-size="11" class="kf-a" text-anchor="middle" letter-spacing="0.1em">FBX</text>
+<text x="0" y="80" font-size="11" class="kf-a" letter-spacing="0.06em">01</text>
+<text x="24" y="80" font-size="16" font-weight="500">記述</text>
+<text x="0" y="106" font-size="12" class="kf-2">ジョイントにモジュールを</text>
+<text x="0" y="125" font-size="12" class="kf-2">タグ付けする、またはリグ</text>
+<text x="0" y="144" font-size="12" class="kf-2">自身のセットアップ情報を</text>
+<text x="0" y="163" font-size="12" class="kf-2">読み取る。</text>
+<line x1="0" y1="188.5" x2="196" y2="188.5" class="kf-sl"/>
+<text x="0" y="206" font-size="10" class="kf-2" letter-spacing="0.08em">出力</text>
+<line x1="1" y1="218" x2="11" y2="218" class="kf-s2"/><line x1="1" y1="222" x2="11" y2="222" class="kf-s2"/><line x1="1" y1="226" x2="11" y2="226" class="kf-s2"/>
+<text x="18" y="226" font-size="12">モジュール一覧</text>
+<text x="18" y="242" font-size="10.5" class="kf-2">種類・名前・対象ジョイント</text>
+<text x="220" y="80" font-size="11" class="kf-a" letter-spacing="0.06em">02</text>
+<text x="244" y="80" font-size="16" font-weight="500">書き出し</text>
+<text x="220" y="106" font-size="12" class="kf-2">1つのFBXにスケルトン、</text>
+<text x="220" y="125" font-size="12" class="kf-2">メッシュ、スキンウェイト、</text>
+<text x="220" y="144" font-size="12" class="kf-2">マニフェストを格納。</text>
+<line x1="220" y1="188.5" x2="416" y2="188.5" class="kf-sl"/>
+<text x="220" y="206" font-size="10" class="kf-2" letter-spacing="0.08em">出力</text>
+<path d="M221.5 216h5.5l3 3v8.5h-8.5z" class="kf-s2"/>
+<text x="238" y="226" font-size="12">arm.fbx</text>
+<text x="238" y="242" font-size="10.5" class="kf-2">スケルトン・メッシュ・</text>
+<text x="238" y="257" font-size="10.5" class="kf-2">スキン・マニフェスト</text>
+<path d="M220.5 270h4l1.5 1.5h5v7.5h-10.5z" class="kf-s2"/>
+<text x="238" y="279" font-size="12">arm_shapes/</text>
+<text x="238" y="295" font-size="10.5" class="kf-2">コントローラー形状</text>
+<path d="M221.5 307h5.5l3 3v8.5h-8.5z" class="kf-s2"/>
+<text x="238" y="317" font-size="12">arm.poses.json</text>
+<text x="238" y="333" font-size="10.5" class="kf-2">テストポーズ</text>
+<text x="440" y="80" font-size="11" class="kf-a" letter-spacing="0.06em">03</text>
+<text x="464" y="80" font-size="16" font-weight="500">再構築</text>
+<text x="440" y="106" font-size="12" class="kf-2">マニフェストを検証し、</text>
+<text x="440" y="125" font-size="12" class="kf-2">Unreal標準のノードで</text>
+<text x="440" y="144" font-size="12" class="kf-2">Control Rigを組み立てる。</text>
+<line x1="440" y1="188.5" x2="636" y2="188.5" class="kf-sl"/>
+<text x="440" y="206" font-size="10" class="kf-2" letter-spacing="0.08em">出力</text>
+<circle cx="446" cy="222" r="5" class="kf-s2"/><line x1="446" y1="219.5" x2="446" y2="224.5" class="kf-s2"/><line x1="443.5" y1="222" x2="448.5" y2="222" class="kf-s2"/>
+<text x="458" y="226" font-size="12">Control Rig</text>
+<text x="458" y="242" font-size="10.5" class="kf-2">コントローラー・ソルバー・</text>
+<text x="458" y="257" font-size="10.5" class="kf-2">スペース</text>
+<text x="660" y="80" font-size="11" class="kf-a" letter-spacing="0.06em">04</text>
+<text x="684" y="80" font-size="16" font-weight="500">検証</text>
+<text x="660" y="106" font-size="12" class="kf-2">同じポーズを再生し、</text>
+<text x="660" y="125" font-size="12" class="kf-2">モジュールごとにMayaと</text>
+<text x="660" y="144" font-size="12" class="kf-2">比較する。</text>
+<line x1="660" y1="188.5" x2="856" y2="188.5" class="kf-sl"/>
+<text x="660" y="206" font-size="10" class="kf-2" letter-spacing="0.08em">出力</text>
+<path d="M661.5 222l3 3l6 -7" class="kf-s2"/>
+<text x="678" y="226" font-size="12">ポーズレポート</text>
+<text x="678" y="242" font-size="10.5" class="kf-2">合格基準 0.1 cm / 0.5° 以内</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxNjVhNzAwMS03ZWVlLTQ5ZmMtOTQyOC1kMDc4NjYyZmE4MTIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaARrCxkY4ePNLhGYjCh1GakAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2MmYwOTU2Yy03N2ExLTRlOGUtYmE2My0xYmJmMmEyZDc1OWFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo7oY750ufmOPrk/ALFPptbgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggWX891XgB5dtsfgR4VMqxkvSGJugnhV1IM+duImW66AikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaLCcnFDa3TG37QRPwGLT/C0AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICVzBwYJN2AK3Dq9e0ONq+7JBUwqad71pTfzt9AwJA/JZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRs+Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjE2NWE3MDAxLTdlZWUtNDlmYy05NDI4LWQwNzg2NjJmYTgxMi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmQwMTc3MWUyLWUxZTQtNGQzMC05MDc3LTk5MDMyMTZhOGFlM3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBZfz3VeAHl22x+BHhUyrGS9IYm6CeFXUgz524iZbroCKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg9bcsPZ+4mL+lo8S0D4jJ4KXFY2joF/o9EIG4+pMFzhSiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggLyH1J1M3FP5TI5fHIDIsz0tF4eprkvWQ1sX+6+9o5f10Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQI14H9lcMBE0+TbcYXwP/FzFsHGA7eEPK27eq5zEr/WymOuS8Jv2u9ZA0/7kRsEE9ADUxhJLbvlvigRSfTIrrRk=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図2</span> 処理の流れ。骨道の処理は4段階です。Mayaでリグを記述し、マニフェストを含むFBXを書き出し、UnrealでControl Rigを再構築したあと、同じポーズを再生してMayaと比較します。</figcaption></figure>
+<p>最初の段階では、リグを<strong>モジュール</strong>の集まりとして記述します。モジュールとは、1本のジョイントチェーンに組まれた1つのセットアップのことで、IK/FK切替の腕やスプラインの背骨などがこれにあたります。手作業で組んだリグでは、リガーがチェーンごとに一度だけタグを付けます。自作のリギングツールキットで組んだマトリクスリグなら、ツールキットが各セットアップの内容をすでに記録しているので、タグは要りません。書き出しでは、マニフェストを含むリグのFBXに加え、コントローラーの形状とテストポーズのファイルを保存します。Unreal側では、Pythonの<strong>ビルダー</strong>がマニフェストをもとにControl Rigを組み立て、最後に<strong>ポーズチェック</strong>がテストポーズを新しいリグで再生してMayaと比較します。</p>
+<h2 id="a01-s3"><span class="art-h-n">03</span>マニフェスト</h2>
+<p>マニフェストはJSON形式のテキストで、スケルトンの<strong>ルートジョイント</strong>に文字列アトリビュート <code>rig_manifest_json</code> として保存しています。シーンにノードは追加しません。ジョイントのアトリビュートなので、FBXエクスポーターはほかのカスタムアトリビュートと同じように書き出し、Unrealのインポーターはスケルトンとスケルタルメッシュの<strong>メタデータ</strong>として保持します。ビルダーはそこから読み戻します。</p>
+<figure class="art-fig" id="a01-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 704" class="kf" role="img" aria-labelledby="kf-fig3-ja-t kf-fig3-ja-d" lang="ja">
+<title id="kf-fig3-ja-t">ルートジョイントに保存されたマニフェスト</title>
+<desc id="kf-fig3-ja-d">FBXの中で、ルートジョイントの文字列アトリビュートとして運ばれるJSONマニフェストの抜粋。単位と軸、モジュールごとのチェーンと接続先、コントローラーごとのピボットのオフセットと形状IDを記録する。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="555" height="648" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="555" height="648" class="kf-sl"/>
+<rect x="1" y="1" width="554" height="33.5" class="kf-gr"/>
+<rect x="1" y="1" width="176" height="34" class="kf-pn"/>
+<line x1="176.5" y1="0.5" x2="176.5" y2="34.5" class="kf-sl"/>
+<line x1="176.5" y1="34.5" x2="555.5" y2="34.5" class="kf-sl"/>
+<line x1="1" y1="1.25" x2="176" y2="1.25" class="kf-sa"/>
+<circle cx="16" cy="19" r="3" class="kf-s2"/><line x1="18.2" y1="16.8" x2="22" y2="13" class="kf-s2"/><circle cx="22.6" cy="12.4" r="1.4" class="kf-s2"/>
+<text x="32" y="22" font-size="12">root.rig_manifest_json</text>
+<text x="542" y="22" font-size="10.5" class="kf-2" text-anchor="end">ルートジョイントの文字列アトリビュート</text>
+<text x="28" y="57" font-size="10" class="kf-2" text-anchor="end">1</text>
+<text x="40" y="57" font-size="11.5" xml:space="preserve"><tspan class="kf-2">{</tspan></text>
+<text x="28" y="73" font-size="10" class="kf-2" text-anchor="end">2</text>
+<text x="51.5" y="73" font-size="11.5" xml:space="preserve"><tspan>"schema"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"kotsudo.rig"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="89" font-size="10" class="kf-2" text-anchor="end">3</text>
+<text x="51.5" y="89" font-size="11.5" xml:space="preserve"><tspan>"schema_version"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-a">6</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="105" font-size="10" class="kf-2" text-anchor="end">4</text>
+<text x="51.5" y="105" font-size="11.5" xml:space="preserve"><tspan>"rig_name"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"arm_demo"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="121" font-size="10" class="kf-2" text-anchor="end">5</text>
+<text x="51.5" y="121" font-size="11.5" xml:space="preserve"><tspan>"units"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan> <tspan>"linear"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"cm"</tspan><tspan class="kf-2">,</tspan> <tspan>"angular"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"deg"</tspan> <tspan class="kf-2">}</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="137" font-size="10" class="kf-2" text-anchor="end">6</text>
+<text x="51.5" y="137" font-size="11.5" xml:space="preserve"><tspan>"coordinate_system"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan></text>
+<text x="28" y="153" font-size="10" class="kf-2" text-anchor="end">7</text>
+<text x="63" y="153" font-size="11.5" xml:space="preserve"><tspan>"source_up_axis"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"Y"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="169" font-size="10" class="kf-2" text-anchor="end">8</text>
+<text x="63" y="169" font-size="11.5" xml:space="preserve"><tspan>"source_handedness"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"RightHanded"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="185" font-size="10" class="kf-2" text-anchor="end">9</text>
+<text x="63" y="185" font-size="11.5" xml:space="preserve"><tspan>"source_linear_unit"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"m"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="201" font-size="10" class="kf-2" text-anchor="end">10</text>
+<text x="63" y="201" font-size="11.5" xml:space="preserve"><tspan>"target_up_axis"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"Z"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="217" font-size="10" class="kf-2" text-anchor="end">11</text>
+<text x="63" y="217" font-size="11.5" xml:space="preserve"><tspan>"target_handedness"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"LeftHanded"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="233" font-size="10" class="kf-2" text-anchor="end">12</text>
+<text x="63" y="233" font-size="11.5" xml:space="preserve"><tspan>"target_linear_unit"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"cm"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="249" font-size="10" class="kf-2" text-anchor="end">13</text>
+<text x="63" y="249" font-size="11.5" xml:space="preserve"><tspan>"vector_mapping"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"X,Z,Y"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="265" font-size="10" class="kf-2" text-anchor="end">14</text>
+<text x="63" y="265" font-size="11.5" xml:space="preserve"><tspan>"joint_local_mapping"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"X,-Y,Z"</tspan></text>
+<text x="28" y="281" font-size="10" class="kf-2" text-anchor="end">15</text>
+<text x="51.5" y="281" font-size="11.5" xml:space="preserve"><tspan class="kf-2">}</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="297" font-size="10" class="kf-2" text-anchor="end">16</text>
+<text x="51.5" y="297" font-size="11.5" xml:space="preserve"><tspan>"modules"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">[</tspan></text>
+<text x="28" y="313" font-size="10" class="kf-2" text-anchor="end">17</text>
+<text x="63" y="313" font-size="11.5" xml:space="preserve"><tspan class="kf-2">{</tspan></text>
+<text x="28" y="329" font-size="10" class="kf-2" text-anchor="end">18</text>
+<text x="74.5" y="329" font-size="11.5" xml:space="preserve"><tspan>"module_type"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"IKFKSwitch"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="345" font-size="10" class="kf-2" text-anchor="end">19</text>
+<text x="74.5" y="345" font-size="11.5" xml:space="preserve"><tspan>"module_name"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"arm_L"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="361" font-size="10" class="kf-2" text-anchor="end">20</text>
+<text x="74.5" y="361" font-size="11.5" xml:space="preserve"><tspan>"chain"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">[</tspan><tspan class="kf-2">"upper_arm_L"</tspan><tspan class="kf-2">,</tspan> <tspan class="kf-2">"lower_arm_L"</tspan><tspan class="kf-2">,</tspan> <tspan class="kf-2">"hand_L"</tspan><tspan class="kf-2">]</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="377" font-size="10" class="kf-2" text-anchor="end">21</text>
+<text x="74.5" y="377" font-size="11.5" xml:space="preserve"><tspan>"connections"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan> <tspan>"parent_bone"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"spine_03"</tspan> <tspan class="kf-2">}</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="393" font-size="10" class="kf-2" text-anchor="end">22</text>
+<text x="74.5" y="393" font-size="11.5" xml:space="preserve"><tspan>"axes"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan> <tspan>"aim_axis_unreal"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"-Y"</tspan><tspan class="kf-2">,</tspan> <tspan>"up_axis_unreal"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"+Z"</tspan> <tspan class="kf-2">}</tspan></text>
+<text x="28" y="409" font-size="10" class="kf-2" text-anchor="end">23</text>
+<text x="63" y="409" font-size="11.5" xml:space="preserve"><tspan class="kf-2">}</tspan></text>
+<text x="28" y="425" font-size="10" class="kf-2" text-anchor="end">24</text>
+<text x="51.5" y="425" font-size="11.5" xml:space="preserve"><tspan class="kf-2">]</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="441" font-size="10" class="kf-2" text-anchor="end">25</text>
+<text x="51.5" y="441" font-size="11.5" xml:space="preserve"><tspan>"bone_controllers"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan></text>
+<text x="28" y="457" font-size="10" class="kf-2" text-anchor="end">26</text>
+<text x="63" y="457" font-size="11.5" xml:space="preserve"><tspan>"hand_L"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">[</tspan></text>
+<text x="28" y="473" font-size="10" class="kf-2" text-anchor="end">27</text>
+<text x="74.5" y="473" font-size="11.5" xml:space="preserve"><tspan class="kf-2">{</tspan></text>
+<text x="28" y="489" font-size="10" class="kf-2" text-anchor="end">28</text>
+<text x="86" y="489" font-size="11.5" xml:space="preserve"><tspan>"name"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"hand_L_ctrl"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="505" font-size="10" class="kf-2" text-anchor="end">29</text>
+<text x="86" y="505" font-size="11.5" xml:space="preserve"><tspan>"anchor_bone"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"hand_L"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="521" font-size="10" class="kf-2" text-anchor="end">30</text>
+<text x="86" y="521" font-size="11.5" xml:space="preserve"><tspan>"origin_source"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"rotate_pivot"</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="537" font-size="10" class="kf-2" text-anchor="end">31</text>
+<text x="86" y="537" font-size="11.5" xml:space="preserve"><tspan>"offset_local"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">[</tspan><tspan class="kf-a">0.0</tspan><tspan class="kf-2">,</tspan> <tspan class="kf-a">-6.5</tspan><tspan class="kf-2">,</tspan> <tspan class="kf-a">2.0</tspan><tspan class="kf-2">]</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="553" font-size="10" class="kf-2" text-anchor="end">32</text>
+<text x="86" y="553" font-size="11.5" xml:space="preserve"><tspan>"shape_id"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">"3f9c1a0e7b2d"</tspan></text>
+<text x="28" y="569" font-size="10" class="kf-2" text-anchor="end">33</text>
+<text x="74.5" y="569" font-size="11.5" xml:space="preserve"><tspan class="kf-2">}</tspan></text>
+<text x="28" y="585" font-size="10" class="kf-2" text-anchor="end">34</text>
+<text x="63" y="585" font-size="11.5" xml:space="preserve"><tspan class="kf-2">]</tspan></text>
+<text x="28" y="601" font-size="10" class="kf-2" text-anchor="end">35</text>
+<text x="51.5" y="601" font-size="11.5" xml:space="preserve"><tspan class="kf-2">}</tspan><tspan class="kf-2">,</tspan></text>
+<text x="28" y="617" font-size="10" class="kf-2" text-anchor="end">36</text>
+<text x="51.5" y="617" font-size="11.5" xml:space="preserve"><tspan>"control_shapes"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan> <tspan>"3f9c1a0e7b2d"</tspan><tspan class="kf-2">:</tspan> <tspan class="kf-2">{</tspan> <tspan class="kf-2">...</tspan> <tspan class="kf-2">}</tspan> <tspan class="kf-2">}</tspan></text>
+<text x="28" y="633" font-size="10" class="kf-2" text-anchor="end">37</text>
+<text x="40" y="633" font-size="11.5" xml:space="preserve"><tspan class="kf-2">}</tspan></text>
+<line x1="35.5" y1="35" x2="35.5" y2="648" class="kf-sl"/>
+<path d="M563 112.5H568V281.5H563" class="kf-s2"/>
+<line x1="568" y1="197" x2="590" y2="197" class="kf-s2"/>
+<circle cx="592" cy="197" r="1.8" class="kf-fa"/>
+<text x="598" y="201" font-size="12.5" font-weight="500">単位と軸</text>
+<text x="598" y="219" font-size="11" class="kf-2">値はすべてUnrealの軸、</text>
+<text x="598" y="235" font-size="11" class="kf-2">cmと度に変換済み。</text>
+<path d="M563 320.5H568V361.5H563" class="kf-s2"/>
+<path d="M568 341H580V328H590" class="kf-s2"/>
+<circle cx="592" cy="328" r="1.8" class="kf-fa"/>
+<text x="598" y="332" font-size="12.5" font-weight="500">モジュールとチェーン</text>
+<text x="598" y="350" font-size="11" class="kf-2">リグのこの部分の役割と、</text>
+<text x="598" y="366" font-size="11" class="kf-2">動かすボーン。</text>
+<path d="M563 368.5H568V393.5H563" class="kf-s2"/>
+<path d="M568 381H580V394H590" class="kf-s2"/>
+<circle cx="592" cy="394" r="1.8" class="kf-fa"/>
+<text x="598" y="398" font-size="12.5" font-weight="500">接続先と軸</text>
+<text x="598" y="416" font-size="11" class="kf-2">親になるボーンと、</text>
+<text x="598" y="432" font-size="11" class="kf-2">チェーンのエイム軸・アップ軸。</text>
+<path d="M563 432.5H568V617.5H563" class="kf-s2"/>
+<line x1="568" y1="525" x2="590" y2="525" class="kf-s2"/>
+<circle cx="592" cy="525" r="1.8" class="kf-fa"/>
+<text x="598" y="529" font-size="12.5" font-weight="500">コントローラーと形状</text>
+<text x="598" y="547" font-size="11" class="kf-2">ピボットはボーンからのオフセット。</text>
+<text x="598" y="563" font-size="11" class="kf-2">形状はIDで一度だけ保存。</text>
+<text x="0" y="678" font-size="11" class="kf-2">Unreal側では、インポートしたアセットのメタデータから読む</text>
+<text x="0" y="697" font-size="11.5">INTERCHANGE.root.rig_manifest_json</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxYmExMjExMS1iMjcyLTQ4MjQtOGEzZC1lOTE3MDU3OGU1ZjgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaAP1qluFI8+ZiotfSbboIsIAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0MWY1ZjE1Yi0yN2I5LTQ3OWMtOTU2MC05NDRhMjkxNGI2NjVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo35KswxO9czYZODAwJHv7pwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgggYtsxmcualV+iy4Ev8hSB2xrQ6z0nOdesLey6LJvaEGkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaD3QgphcQlSOlfod4iHTT0sAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIhgBaFmrBAFRmz/6cucKxIJgSApa1WsvVKZj0hdTeiBZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTiuZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjFiYTEyMTExLWIyNzItNDgyNC04YTNkLWU5MTcwNTc4ZTVmOC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmIyMTk1MzIxLWU3ZWEtNDZmZC04NDIwLWZiM2JjMzIyYTk3NnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCBi2zGZy5qVX6LLgS/yFIHbGtDrPSc516wt7Losm9oQaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggQ/EhDdwcJbL8QoHxQARTSasvbKmADrqBl6dAa7T0+yyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggsQ7aKVuwI9F83sNA8X+Jfr/oe/pAuTSAdjmuluj1k390Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPpZJNqZmLU+Ss6w096DZD3gSXAjpCiE8iYqvjD7UWXudSx9qEnW20WvqRhp4KmNIlFVScop/WNqpQVFFS2SMr4=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図3</span> マニフェスト。マニフェストは、ルートジョイントの文字列アトリビュートに保存したJSONテキストです。FBXの中に入って運ばれ、Unreal側ではインポートしたアセットのメタデータから読み戻されます。</figcaption></figure>
+<p>マニフェストには、FBXだけでは運べない次の情報が入っています。</p>
+<ul><li><strong>モジュール</strong>ごとの種類、動かすボーン、組み立てる順番</li><li>各モジュールの<strong>接続先</strong>となる親ボーンと、チェーンのエイム軸・アップ軸</li><li>すべての<strong>コントローラー</strong>の位置、親、アニメーションチャンネルとその上限・下限、形状のID</li><li><strong>レストポーズ</strong>、ブレンドシェイプのドライバー、スペース切替、マテリアルのカラー（リグが使っている場合）</li></ul>
+<p>同じ<strong>検証コード</strong>を、書き出し前のMayaと、ビルド前のUnrealの両方で実行します。スキーマに合わない、モジュール名が重複している、同じオフセットの2通りの表し方が食い違っている（第4節）、といった場合は、書き出しやビルドをその場で止めて理由を表示します。現在のフォーマットは<strong>スキーマバージョン6</strong>です。</p>
+<h2 id="a01-s4"><span class="art-h-n">04</span>変換はMaya側で一度だけ</h2>
+<p>MayaはYアップの右手系で、シーンの単位をメートルにすることもできます。Unrealは<strong>Zアップの左手系</strong>で、単位は常にセンチメートルです。</p>
+<p>Unrealのインポーターはスケルトンを変換しますが、<strong>カスタムデータ</strong>は変換しません。アトリビュートに保存した位置は書き込んだときの値のまま届くので、骨道は書き込む前にすべての値を変換しておきます。Yアップのシーンでは、ワールド空間のベクトル (X, Y, Z) は <strong>(X, Z, Y)</strong> になります。これはインポーターがスケルトンに行う変換、つまりZアップに回してからYを反転する処理と同じです。初期のバージョンでは単なる回転である (X, −Z, Y) を使っていたため、腕の<strong>ポールベクター</strong>がキャラクターの後ろではなく前に置かれていました。ジョイントのローカル空間で表したベクトルは (x, −y, z) になります。インポーターはジョイントの向きをミラーするだけだからです。右手系と左手系が入れ替わるので、角度は符号を反転します。長さにはシーン単位の係数を掛けます。メートルのシーンなら100です。</p>
+<figure class="art-fig" id="a01-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 332" class="kf" role="img" aria-labelledby="kf-fig4-ja-t kf-fig4-ja-d" lang="ja">
+<title id="kf-fig4-ja-t">軸と単位：MayaからUnrealへ</title>
+<desc id="kf-fig4-ja-d">同じ視点から描いた2つの軸ギズモ。MayaはYアップ・右手系でシーン単位はメートル、UnrealはZアップ・左手系でセンチメートル。同じベクトルがMayaでは(0.9, 1.2, 0.5) m、Unrealでは(90, 50, 120) cmになる。ワールドベクトルは(X, Y, Z)を(X, Z, Y)へ、長さは100倍、角度は符号が反転する。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="315" height="330" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="315" height="330" class="kf-sl"/>
+<text x="16" y="26" font-size="14" font-weight="500">Maya</text>
+<text x="16" y="46" font-size="11" class="kf-2">Yアップ・右手系・メートル</text>
+<rect x="564.5" y="0.5" width="315" height="330" class="kf-pn"/>
+<rect x="564.5" y="0.5" width="315" height="330" class="kf-sl"/>
+<text x="580" y="26" font-size="14" font-weight="500">Unreal Engine</text>
+<text x="580" y="46" font-size="11" class="kf-2">Zアップ・左手系・センチメートル</text>
+<line x1="114.48" y1="180.84" x2="37.52" y2="231.16" class="kf-sl"/>
+<line x1="114.48" y1="180.84" x2="262.48" y2="180.84" class="kf-sl"/>
+<line x1="151.48" y1="180.84" x2="74.52" y2="231.16" class="kf-sl"/>
+<line x1="95.24" y1="193.42" x2="243.24" y2="193.42" class="kf-sl"/>
+<line x1="188.48" y1="180.84" x2="111.52" y2="231.16" class="kf-sl"/>
+<line x1="76" y1="206" x2="224" y2="206" class="kf-sl"/>
+<line x1="225.48" y1="180.84" x2="148.52" y2="231.16" class="kf-sl"/>
+<line x1="56.76" y1="218.58" x2="204.76" y2="218.58" class="kf-sl"/>
+<line x1="262.48" y1="180.84" x2="185.52" y2="231.16" class="kf-sl"/>
+<line x1="37.52" y1="231.16" x2="185.52" y2="231.16" class="kf-sl"/>
+<line x1="197.36" y1="129.78" x2="197.36" y2="218.58" class="kf-s2 kf-dot"/>
+<line x1="197.36" y1="218.58" x2="216.6" y2="206" class="kf-s2 kf-dot"/>
+<line x1="197.36" y1="218.58" x2="130.76" y2="218.58" class="kf-s2 kf-dot"/>
+<polyline points="120.68 208.34 120.23 209.1 120 209.83 120 210.53 120.23 211.2 120.69 211.82 121.37 212.4 122.26 212.94 123.37 213.42 124.68 213.84 126.19 214.21 127.87 214.51 129.72 214.75 131.73 214.92 133.88 215.02 136.15 215.06 138.52 215.02 140.98 214.92 143.51 214.75 146.09 214.51 148.7 214.21 151.32 213.84 153.93 213.42 156.51 212.94 159.04 212.4 161.5 211.82 163.88 211.2 166.14 210.53 168.29 209.83 170.3 209.1" class="kf-sy" fill="none"/>
+<path d="M172.15 208.34L167.16 213.32L165.1 208.27Z" class="kf-fy"/>
+<line x1="150" y1="206" x2="246.2" y2="206" class="kf-sx"/>
+<text x="257.2" y="210.5" font-size="12.5" class="kf-x" text-anchor="middle" font-weight="500">X</text>
+<line x1="150" y1="206" x2="150" y2="109.8" class="kf-sy"/>
+<text x="150" y="103.3" font-size="12.5" class="kf-y" text-anchor="middle" font-weight="500">Y</text>
+<line x1="150" y1="206" x2="99.98" y2="238.71" class="kf-sz"/>
+<text x="90.77" y="249.23" font-size="12.5" class="kf-z" text-anchor="middle" font-weight="500">Z</text>
+<line x1="150" y1="206" x2="193.98" y2="135.22" class="kf-s"/><path d="M197.36 129.78L195.99 138.35L190.28 134.8Z" class="kf-fi"/>
+<text x="205.36" y="125.78" font-size="13" font-weight="500">v</text>
+<circle cx="150" cy="206" r="2.2" class="kf-fi"/>
+<line x1="678.48" y1="180.84" x2="601.52" y2="231.16" class="kf-sl"/>
+<line x1="678.48" y1="180.84" x2="826.48" y2="180.84" class="kf-sl"/>
+<line x1="715.48" y1="180.84" x2="638.52" y2="231.16" class="kf-sl"/>
+<line x1="659.24" y1="193.42" x2="807.24" y2="193.42" class="kf-sl"/>
+<line x1="752.48" y1="180.84" x2="675.52" y2="231.16" class="kf-sl"/>
+<line x1="640" y1="206" x2="788" y2="206" class="kf-sl"/>
+<line x1="789.48" y1="180.84" x2="712.52" y2="231.16" class="kf-sl"/>
+<line x1="620.76" y1="218.58" x2="768.76" y2="218.58" class="kf-sl"/>
+<line x1="826.48" y1="180.84" x2="749.52" y2="231.16" class="kf-sl"/>
+<line x1="601.52" y1="231.16" x2="749.52" y2="231.16" class="kf-sl"/>
+<line x1="761.36" y1="129.78" x2="761.36" y2="218.58" class="kf-s2 kf-dot"/>
+<line x1="761.36" y1="218.58" x2="780.6" y2="206" class="kf-s2 kf-dot"/>
+<line x1="761.36" y1="218.58" x2="694.76" y2="218.58" class="kf-s2 kf-dot"/>
+<polyline points="684.68 208.34 684.23 209.1 684 209.83 684 210.53 684.23 211.2 684.69 211.82 685.37 212.4 686.26 212.94 687.37 213.42 688.68 213.84 690.19 214.21 691.87 214.51 693.72 214.75 695.73 214.92 697.88 215.02 700.15 215.06 702.52 215.02 704.98 214.92 707.51 214.75 710.09 214.51 712.7 214.21 715.32 213.84 717.93 213.42 720.51 212.94 723.04 212.4 725.5 211.82 727.88 211.2 730.14 210.53 732.29 209.83 734.3 209.1" class="kf-sz" fill="none"/>
+<path d="M736.15 208.34L731.16 213.32L729.1 208.27Z" class="kf-fz"/>
+<line x1="714" y1="206" x2="810.2" y2="206" class="kf-sx"/>
+<text x="821.2" y="210.5" font-size="12.5" class="kf-x" text-anchor="middle" font-weight="500">X</text>
+<line x1="714" y1="206" x2="714" y2="109.8" class="kf-sz"/>
+<text x="714" y="103.3" font-size="12.5" class="kf-z" text-anchor="middle" font-weight="500">Z</text>
+<line x1="714" y1="206" x2="663.98" y2="238.71" class="kf-sy"/>
+<text x="654.77" y="249.23" font-size="12.5" class="kf-y" text-anchor="middle" font-weight="500">Y</text>
+<line x1="714" y1="206" x2="757.98" y2="135.22" class="kf-s"/><path d="M761.36 129.78L759.99 138.35L754.28 134.8Z" class="kf-fi"/>
+<text x="769.36" y="125.78" font-size="13" font-weight="500">v</text>
+<circle cx="714" cy="206" r="2.2" class="kf-fi"/>
+<line x1="16" y1="273.5" x2="300" y2="273.5" class="kf-sl"/>
+<text x="16" y="292" font-size="12" xml:space="preserve"><tspan font-weight="500">v</tspan><tspan class="kf-2"> = </tspan>(0.9, 1.2, 0.5)<tspan class="kf-2"> m</tspan></text>
+<text x="16" y="312" font-size="12" class="kf-2">Y軸まわりの回転</text>
+<text x="300" y="312" font-size="12" class="kf-y" text-anchor="end" font-weight="500">+30°</text>
+<line x1="580" y1="273.5" x2="864" y2="273.5" class="kf-sl"/>
+<text x="580" y="292" font-size="12" xml:space="preserve"><tspan font-weight="500">v</tspan><tspan class="kf-2"> = </tspan>(90, 50, 120)<tspan class="kf-2"> cm</tspan></text>
+<text x="580" y="312" font-size="12" class="kf-2">Z軸まわりの回転</text>
+<text x="864" y="312" font-size="12" class="kf-z" text-anchor="end" font-weight="500">−30°</text>
+<text x="440" y="26" font-size="11" class="kf-2" text-anchor="middle">変換はMaya側で一度だけ</text>
+<text x="440" y="80" font-size="11" class="kf-2" text-anchor="middle">ワールドベクトル</text>
+<text x="362.5" y="102" font-size="13" xml:space="preserve"><tspan class="kf-2">(</tspan><tspan class="kf-x">X</tspan><tspan class="kf-2">, </tspan><tspan class="kf-y">Y</tspan><tspan class="kf-2">, </tspan><tspan class="kf-z">Z</tspan><tspan class="kf-2">)</tspan></text>
+<line x1="430" y1="97.84" x2="446" y2="97.84" class="kf-s2"/><path d="M450 97.84L445 99.94L445 95.74Z" class="kf-f2"/>
+<text x="459" y="102" font-size="13" xml:space="preserve"><tspan class="kf-2">(</tspan><tspan class="kf-x">X</tspan><tspan class="kf-2">, </tspan><tspan class="kf-z">Z</tspan><tspan class="kf-2">, </tspan><tspan class="kf-y">Y</tspan><tspan class="kf-2">)</tspan></text>
+<text x="440" y="142" font-size="11" class="kf-2" text-anchor="middle">長さ</text>
+<text x="391.75" y="164" font-size="13" xml:space="preserve">m × 100</text>
+<line x1="446.25" y1="159.84" x2="462.25" y2="159.84" class="kf-s2"/><path d="M466.25 159.84L461.25 161.94L461.25 157.74Z" class="kf-f2"/>
+<text x="475.25" y="164" font-size="13" xml:space="preserve">cm</text>
+<text x="440" y="204" font-size="11" class="kf-2" text-anchor="middle">角度</text>
+<text x="395" y="226" font-size="13" xml:space="preserve">+30°</text>
+<line x1="430" y1="221.84" x2="446" y2="221.84" class="kf-s2"/><path d="M450 221.84L445 223.94L445 219.74Z" class="kf-f2"/>
+<text x="459" y="226" font-size="13" xml:space="preserve">−30°</text>
+<text x="440" y="266" font-size="11" class="kf-2" text-anchor="middle">ジョイントローカルのベクトル</text>
+<text x="359.25" y="288" font-size="13" xml:space="preserve">(x, y, z)</text>
+<line x1="426.75" y1="283.84" x2="442.75" y2="283.84" class="kf-s2"/><path d="M446.75 283.84L441.75 285.94L441.75 281.74Z" class="kf-f2"/>
+<text x="455.75" y="288" font-size="13" xml:space="preserve">(x, −y, z)</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpjZmU5NTcyZS0zYTAyLTQ5YzMtYWI2OC0wNmY4NTgzYmYzM2EAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaB+ksCJhQaiHcAlILv/lxm0AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmNDQ4OGQ4NC1iYzM5LTQwNTktYjkwZS1mNWE4NzcwZTQyZmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoagRUQvVyblVJ6KHW06f0wgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggSOilxNLSo/xa5wncf0NELCDznQK3vJuLw8nRH3ipnm6kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaPGlyELJLzgaPt1ErWshVeEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIG2X9MbzLHkARGoM1GX+U0Y/vamPZ7QGPhebSVPNamGNZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSXDZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmNmZTk1NzJlLTNhMDItNDljMy1hYjY4LTA2Zjg1ODNiZjMzYS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjJiMGU1ODA4LTk1MTAtNDNkNy04ZWUxLTRlNzEyMmNmZjI0ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBI6KXE0tKj/FrnCdx/Q0QsIPOdAre8m4vDydEfeKmebqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggdsClfbgOCdB88df9wiqeSebU/XHyNhIQ5YtubNgq97uiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggdCNhJy/6uKqOKlhciaQceAEH659JNSHKhSTxy30ZSlV0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQO79nTWyr/qHRy8H7txgHmevV/AIy2TYgQw8Zve/ha2omHeQ9z0xzOt8bA6liydLRg5YE9pQMHhW5Dne/cNQWAE=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図4</span> 軸と単位。ベクトルはすべてMaya側で一度だけ変換します。ワールド空間のベクトルは (X, Y, Z) を (X, Z, Y) に並べ替え、長さはメートルからセンチメートルに直し、角度は符号を反転します。ジョイントのローカル空間のベクトルは、Yの符号だけを反転します。</figcaption></figure>
+<p>そのため、Unreal側は<strong>Mayaの規約</strong>を知らなくて済みます。読み込む値は、どれも最初からUnrealの軸と単位になっています。</p>
+<p>1つ、専用のチェックを用意した落とし穴があります。Mayaの <code>xform</code> コマンドは、フラグによって<strong>返す単位</strong>が変わります。マトリクスを問い合わせると移動値はセンチメートルで返りますが、移動値やピボットを直接問い合わせるとシーン単位で返ります。単位をメートルにしたシーンでこの2つが混ざり、一部のオフセットが<strong>100倍</strong>ずれていました。現在は、各コントローラーのオフセットをワールド軸とジョイントの座標系の<strong>2通り</strong>で保存しています。回転しても長さは変わらないので、2つの長さの差が0.5 cm（長いほうの2 %がそれより大きければその値）を超えた場合は、コントローラーが気づかれないままずれる前に、書き出しを中止します。</p>
+<h2 id="a01-s5"><span class="art-h-n">05</span>コントローラーはピボットの位置に</h2>
+<p>コントローラーがボーンの上にあるとは限りません。ふたは蝶番を軸に開きますし、胸のコントローラーが胸のジョイントから離れた点を中心に回ることもあります。アニメーターはその<strong>ピボット</strong>を基準に作業しているので、再構築したコントローラーも同じ点を中心に回る必要があります。</p>
+<p>骨道は各コントローラーの<strong>回転ピボット</strong>（ピボットがカーブの外にある場合は形状の中心）を記録し、Unrealのコントローラーをその位置に作ります。その点がボーンから離れている場合は、コントローラーの子に<strong>非表示のヌル</strong>を追加し、ボーンとまったく同じ位置に置きます。リグはボーンのトランスフォームをこのヌルから読むので、ボーンはMayaのときと同じ一定のオフセットを保ったままコントローラーに追従します。</p>
+<figure class="art-fig" id="a01-fig5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 370" class="kf" role="img" aria-labelledby="kf-fig5-ja-t kf-fig5-ja-d" lang="ja">
+<title id="kf-fig5-ja-t">ピボット位置のコントローラーと、ボーン上の非表示ヌル</title>
+<desc id="kf-fig5-ja-d">後ろの縁にあるヒンジを中心に回るふたを横から見た図。親ボーン base は動かない。子ボーン lid のジョイントはふたの中央にある。コントローラー lid_ctrl はヒンジ、つまりピボットを中心にしたリング。非表示のヌル lid_ctrl_Drv はlidのジョイントに重なり、コントローラーの子になっている。薄い複製は、コントローラーを20度回したあとのlidボーンとヌルで、lidのジョイントはピボットを中心とした弧に沿って動き、baseボーンは動かない。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="270" y="160" width="330" height="104" class="kf-pn"/>
+<rect x="270" y="160" width="330" height="104" class="kf-sl"/>
+<path d="M270 160L600 160L600 138L270 138Z" class="kf-pn"/>
+<path d="M270 160L600 160L600 138L270 138Z" class="kf-sl"/>
+<g opacity="0.55">
+<path d="M270 160L580.1 47.13L572.57 26.46L262.48 139.33Z" class="kf-sl kf-dash"/>
+<path d="M427.15 97.06L552.84 45.35L423.32 86.53" class="kf-s2"/>
+<circle cx="421.29" cy="93.23" r="7" class="kf-s2"/><ellipse cx="421.29" cy="93.23" rx="7" ry="2.38" class="kf-sl"/>
+<circle cx="559.42" cy="42.95" r="4.9" class="kf-s2"/><ellipse cx="559.42" cy="42.95" rx="4.9" ry="1.67" class="kf-sl"/>
+<rect x="411.79" y="83.73" width="19" height="19" class="kf-s2 kf-dash"/>
+</g>
+<path d="M433.63 136.09A165.37 165.37 0 0 0 426.99 108.04" class="kf-s2 kf-dot"/>
+<path d="M369 242.15L430.68 154.51L360.19 235.24" class="kf-s"/>
+<path d="M439.2 154.6L575 149L439.2 143.4" class="kf-s"/>
+<circle cx="362" cy="242" r="7" class="kf-s"/><ellipse cx="362" cy="242" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="435" cy="149" r="7" class="kf-s"/><ellipse cx="435" cy="149" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="582" cy="149" r="4.9" class="kf-s"/><ellipse cx="582" cy="149" rx="4.9" ry="1.67" class="kf-s2"/>
+<line x1="270" y1="160" x2="424.5" y2="149.7" class="kf-s2 kf-dash"/>
+<rect x="425.5" y="139.5" width="19" height="19" class="kf-s kf-dash"/>
+<circle cx="270" cy="160" r="30" class="kf-sa"/>
+<polyline points="305.32 141.22 304.64 140 303.92 138.8 303.16 137.63 302.36 136.49 301.52 135.37 300.64 134.29 299.73 133.23 298.77 132.21 297.79 131.23 296.77 130.27 295.71 129.36 294.63 128.48 293.51 127.64 292.37 126.84 291.2 126.08 290 125.36 288.78 124.68 287.53 124.05 286.27 123.46 284.98 122.91 283.68 122.41 282.36 121.96 281.03 121.55 279.68 121.19 278.32 120.87 276.95 120.61 275.57 120.39 274.18 120.22 272.79 120.1 271.4 120.02 270 120 268.6 120.02 267.21 120.1" class="kf-sa" fill="none"/>
+<path d="M265.82 120.22L272.47 116.56L273.09 122.41Z" class="kf-fa"/>
+<circle cx="270" cy="160" r="3.2" class="kf-fi"/>
+<path d="M244.02 145L222.02 108H210.02" class="kf-s2"/>
+<text x="60.02" y="112" font-size="12" class="kf-2">コントローラー:</text><text x="156.02" y="112" font-size="12">lid_ctrl</text>
+<path d="M267 163L236 204H224" class="kf-s2"/>
+<text x="218" y="208" font-size="12" class="kf-2" text-anchor="end">ピボット</text>
+<line x1="435" y1="158.5" x2="435" y2="277" class="kf-s2"/>
+<text x="357" y="292" font-size="12" class="kf-2">非表示のヌル:</text><text x="441" y="292" font-size="12">lid_ctrl_Drv</text>
+<text x="348" y="246" font-size="12" text-anchor="end">base</text>
+<line x1="590" y1="149" x2="628" y2="149" class="kf-s2"/>
+<text x="634" y="153" font-size="12" class="kf-2">ボーン:</text><text x="682" y="153" font-size="12">lid</text>
+<text x="586.57" y="30.46" font-size="12" class="kf-2">20°回転</text>
+<line x1="0" y1="317.5" x2="880" y2="317.5" class="kf-sl"/>
+<text x="0" y="342" font-size="12" class="kf-2">コントローラーはMayaと同じピボット位置に作られます。</text>
+<text x="0" y="362" font-size="12" class="kf-2">ボーンは非表示のヌルに追従するため、Mayaと同じオフセットを保ったまま同じ点を中心に回転します。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpiMTBhMDRlMC0zYzIwLTQ4NmMtOTk1ZC1lN2U4ODhjOWFjMDIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPkzQRiGsCN0ULMWghNToAcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0MzI1MzAwYy1kMjQ5LTQ0MzItOTVlNi1hNjU0ZTc4NWI4ZDBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNofMJX8bY/tLW19Bys5eOYggAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggbPJ/eR1vrFnotAyNYg6MSqndYokgAeR7FR5x2aisAZ+kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaGYrZTxQyfhK3f0mdXAR2O4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIGrAvAK0CFEpA4Ht0iiDwS8fX4AXy7AIxoHfJG5rFilxZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRU6Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmIxMGEwNGUwLTNjMjAtNDg2Yy05OTVkLWU3ZTg4OGM5YWMwMi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZkOGFkNjlhLTdjNTItNDI5Yi05NGVlLTEzNDk0MGQ2NWVlYXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBs8n95HW+sWei0DI1iDoxKqd1iiSAB5HsVHnHZqKwBn6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggB4lDmQdMKv+biBgLKzey8D0oLpIJFnzJ/izsgCgHZ5eiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggVnjpaXlg35BzWYiH5+q40C6/usIHGJiqQ7lZmdiQnj90Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQO8YkeHXCzTqRFLgg6DNcxFMUPkA20Z4Y0WmVHrApoTolOfHL5PayOYX1/5/heNmRxRxjbE3niKKhvMaaZbSPh0=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図5</span> ピボットの位置に置いたコントローラー。ピボットがボーンから離れている場合、骨道はピボットの位置にコントローラーを作り、その子としてボーン上に非表示のヌルを置きます。これで、ボーンはMayaと同じ点を中心に回ります。</figcaption></figure>
+<p>初期のバージョンでは、ボーンから<strong>0.5 cm</strong>未満のものを「ボーン上にある」とみなしてスナップしていたため、首のコントローラーのいくつかが0.1 cmほどずれていました。現在の許容値は<strong>0.001 cm</strong>で、それより大きいオフセットはすべて保持されます。テスト用のリグA（第7節）のレストポーズでは、再構築したすべてのコントローラーがMayaのピボットから<strong>0.013 cm</strong>以内にあります。</p>
+<h2 id="a01-s6"><span class="art-h-n">06</span>コントローラーの形状</h2>
+<p>アニメーターはコントローラーの形状を一日中選択し、目にしています。そこで骨道は形状も運びます。Mayaはコントローラーを<strong>NURBSカーブ</strong>で描きますが、Control Rigは<strong>メッシュ</strong>で描きます。書き出しの際に各カーブをサンプリングし、断面八角形のなめらかな<strong>チューブメッシュ</strong>1本に変換します。Unreal 5.6のインポーターは1つのファイルに入ったメッシュを1つのアセットにまとめてしまうため、形状は1つずつ小さなFBXとして保存します。形状は点の座標から求めたハッシュで判別するので、まっすぐな指に並んだリングのように同じ形状のコントローラーは、ファイルが1つ、インポートも1回で済みます。</p>
+<figure class="art-fig" id="a01-fig6"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" class="kf" role="img" aria-labelledby="kf-fig6-ja-t kf-fig6-ja-d" lang="ja">
+<title id="kf-fig6-ja-t">コントローラー形状：NURBSカーブからチューブメッシュへ</title>
+<desc id="kf-fig6-ja-d">左はMayaのNURBSカーブで描いたリング状のコントローラーと8個のCV。右はUnrealが描く同じリングのチューブメッシュで、8角形断面の1本の連続したチューブ。下は、同じ形の3つのリングが1つの形状IDと1つのメッシュファイルを共有する様子。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<polygon points="300.1 118 263.75 153.69 176 168.47 88.25 153.69 51.9 118 88.25 82.31 176 67.53 263.75 82.31" class="kf-sl kf-dash"/>
+<ellipse cx="176" cy="118" rx="112" ry="45.55" class="kf-s"/>
+<rect x="296.6" y="114.5" width="7" height="7" class="kf-s2"/>
+<circle cx="263.75" cy="153.69" r="2.4" class="kf-f2"/>
+<circle cx="176" cy="168.47" r="2.4" class="kf-f2"/>
+<circle cx="88.25" cy="153.69" r="2.4" class="kf-f2"/>
+<circle cx="51.9" cy="118" r="2.4" class="kf-f2"/>
+<circle cx="88.25" cy="82.31" r="2.4" class="kf-f2"/>
+<circle cx="176" cy="67.53" r="2.4" class="kf-f2"/>
+<circle cx="263.75" cy="82.31" r="2.4" class="kf-f2"/>
+<text x="270.75" y="167.69" font-size="9" class="kf-2">U</text>
+<line x1="170" y1="118" x2="182" y2="118" class="kf-s2"/>
+<line x1="176" y1="112" x2="176" y2="124" class="kf-s2"/>
+<g stroke-linejoin="round">
+<path d="M656 77.52L672.51 78.05L673.1 79.99L656 79.44Z" class="kf-pn"/>
+<path d="M656 77.52L672.51 78.05L673.1 79.99L656 79.44Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M639.49 78.05L656 77.52L656 79.44L638.9 79.99Z" class="kf-pn"/>
+<path d="M639.49 78.05L656 77.52L656 79.44L638.9 79.99Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M638.06 66.02L656 65.45L656 67.63L638.9 68.17Z" class="kf-pn"/>
+<path d="M638.06 66.02L656 65.45L656 67.63L638.9 68.17Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 65.45L673.94 66.02L673.1 68.17L656 67.63Z" class="kf-pn"/>
+<path d="M656 65.45L673.94 66.02L673.1 68.17L656 67.63Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M672.51 78.05L688.61 79.62L689.78 81.62L673.1 79.99Z" class="kf-pn"/>
+<path d="M672.51 78.05L688.61 79.62L689.78 81.62L673.1 79.99Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M623.39 79.62L639.49 78.05L638.9 79.99L622.22 81.62Z" class="kf-pn"/>
+<path d="M623.39 79.62L639.49 78.05L638.9 79.99L622.22 81.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M620.56 67.73L638.06 66.02L638.9 68.17L622.22 69.8Z" class="kf-pn"/>
+<path d="M620.56 67.73L638.06 66.02L638.9 68.17L622.22 69.8Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M673.94 66.02L691.44 67.73L689.78 69.8L673.1 68.17Z" class="kf-pn"/>
+<path d="M673.94 66.02L691.44 67.73L689.78 69.8L673.1 68.17Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M639.49 73.16L656 72.63L656 77.52L639.49 78.05Z" class="kf-pn"/>
+<path d="M639.49 73.16L656 72.63L656 77.52L639.49 78.05Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 72.63L672.51 73.16L672.51 78.05L656 77.52Z" class="kf-pn"/>
+<path d="M656 72.63L672.51 73.16L672.51 78.05L656 77.52Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 67.63L673.1 68.17L672.51 73.16L656 72.63Z" class="kf-pn"/>
+<path d="M656 67.63L673.1 68.17L672.51 73.16L656 72.63Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M638.9 68.17L656 67.63L656 72.63L639.49 73.16Z" class="kf-pn"/>
+<path d="M638.9 68.17L656 67.63L656 72.63L639.49 73.16Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M672.51 73.16L688.61 74.73L688.61 79.62L672.51 78.05Z" class="kf-pn"/>
+<path d="M672.51 73.16L688.61 74.73L688.61 79.62L672.51 78.05Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M623.39 74.73L639.49 73.16L639.49 78.05L623.39 79.62Z" class="kf-pn"/>
+<path d="M623.39 74.73L639.49 73.16L639.49 78.05L623.39 79.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M673.1 68.17L689.78 69.8L688.61 74.73L672.51 73.16Z" class="kf-pn"/>
+<path d="M673.1 68.17L689.78 69.8L688.61 74.73L672.51 73.16Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M622.22 69.8L638.9 68.17L639.49 73.16L623.39 74.73Z" class="kf-pn"/>
+<path d="M622.22 69.8L638.9 68.17L639.49 73.16L623.39 74.73Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M688.61 79.62L703.91 82.2L705.63 84.29L689.78 81.62Z" class="kf-pn"/>
+<path d="M688.61 79.62L703.91 82.2L705.63 84.29L689.78 81.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M608.09 82.2L623.39 79.62L622.22 81.62L606.37 84.29Z" class="kf-pn"/>
+<path d="M608.09 82.2L623.39 79.62L622.22 81.62L606.37 84.29Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M691.44 67.73L708.06 70.53L705.63 72.47L689.78 69.8Z" class="kf-pn"/>
+<path d="M691.44 67.73L708.06 70.53L705.63 72.47L689.78 69.8Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M603.94 70.53L620.56 67.73L622.22 69.8L606.37 72.47Z" class="kf-pn"/>
+<path d="M603.94 70.53L620.56 67.73L622.22 69.8L606.37 72.47Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M688.61 74.73L703.91 77.31L703.91 82.2L688.61 79.62Z" class="kf-pn"/>
+<path d="M688.61 74.73L703.91 77.31L703.91 82.2L688.61 79.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M608.09 77.31L623.39 74.73L623.39 79.62L608.09 82.2Z" class="kf-pn"/>
+<path d="M608.09 77.31L623.39 74.73L623.39 79.62L608.09 82.2Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M689.78 69.8L705.63 72.47L703.91 77.31L688.61 74.73Z" class="kf-pn"/>
+<path d="M689.78 69.8L705.63 72.47L703.91 77.31L688.61 74.73Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M606.37 72.47L622.22 69.8L623.39 74.73L608.09 77.31Z" class="kf-pn"/>
+<path d="M606.37 72.47L622.22 69.8L623.39 74.73L608.09 77.31Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M703.91 82.2L718.03 85.72L720.26 87.94L705.63 84.29Z" class="kf-pn"/>
+<path d="M703.91 82.2L718.03 85.72L720.26 87.94L705.63 84.29Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M593.97 85.72L608.09 82.2L606.37 84.29L591.74 87.94Z" class="kf-pn"/>
+<path d="M593.97 85.72L608.09 82.2L606.37 84.29L591.74 87.94Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M708.06 70.53L723.41 74.36L720.26 76.12L705.63 72.47Z" class="kf-pn"/>
+<path d="M708.06 70.53L723.41 74.36L720.26 76.12L705.63 72.47Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M588.59 74.36L603.94 70.53L606.37 72.47L591.74 76.12Z" class="kf-pn"/>
+<path d="M588.59 74.36L603.94 70.53L606.37 72.47L591.74 76.12Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M703.91 77.31L718.03 80.83L718.03 85.72L703.91 82.2Z" class="kf-pn"/>
+<path d="M703.91 77.31L718.03 80.83L718.03 85.72L703.91 82.2Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M593.97 80.83L608.09 77.31L608.09 82.2L593.97 85.72Z" class="kf-pn"/>
+<path d="M593.97 80.83L608.09 77.31L608.09 82.2L593.97 85.72Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M705.63 72.47L720.26 76.12L718.03 80.83L703.91 77.31Z" class="kf-pn"/>
+<path d="M705.63 72.47L720.26 76.12L718.03 80.83L703.91 77.31Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M591.74 76.12L606.37 72.47L608.09 77.31L593.97 80.83Z" class="kf-pn"/>
+<path d="M591.74 76.12L606.37 72.47L608.09 77.31L593.97 80.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M718.03 85.72L730.62 90.1L733.3 92.47L720.26 87.94Z" class="kf-pn"/>
+<path d="M718.03 85.72L730.62 90.1L733.3 92.47L720.26 87.94Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M581.38 90.1L593.97 85.72L591.74 87.94L578.7 92.47Z" class="kf-pn"/>
+<path d="M581.38 90.1L593.97 85.72L591.74 87.94L578.7 92.47Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M723.41 74.36L737.09 79.11L733.3 80.65L720.26 76.12Z" class="kf-pn"/>
+<path d="M723.41 74.36L737.09 79.11L733.3 80.65L720.26 76.12Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M574.91 79.11L588.59 74.36L591.74 76.12L578.7 80.65Z" class="kf-pn"/>
+<path d="M574.91 79.11L588.59 74.36L591.74 76.12L578.7 80.65Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M718.03 80.83L730.62 85.2L730.62 90.1L718.03 85.72Z" class="kf-pn"/>
+<path d="M718.03 80.83L730.62 85.2L730.62 90.1L718.03 85.72Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M581.38 85.2L593.97 80.83L593.97 85.72L581.38 90.1Z" class="kf-pn"/>
+<path d="M581.38 85.2L593.97 80.83L593.97 85.72L581.38 90.1Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M720.26 76.12L733.3 80.65L730.62 85.2L718.03 80.83Z" class="kf-pn"/>
+<path d="M720.26 76.12L733.3 80.65L730.62 85.2L718.03 80.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M578.7 80.65L591.74 76.12L593.97 80.83L581.38 85.2Z" class="kf-pn"/>
+<path d="M578.7 80.65L591.74 76.12L593.97 80.83L581.38 85.2Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M730.62 90.1L741.38 95.22L744.44 97.77L733.3 92.47Z" class="kf-pn"/>
+<path d="M730.62 90.1L741.38 95.22L744.44 97.77L733.3 92.47Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M570.62 95.22L581.38 90.1L578.7 92.47L567.56 97.77Z" class="kf-pn"/>
+<path d="M570.62 95.22L581.38 90.1L578.7 92.47L567.56 97.77Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M737.09 79.11L748.78 84.68L744.44 85.96L733.3 80.65Z" class="kf-pn"/>
+<path d="M737.09 79.11L748.78 84.68L744.44 85.96L733.3 80.65Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M563.22 84.68L574.91 79.11L578.7 80.65L567.56 85.96Z" class="kf-pn"/>
+<path d="M563.22 84.68L574.91 79.11L578.7 80.65L567.56 85.96Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M730.62 85.2L741.38 90.32L741.38 95.22L730.62 90.1Z" class="kf-pn"/>
+<path d="M730.62 85.2L741.38 90.32L741.38 95.22L730.62 90.1Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M570.62 90.32L581.38 85.2L581.38 90.1L570.62 95.22Z" class="kf-pn"/>
+<path d="M570.62 90.32L581.38 85.2L581.38 90.1L570.62 95.22Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M733.3 80.65L744.44 85.96L741.38 90.32L730.62 85.2Z" class="kf-pn"/>
+<path d="M733.3 80.65L744.44 85.96L741.38 90.32L730.62 85.2Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M567.56 85.96L578.7 80.65L581.38 85.2L570.62 90.32Z" class="kf-pn"/>
+<path d="M567.56 85.96L578.7 80.65L581.38 85.2L570.62 90.32Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M741.38 95.22L750.03 100.96L753.41 103.72L744.44 97.77Z" class="kf-pn"/>
+<path d="M741.38 95.22L750.03 100.96L753.41 103.72L744.44 97.77Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M561.97 100.96L570.62 95.22L567.56 97.77L558.59 103.72Z" class="kf-pn"/>
+<path d="M561.97 100.96L570.62 95.22L567.56 97.77L558.59 103.72Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M748.78 84.68L758.18 90.92L753.41 91.91L744.44 85.96Z" class="kf-pn"/>
+<path d="M748.78 84.68L758.18 90.92L753.41 91.91L744.44 85.96Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M553.82 90.92L563.22 84.68L567.56 85.96L558.59 91.91Z" class="kf-pn"/>
+<path d="M553.82 90.92L563.22 84.68L567.56 85.96L558.59 91.91Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M741.38 90.32L750.03 96.07L750.03 100.96L741.38 95.22Z" class="kf-pn"/>
+<path d="M741.38 90.32L750.03 96.07L750.03 100.96L741.38 95.22Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M561.97 96.07L570.62 90.32L570.62 95.22L561.97 100.96Z" class="kf-pn"/>
+<path d="M561.97 96.07L570.62 90.32L570.62 95.22L561.97 100.96Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M744.44 85.96L753.41 91.91L750.03 96.07L741.38 90.32Z" class="kf-pn"/>
+<path d="M744.44 85.96L753.41 91.91L750.03 96.07L741.38 90.32Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M558.59 91.91L567.56 85.96L570.62 90.32L561.97 96.07Z" class="kf-pn"/>
+<path d="M558.59 91.91L567.56 85.96L570.62 90.32L561.97 96.07Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M761.56 93.68L768.67 100.66L765.07 97.68L758.18 90.92Z" class="kf-pn"/>
+<path d="M761.56 93.68L768.67 100.66L765.07 97.68L758.18 90.92Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M543.33 100.66L550.44 93.68L553.82 90.92L546.93 97.68Z" class="kf-pn"/>
+<path d="M543.33 100.66L550.44 93.68L553.82 90.92L546.93 97.68Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M750.03 96.07L756.37 102.29L756.37 107.18L750.03 100.96Z" class="kf-pn"/>
+<path d="M750.03 96.07L756.37 102.29L756.37 107.18L750.03 100.96Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M555.63 102.29L561.97 96.07L561.97 100.96L555.63 107.18Z" class="kf-pn"/>
+<path d="M555.63 102.29L561.97 96.07L561.97 100.96L555.63 107.18Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M758.18 90.92L765.07 97.68L759.97 98.35L753.41 91.91Z" class="kf-pn"/>
+<path d="M758.18 90.92L765.07 97.68L759.97 98.35L753.41 91.91Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M546.93 97.68L553.82 90.92L558.59 91.91L552.03 98.35Z" class="kf-pn"/>
+<path d="M546.93 97.68L553.82 90.92L558.59 91.91L552.03 98.35Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M753.41 91.91L759.97 98.35L756.37 102.29L750.03 96.07Z" class="kf-pn"/>
+<path d="M753.41 91.91L759.97 98.35L756.37 102.29L750.03 96.07Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M552.03 98.35L558.59 91.91L561.97 96.07L555.63 102.29Z" class="kf-pn"/>
+<path d="M552.03 98.35L558.59 91.91L561.97 96.07L555.63 102.29Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M768.67 100.66L773.01 108.02L769.27 104.8L765.07 97.68Z" class="kf-pn"/>
+<path d="M768.67 100.66L773.01 108.02L769.27 104.8L765.07 97.68Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M538.99 108.02L543.33 100.66L546.93 97.68L542.73 104.8Z" class="kf-pn"/>
+<path d="M538.99 108.02L543.33 100.66L546.93 97.68L542.73 104.8Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M756.37 102.29L760.23 108.84L760.23 113.73L756.37 107.18Z" class="kf-pn"/>
+<path d="M756.37 102.29L760.23 108.84L760.23 113.73L756.37 107.18Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M551.77 108.84L555.63 102.29L555.63 107.18L551.77 113.73Z" class="kf-pn"/>
+<path d="M551.77 108.84L555.63 102.29L555.63 107.18L551.77 113.73Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M765.07 97.68L769.27 104.8L763.98 105.14L759.97 98.35Z" class="kf-pn"/>
+<path d="M765.07 97.68L769.27 104.8L763.98 105.14L759.97 98.35Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M542.73 104.8L546.93 97.68L552.03 98.35L548.02 105.14Z" class="kf-pn"/>
+<path d="M542.73 104.8L546.93 97.68L552.03 98.35L548.02 105.14Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M759.97 98.35L763.98 105.14L760.23 108.84L756.37 102.29Z" class="kf-pn"/>
+<path d="M759.97 98.35L763.98 105.14L760.23 108.84L756.37 102.29Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M548.02 105.14L552.03 98.35L555.63 102.29L551.77 108.84Z" class="kf-pn"/>
+<path d="M548.02 105.14L552.03 98.35L555.63 102.29L551.77 108.84Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M760.23 108.84L761.53 115.55L761.53 120.45L760.23 113.73Z" class="kf-pn"/>
+<path d="M760.23 108.84L761.53 115.55L761.53 120.45L760.23 113.73Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M550.47 115.55L551.77 108.84L551.77 113.73L550.47 120.45Z" class="kf-pn"/>
+<path d="M550.47 115.55L551.77 108.84L551.77 113.73L550.47 120.45Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M773.01 108.02L774.47 115.55L770.68 112.09L769.27 104.8Z" class="kf-pn"/>
+<path d="M773.01 108.02L774.47 115.55L770.68 112.09L769.27 104.8Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M537.53 115.55L538.99 108.02L542.73 104.8L541.32 112.09Z" class="kf-pn"/>
+<path d="M537.53 115.55L538.99 108.02L542.73 104.8L541.32 112.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M763.98 105.14L765.32 112.09L761.53 115.55L760.23 108.84Z" class="kf-pn"/>
+<path d="M763.98 105.14L765.32 112.09L761.53 115.55L760.23 108.84Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M546.68 112.09L548.02 105.14L551.77 108.84L550.47 115.55Z" class="kf-pn"/>
+<path d="M546.68 112.09L548.02 105.14L551.77 108.84L550.47 115.55Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M769.27 104.8L770.68 112.09L765.32 112.09L763.98 105.14Z" class="kf-pn"/>
+<path d="M769.27 104.8L770.68 112.09L765.32 112.09L763.98 105.14Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M541.32 112.09L542.73 104.8L548.02 105.14L546.68 112.09Z" class="kf-pn"/>
+<path d="M541.32 112.09L542.73 104.8L548.02 105.14L546.68 112.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M774.47 120.45L773.01 127.98L773.01 123.09L774.47 115.55Z" class="kf-pn"/>
+<path d="M774.47 120.45L773.01 127.98L773.01 123.09L774.47 115.55Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M538.99 127.98L537.53 120.45L537.53 115.55L538.99 123.09Z" class="kf-pn"/>
+<path d="M538.99 127.98L537.53 120.45L537.53 115.55L538.99 123.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M765.32 112.09L763.98 119.05L760.23 122.27L761.53 115.55Z" class="kf-pn"/>
+<path d="M765.32 112.09L763.98 119.05L760.23 122.27L761.53 115.55Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M548.02 119.05L546.68 112.09L550.47 115.55L551.77 122.27Z" class="kf-pn"/>
+<path d="M548.02 119.05L546.68 112.09L550.47 115.55L551.77 122.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M774.47 115.55L773.01 123.09L769.27 119.39L770.68 112.09Z" class="kf-pn"/>
+<path d="M774.47 115.55L773.01 123.09L769.27 119.39L770.68 112.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M538.99 123.09L537.53 115.55L541.32 112.09L542.73 119.39Z" class="kf-pn"/>
+<path d="M538.99 123.09L537.53 115.55L541.32 112.09L542.73 119.39Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M770.68 112.09L769.27 119.39L763.98 119.05L765.32 112.09Z" class="kf-pn"/>
+<path d="M770.68 112.09L769.27 119.39L763.98 119.05L765.32 112.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M542.73 119.39L541.32 112.09L546.68 112.09L548.02 119.05Z" class="kf-pn"/>
+<path d="M542.73 119.39L541.32 112.09L546.68 112.09L548.02 119.05Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M763.98 119.05L759.97 125.83L756.37 128.82L760.23 122.27Z" class="kf-pn"/>
+<path d="M763.98 119.05L759.97 125.83L756.37 128.82L760.23 122.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M552.03 125.83L548.02 119.05L551.77 122.27L555.63 128.82Z" class="kf-pn"/>
+<path d="M552.03 125.83L548.02 119.05L551.77 122.27L555.63 128.82Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M773.01 127.98L768.67 135.34L768.67 130.44L773.01 123.09Z" class="kf-pn"/>
+<path d="M773.01 127.98L768.67 135.34L768.67 130.44L773.01 123.09Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M543.33 135.34L538.99 127.98L538.99 123.09L543.33 130.44Z" class="kf-pn"/>
+<path d="M543.33 135.34L538.99 127.98L538.99 123.09L543.33 130.44Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M769.27 119.39L765.07 126.51L759.97 125.83L763.98 119.05Z" class="kf-pn"/>
+<path d="M769.27 119.39L765.07 126.51L759.97 125.83L763.98 119.05Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M546.93 126.51L542.73 119.39L548.02 119.05L552.03 125.83Z" class="kf-pn"/>
+<path d="M546.93 126.51L542.73 119.39L548.02 119.05L552.03 125.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M773.01 123.09L768.67 130.44L765.07 126.51L769.27 119.39Z" class="kf-pn"/>
+<path d="M773.01 123.09L768.67 130.44L765.07 126.51L769.27 119.39Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M543.33 130.44L538.99 123.09L542.73 119.39L546.93 126.51Z" class="kf-pn"/>
+<path d="M543.33 130.44L538.99 123.09L542.73 119.39L546.93 126.51Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M759.97 125.83L753.41 132.28L750.03 135.04L756.37 128.82Z" class="kf-pn"/>
+<path d="M759.97 125.83L753.41 132.28L750.03 135.04L756.37 128.82Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M558.59 132.28L552.03 125.83L555.63 128.82L561.97 135.04Z" class="kf-pn"/>
+<path d="M558.59 132.28L552.03 125.83L555.63 128.82L561.97 135.04Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M768.67 135.34L761.56 142.32L761.56 137.43L768.67 130.44Z" class="kf-pn"/>
+<path d="M768.67 135.34L761.56 142.32L761.56 137.43L768.67 130.44Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M550.44 142.32L543.33 135.34L543.33 130.44L550.44 137.43Z" class="kf-pn"/>
+<path d="M550.44 142.32L543.33 135.34L543.33 130.44L550.44 137.43Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M765.07 126.51L758.18 133.27L753.41 132.28L759.97 125.83Z" class="kf-pn"/>
+<path d="M765.07 126.51L758.18 133.27L753.41 132.28L759.97 125.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M553.82 133.27L546.93 126.51L552.03 125.83L558.59 132.28Z" class="kf-pn"/>
+<path d="M553.82 133.27L546.93 126.51L552.03 125.83L558.59 132.28Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M768.67 130.44L761.56 137.43L758.18 133.27L765.07 126.51Z" class="kf-pn"/>
+<path d="M768.67 130.44L761.56 137.43L758.18 133.27L765.07 126.51Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M550.44 137.43L543.33 130.44L546.93 126.51L553.82 133.27Z" class="kf-pn"/>
+<path d="M550.44 137.43L543.33 130.44L546.93 126.51L553.82 133.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M758.18 145.08L748.78 151.32L751.84 148.77L761.56 142.32Z" class="kf-pn"/>
+<path d="M758.18 145.08L748.78 151.32L751.84 148.77L761.56 142.32Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M563.22 151.32L553.82 145.08L550.44 142.32L560.16 148.77Z" class="kf-pn"/>
+<path d="M563.22 151.32L553.82 145.08L550.44 142.32L560.16 148.77Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M758.18 133.27L748.78 139.51L744.44 138.23L753.41 132.28Z" class="kf-pn"/>
+<path d="M758.18 133.27L748.78 139.51L744.44 138.23L753.41 132.28Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M563.22 139.51L553.82 133.27L558.59 132.28L567.56 138.23Z" class="kf-pn"/>
+<path d="M563.22 139.51L553.82 133.27L558.59 132.28L567.56 138.23Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M761.56 142.32L751.84 148.77L751.84 143.88L761.56 137.43Z" class="kf-pn"/>
+<path d="M761.56 142.32L751.84 148.77L751.84 143.88L761.56 137.43Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M560.16 148.77L550.44 142.32L550.44 137.43L560.16 143.88Z" class="kf-pn"/>
+<path d="M560.16 148.77L550.44 142.32L550.44 137.43L560.16 143.88Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M761.56 137.43L751.84 143.88L748.78 139.51L758.18 133.27Z" class="kf-pn"/>
+<path d="M761.56 137.43L751.84 143.88L748.78 139.51L758.18 133.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M560.16 143.88L550.44 137.43L553.82 133.27L563.22 139.51Z" class="kf-pn"/>
+<path d="M560.16 143.88L550.44 137.43L553.82 133.27L563.22 139.51Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M748.78 151.32L737.09 156.89L739.77 154.52L751.84 148.77Z" class="kf-pn"/>
+<path d="M748.78 151.32L737.09 156.89L739.77 154.52L751.84 148.77Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M574.91 156.89L563.22 151.32L560.16 148.77L572.23 154.52Z" class="kf-pn"/>
+<path d="M574.91 156.89L563.22 151.32L560.16 148.77L572.23 154.52Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M748.78 139.51L737.09 145.07L733.3 143.53L744.44 138.23Z" class="kf-pn"/>
+<path d="M748.78 139.51L737.09 145.07L733.3 143.53L744.44 138.23Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M574.91 145.07L563.22 139.51L567.56 138.23L578.7 143.53Z" class="kf-pn"/>
+<path d="M574.91 145.07L563.22 139.51L567.56 138.23L578.7 143.53Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M751.84 148.77L739.77 154.52L739.77 149.62L751.84 143.88Z" class="kf-pn"/>
+<path d="M751.84 148.77L739.77 154.52L739.77 149.62L751.84 143.88Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M572.23 154.52L560.16 148.77L560.16 143.88L572.23 149.62Z" class="kf-pn"/>
+<path d="M572.23 154.52L560.16 148.77L560.16 143.88L572.23 149.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M751.84 143.88L739.77 149.62L737.09 145.07L748.78 139.51Z" class="kf-pn"/>
+<path d="M751.84 143.88L739.77 149.62L737.09 145.07L748.78 139.51Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M572.23 149.62L560.16 143.88L563.22 139.51L574.91 145.07Z" class="kf-pn"/>
+<path d="M572.23 149.62L560.16 143.88L563.22 139.51L574.91 145.07Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M737.09 156.89L723.41 161.64L725.63 159.43L739.77 154.52Z" class="kf-pn"/>
+<path d="M737.09 156.89L723.41 161.64L725.63 159.43L739.77 154.52Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M588.59 161.64L574.91 156.89L572.23 154.52L586.37 159.43Z" class="kf-pn"/>
+<path d="M588.59 161.64L574.91 156.89L572.23 154.52L586.37 159.43Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M737.09 145.07L723.41 149.83L720.26 148.06L733.3 143.53Z" class="kf-pn"/>
+<path d="M737.09 145.07L723.41 149.83L720.26 148.06L733.3 143.53Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M588.59 149.83L574.91 145.07L578.7 143.53L591.74 148.06Z" class="kf-pn"/>
+<path d="M588.59 149.83L574.91 145.07L578.7 143.53L591.74 148.06Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M739.77 154.52L725.63 159.43L725.63 154.54L739.77 149.62Z" class="kf-pn"/>
+<path d="M739.77 154.52L725.63 159.43L725.63 154.54L739.77 149.62Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M586.37 159.43L572.23 154.52L572.23 149.62L586.37 154.54Z" class="kf-pn"/>
+<path d="M586.37 159.43L572.23 154.52L572.23 149.62L586.37 154.54Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M739.77 149.62L725.63 154.54L723.41 149.83L737.09 145.07Z" class="kf-pn"/>
+<path d="M739.77 149.62L725.63 154.54L723.41 149.83L737.09 145.07Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M586.37 154.54L572.23 149.62L574.91 145.07L588.59 149.83Z" class="kf-pn"/>
+<path d="M586.37 154.54L572.23 149.62L574.91 145.07L588.59 149.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M723.41 161.64L708.06 165.47L709.78 163.38L725.63 159.43Z" class="kf-pn"/>
+<path d="M723.41 161.64L708.06 165.47L709.78 163.38L725.63 159.43Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M603.94 165.47L588.59 161.64L586.37 159.43L602.22 163.38Z" class="kf-pn"/>
+<path d="M603.94 165.47L588.59 161.64L586.37 159.43L602.22 163.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M723.41 149.83L708.06 153.65L705.63 151.71L720.26 148.06Z" class="kf-pn"/>
+<path d="M723.41 149.83L708.06 153.65L705.63 151.71L720.26 148.06Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M603.94 153.65L588.59 149.83L591.74 148.06L606.37 151.71Z" class="kf-pn"/>
+<path d="M603.94 153.65L588.59 149.83L591.74 148.06L606.37 151.71Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M725.63 159.43L709.78 163.38L709.78 158.49L725.63 154.54Z" class="kf-pn"/>
+<path d="M725.63 159.43L709.78 163.38L709.78 158.49L725.63 154.54Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M602.22 163.38L586.37 159.43L586.37 154.54L602.22 158.49Z" class="kf-pn"/>
+<path d="M602.22 163.38L586.37 159.43L586.37 154.54L602.22 158.49Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M725.63 154.54L709.78 158.49L708.06 153.65L723.41 149.83Z" class="kf-pn"/>
+<path d="M725.63 154.54L709.78 158.49L708.06 153.65L723.41 149.83Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M602.22 158.49L586.37 154.54L588.59 149.83L603.94 153.65Z" class="kf-pn"/>
+<path d="M602.22 158.49L586.37 154.54L588.59 149.83L603.94 153.65Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M708.06 165.47L691.44 168.27L692.61 166.27L709.78 163.38Z" class="kf-pn"/>
+<path d="M708.06 165.47L691.44 168.27L692.61 166.27L709.78 163.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M620.56 168.27L603.94 165.47L602.22 163.38L619.39 166.27Z" class="kf-pn"/>
+<path d="M620.56 168.27L603.94 165.47L602.22 163.38L619.39 166.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M708.06 153.65L691.44 156.45L689.78 154.38L705.63 151.71Z" class="kf-pn"/>
+<path d="M708.06 153.65L691.44 156.45L689.78 154.38L705.63 151.71Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M620.56 156.45L603.94 153.65L606.37 151.71L622.22 154.38Z" class="kf-pn"/>
+<path d="M620.56 156.45L603.94 153.65L606.37 151.71L622.22 154.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M709.78 163.38L692.61 166.27L692.61 161.38L709.78 158.49Z" class="kf-pn"/>
+<path d="M709.78 163.38L692.61 166.27L692.61 161.38L709.78 158.49Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M619.39 166.27L602.22 163.38L602.22 158.49L619.39 161.38Z" class="kf-pn"/>
+<path d="M619.39 166.27L602.22 163.38L602.22 158.49L619.39 161.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M709.78 158.49L692.61 161.38L691.44 156.45L708.06 153.65Z" class="kf-pn"/>
+<path d="M709.78 158.49L692.61 161.38L691.44 156.45L708.06 153.65Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M619.39 161.38L602.22 158.49L603.94 153.65L620.56 156.45Z" class="kf-pn"/>
+<path d="M619.39 161.38L602.22 158.49L603.94 153.65L620.56 156.45Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M691.44 168.27L673.94 169.98L674.53 168.04L692.61 166.27Z" class="kf-pn"/>
+<path d="M691.44 168.27L673.94 169.98L674.53 168.04L692.61 166.27Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M638.06 169.98L620.56 168.27L619.39 166.27L637.47 168.04Z" class="kf-pn"/>
+<path d="M638.06 169.98L620.56 168.27L619.39 166.27L637.47 168.04Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M691.44 156.45L673.94 158.16L673.1 156.01L689.78 154.38Z" class="kf-pn"/>
+<path d="M691.44 156.45L673.94 158.16L673.1 156.01L689.78 154.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M638.06 158.16L620.56 156.45L622.22 154.38L638.9 156.01Z" class="kf-pn"/>
+<path d="M638.06 158.16L620.56 156.45L622.22 154.38L638.9 156.01Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M673.94 169.98L656 170.55L656 168.63L674.53 168.04Z" class="kf-pn"/>
+<path d="M673.94 169.98L656 170.55L656 168.63L674.53 168.04Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 170.55L638.06 169.98L637.47 168.04L656 168.63Z" class="kf-pn"/>
+<path d="M656 170.55L638.06 169.98L637.47 168.04L656 168.63Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M673.94 158.16L656 158.74L656 156.56L673.1 156.01Z" class="kf-pn"/>
+<path d="M673.94 158.16L656 158.74L656 156.56L673.1 156.01Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 158.74L638.06 158.16L638.9 156.01L656 156.56Z" class="kf-pn"/>
+<path d="M656 158.74L638.06 158.16L638.9 156.01L656 156.56Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M692.61 166.27L674.53 168.04L674.53 163.14L692.61 161.38Z" class="kf-pn"/>
+<path d="M692.61 166.27L674.53 168.04L674.53 163.14L692.61 161.38Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M637.47 168.04L619.39 166.27L619.39 161.38L637.47 163.14Z" class="kf-pn"/>
+<path d="M637.47 168.04L619.39 166.27L619.39 161.38L637.47 163.14Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M692.61 161.38L674.53 163.14L673.94 158.16L691.44 156.45Z" class="kf-pn"/>
+<path d="M692.61 161.38L674.53 163.14L673.94 158.16L691.44 156.45Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M637.47 163.14L619.39 161.38L620.56 156.45L638.06 158.16Z" class="kf-pn"/>
+<path d="M637.47 163.14L619.39 161.38L620.56 156.45L638.06 158.16Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M674.53 168.04L656 168.63L656 163.74L674.53 163.14Z" class="kf-pn"/>
+<path d="M674.53 168.04L656 168.63L656 163.74L674.53 163.14Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 168.63L637.47 168.04L637.47 163.14L656 163.74Z" class="kf-pn"/>
+<path d="M656 168.63L637.47 168.04L637.47 163.14L656 163.74Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M674.53 163.14L656 163.74L656 158.74L673.94 158.16Z" class="kf-pn"/>
+<path d="M674.53 163.14L656 163.74L656 158.74L673.94 158.16Z" class="kf-s2" stroke-width="0.6"/>
+<path d="M656 163.74L637.47 163.14L638.06 158.16L656 158.74Z" class="kf-pn"/>
+<path d="M656 163.74L637.47 163.14L638.06 158.16L656 158.74Z" class="kf-s2" stroke-width="0.6"/>
+</g>
+<line x1="777" y1="112" x2="828" y2="62" class="kf-s2"/>
+<circle cx="842" cy="40" r="26" class="kf-sl"/>
+<polygon points="855.86 45.74 847.74 53.86 836.26 53.86 828.14 45.74 828.14 34.26 836.26 26.14 847.74 26.14 855.86 34.26" class="kf-s"/>
+<circle cx="855.86" cy="45.74" r="1.6" class="kf-fi"/>
+<circle cx="847.74" cy="53.86" r="1.6" class="kf-fi"/>
+<circle cx="836.26" cy="53.86" r="1.6" class="kf-fi"/>
+<circle cx="828.14" cy="45.74" r="1.6" class="kf-fi"/>
+<circle cx="828.14" cy="34.26" r="1.6" class="kf-fi"/>
+<circle cx="836.26" cy="26.14" r="1.6" class="kf-fi"/>
+<circle cx="847.74" cy="26.14" r="1.6" class="kf-fi"/>
+<circle cx="855.86" cy="34.26" r="1.6" class="kf-fi"/>
+<text x="806" y="44" font-size="11" class="kf-2" text-anchor="end">断面8角形</text>
+<line x1="322" y1="118" x2="504.4" y2="118" class="kf-s2"/><path d="M510 118L503 120.94L503 115.06Z" class="kf-f2"/>
+<text x="416" y="108" font-size="11" class="kf-2" text-anchor="middle">サンプリング</text>
+<text x="416" y="138" font-size="11" class="kf-2" text-anchor="middle">カーブ1本につき1本</text>
+<text x="176" y="209.55" font-size="13" text-anchor="middle" font-weight="500">NURBSカーブ</text>
+<text x="176" y="228.55" font-size="11" class="kf-2" text-anchor="middle">Maya・CV 8個・3次</text>
+<text x="656" y="209.55" font-size="13" text-anchor="middle" font-weight="500">チューブメッシュ</text>
+<text x="656" y="228.55" font-size="11" class="kf-2" text-anchor="middle">Unreal・スタティックメッシュ</text>
+<line x1="0" y1="260.05" x2="880" y2="260.05" class="kf-sl"/>
+<text x="0" y="289.55" font-size="12" class="kf-2">同じ形状は一度だけ保存</text>
+<ellipse cx="16" cy="325.55" rx="13" ry="5.5" class="kf-s"/>
+<text x="42" y="329.55" font-size="12">finger_01_ctrl</text>
+<path d="M138 325.55C208 325.55 250 353.55 318 353.55" class="kf-s2"/>
+<ellipse cx="16" cy="353.55" rx="13" ry="5.5" class="kf-s"/>
+<text x="42" y="357.55" font-size="12">finger_02_ctrl</text>
+<path d="M138 353.55C208 353.55 250 353.55 318 353.55" class="kf-s2"/>
+<ellipse cx="16" cy="381.55" rx="13" ry="5.5" class="kf-s"/>
+<text x="42" y="385.55" font-size="12">finger_03_ctrl</text>
+<path d="M138 381.55C208 381.55 250 353.55 318 353.55" class="kf-s2"/>
+<circle cx="322" cy="353.55" r="2.4" class="kf-fi"/>
+<text x="334" y="339.55" font-size="10.5" class="kf-2">shape_id</text>
+<text x="334" y="358.05" font-size="12.5" class="kf-a">3f9c1a0e7b2d</text>
+<line x1="433" y1="353.55" x2="488.2" y2="353.55" class="kf-s2"/><path d="M493 353.55L487 356.07L487 351.03Z" class="kf-f2"/>
+<path d="M509 346.55h6.5l3.5 3.5v10h-10z" class="kf-s2"/>
+<text x="529" y="358.05" font-size="12">arm_shapes/RB_3f9c1a0e7b2d.fbx</text>
+<text x="529" y="376.55" font-size="11" class="kf-2">メッシュ1つ、インポートも1回</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4NDYwYTNiNC1lNzJkLTQxY2EtYjU5Ni1iM2Y1ZDE5MGE5MTYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaMJcVLf4zX39IgKmtpLO3LYAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmYzdhZTAzOC0zMjY1LTQ2MGItOWI0MS01ZWZhOGY0NDdmOGJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNowikBDx2XUx5ASEaNrVZrdAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggSXX3garQfYmfH++w6wurJ4A01h8c5qvyA8m0NS2BSZOkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaLAjBcte9l68lkPLbinjZQAAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIC7JiQSq51e9Ifd/V6kILFNySbiqJpVd6V2PmKEJ4StnZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GYc9Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjg0NjBhM2I0LWU3MmQtNDFjYS1iNTk2LWIzZjVkMTkwYTkxNi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjkxYjlmNDQyLWM0ZGItNDM0NS1hNmViLWVlY2UwYjVjMjcyOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBJdfeBqtB9iZ8f77DrC6sngDTWHxzmq/IDybQ1LYFJk6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggCyexM3jlyqU/hfZ/Ioq1I3pqMbQSs4P0Yt6YZRI+9O2iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggnzQxNEbCoZiI4DERC+Xh6ZHiIjZsnmaS1e6GdgoCA6R0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQMg2wstvQjc9Cas71GxKMAcUx9jOOH5zAHILxSUdTihYMR4OJWSuFbrARHn9fUY14ov4kFEMsAxqeURd8F2lvAI=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図6</span> コントローラーの形状。Control Rigはカーブではなくメッシュでコントローラーを描くため、NURBSカーブを1本ずつ、断面が八角形のなめらかなチューブとして書き出します。同じ形状は1つのIDと1つのメッシュを共有します。</figcaption></figure>
+<h2 id="a01-s7"><span class="art-h-n">07</span>検証と結果</h2>
+<p>書き出しのたびに、骨道はMayaで<strong>テストポーズ</strong>も記録します（レストポーズ、アニメーション可能なチャンネルごとのポーズ、ランダムなポーズ）。各ポーズでは、すべてのジョイントのワールド空間での位置と回転を保存します。ビルド後、Unrealで同じポーズを新しいリグに再生します。比較するのは絶対的な位置ではなく、<strong>レストポーズからの動き</strong>です。こうすると、インポーターがボーンごとに軸を入れ替えることで生じる差のような、一定のずれは打ち消されます。モジュールのジョイントがMayaとの差で位置0.1 cm・回転0.5°以内に収まれば、そのモジュールは<strong>T1</strong>の基準を満たします。</p>
+<p>テストに使っているのは、今のところ1体のキャラクターを2通りの方法でリギングしたものです。</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">リグA</th><th scope="col">リグB</th></tr></thead><tbody><tr><th scope="row">組み方</th><td>コンストレイント、手作業でタグ付け</td><td>マトリクスノード、自作ツールキット</td></tr><tr><th scope="row">モジュール数</th><td>21</td><td>31</td></tr><tr><th scope="row">テストポーズ数</th><td>298</td><td>600超</td></tr><tr><th scope="row">T1以内のモジュール</th><td>21 / 21</td><td>31 / 31</td></tr></tbody></table></div>
+<p>リグBでは、ほぼまっすぐに伸びたひじやひざの近くにある<strong>4つのリボン</strong>モジュールを、関節がまっすぐであることを補正した誤差で評価しています。補正前の生の誤差もレポートに残しています。ポーズの選び方と評価の方法は、<strong>第4回</strong>で詳しく書きます。</p>
+<p>速度はリグBで測りました。書き出しには当初約1時間かかっていました。書き出したFBXを読み戻して確認する処理で、検索パターンの処理時間がテキストの長さの2乗に比例して増えており、マニフェストが680 KBあったためです。これを直すと、書き出しは<strong>36秒</strong>になりました。ビルドは約30分から<strong>5分弱</strong>になりました。主な要因は、グラフを1か所編集するたびにControl Rigが<strong>グラフ全体を再コンパイル</strong>していたのを止めたことです。</p>
+<h2 id="a01-s8"><span class="art-h-n">08</span>現状の制限</h2>
+<ul><li>結果はすべて<strong>1体のキャラクター</strong>から得たものです。何が汎用的かは、まったく別の2体目で試して初めてわかります。</li><li><strong>スキーマチェック</strong>は、マニフェストに新しく加えた部分（ブレンドシェイプ、レストポーズ、スペース、マテリアルなど）をまだ検証していません。ビルダーはこれらを検証せずに読み込んでいます。</li><li>IK/FKモジュールは、腕や脚1本につき<strong>ジョイント3つ</strong>にしか対応していません。スプラインのツイスト、手作業で組んだリグのストレッチIKとソフトIK、IKの手足以外にあるエイムコンストレイントとポールベクターコンストレイントは、まだ再構築できません。</li><li>カスタムアトリビュートは、すべて<strong>floatのチャンネル</strong>として届きます。列挙型は番号、ブール値は0か1になります。</li><li><strong>ルートジョイント</strong>の名前は <code>root</code> である必要があります。リギングツールキット側でルートを指定している場合は例外です。</li></ul>
+<h2 id="a01-s44">連載の予定</h2>
+<ol><li>リグをFBXで運ぶ（本記事）</li><li>Control RigでのIK/FK切替</li><li>Unreal標準のスプラインノードで組む背骨</li><li>ポーズチェックでMayaとの一致を測る</li><li>スライダーと連動する計算を組み直す</li><li>アニメーターのキーをUnrealに持ち込む</li><li>多数のモジュールで構成されたリグ</li></ol>
+<p class="art-by">---カラット ジャンフランソワ（東京工科大学 メディア学部 研究生）</p></article>
