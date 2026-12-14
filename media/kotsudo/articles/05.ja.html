@@ -1,0 +1,449 @@
+<article class="art" lang="ja"><header class="art-head"><p class="art-series">骨道 研究ノート<span>05</span><span>2026.12</span></p><h1 class="disp">スライダーと連動する計算を組み直す</h1><p class="art-sub">スライダーとそれが動かすものの間にある計算を、骨道はどう再構築しているか</p></header><section class="art-lede" aria-label="概要"><p>リグの多くの部分は、ちょっとした計算でできています。顔のスライダーがブレンドシェイプのウェイトを決め、列挙型のアトリビュートが手の追従先を選び、スライダーがコントローラーの上のグループを回します。Mayaではこれらはユーティリティノードのネットワークで、組み方はリガーによってまちまちです。骨道（Kotsudo）は各ネットワークを、スライダーから動かす値までの<strong>短い計算の手順</strong>として読み取り、Unreal側ではその手順をControl Rigの<strong>floatノード</strong>で組み直します。ブレンドシェイプ、スペース切替、ドリブンのオフセットグループは、すべて同じ仕組みで扱っています。</p>
+<ul class="art-points"><li><strong>課題：</strong> FBXにはユーティリティノードが1つも残りません。ノードの組み合わせを1パターンずつ見分ける方法では、ツールが想定したとおりに組まれたリグにしか対応できません。</li><li><strong>方法：</strong> 動かされる値からスライダーまでさかのぼり、計算を書き留めます。スペースごとのオフセットのように、確実には計算できない値はMayaで実際に測ります。</li><li><strong>これまでの測定：</strong> 12種類の接続パターンで、書き留めた計算はMayaの値と0.0001以内で一致します。再構築したドリブングループは、Mayaのワールドマトリクスと0.0001 cm・0.0001°以内で一致します。テスト用のリグBでは、ブレンドシェイプ4つすべてが0.001以内で一致し、37のスペース切替と20のドリブングループがUnreal上で動いたうえで、リグ全体がポーズチェックを通過しています。</li></ul>
+<p>本記事は連載の<strong>第5回</strong>で、コントローラーとそれが動かすものの間の計算を扱います。この情報を運ぶマニフェストは第1回、一致を測るポーズチェックは第4回で説明しています。</p></section>
+<nav class="art-toc" aria-label="目次"><p>目次</p><ol><li><a href="#a05-s1" data-art-to="a05-s1"><span>01</span>すべてのスライダーを1つの仕組みで読む</a></li><li><a href="#a05-s2" data-art-to="a05-s2"><span>02</span>単位のルールは1つだけ</a></li><li><a href="#a05-s3" data-art-to="a05-s3"><span>03</span>ブレンドシェイプ</a></li><li><a href="#a05-s4" data-art-to="a05-s4"><span>04</span>スペース切替はスペースごとに測る</a></li><li><a href="#a05-s5" data-art-to="a05-s5"><span>05</span>オフセットグループは、動かしているもので分類する</a></li><li><a href="#a05-s6" data-art-to="a05-s6"><span>06</span>コンストレイントで動くボーン</a></li><li><a href="#a05-s7" data-art-to="a05-s7"><span>07</span>現状の制限</a></li></ol></nav>
+<h2 id="a05-s1"><span class="art-h-n">01</span>すべてのスライダーを1つの仕組みで読む</h2>
+<p>骨道の<strong>ウォーカー</strong>は、動かされる値（ブレンドシェイプのウェイト、コンストレイントのウェイト、グループの回転チャンネルなど）から出発し、コントローラーのアトリビュートに行き着くまで接続を<strong>上流へ</strong>たどります。途中のユーティリティノードは1つずつ計算の手順に置き換え、スライダーの値に順番に適用するリストとして記録します。手順の種類は、乗算、除算、べき乗、加算、反転（1 − x）、クランプ、リマップ、<strong>ドリブンキーのカーブ</strong>（キーのリスト）、<strong>比較</strong>です。conditionノードは「値が2なら1、それ以外は0」という比較の手順になります。</p>
+<figure class="art-fig" id="a05-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 378" class="kf" role="img" aria-labelledby="a05-fig1-ja-t a05-fig1-ja-d" lang="ja">
+<title id="a05-fig1-ja-t">Mayaのドライバーネットワークから、Control Rigのfloatノードへ</title>
+<desc id="a05-fig1-ja-d">上はMayaのノードネットワーク。face_ctrlのsmileスライダーが、multiplyDivide1（0.1倍）とreverse1を通ってblendShape1のsmileウェイトにつながる。中央は、骨道がウェイトからスライダーへさかのぼりながら書き留める計算の手順で、0.1を掛け、次に反転する。下は、その手順から組んだControl Rigのノードで、Get Float Channel、Multiply、1から引くSubtract、smileカーブへのSet Curve Value。スライダーが4のとき、どの段でも最初の手順のあとが0.4、最後が0.6になる。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="13" font-size="12">Maya のノードエディタ</text>
+<text x="880" y="13" font-size="11" class="kf-2" text-anchor="end">スライダー = 4</text>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="48.5" x2="175.5" y2="48.5" class="kf-sl"/>
+<text x="10" y="42" font-size="12">face_ctrl</text>
+<text x="10" y="63" font-size="11" class="kf-2">smile</text>
+<text x="166" y="63" font-size="11" text-anchor="end">4.0</text>
+<text x="10" y="80" font-size="11" class="kf-2">スライダー 0-10</text>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="48.5" x2="409.5" y2="48.5" class="kf-sl"/>
+<text x="244" y="42" font-size="12">multiplyDivide1</text>
+<text x="244" y="63" font-size="11" class="kf-2">operation</text>
+<text x="400" y="63" font-size="11" text-anchor="end">Multiply</text>
+<text x="244" y="80" font-size="11" class="kf-2">input2X</text>
+<text x="400" y="80" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="48.5" x2="643.5" y2="48.5" class="kf-sl"/>
+<text x="478" y="42" font-size="12">reverse1</text>
+<text x="478" y="63" font-size="11" class="kf-2">inputX</text>
+<text x="634" y="63" font-size="11" text-anchor="end">0.4</text>
+<text x="478" y="80" font-size="11" class="kf-2">outputX</text>
+<text x="634" y="80" font-size="11" text-anchor="end">0.6</text>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="702.5" y1="48.5" x2="877.5" y2="48.5" class="kf-sl"/>
+<text x="712" y="42" font-size="12">blendShape1</text>
+<text x="712" y="63" font-size="11" class="kf-2">smile</text>
+<text x="868" y="63" font-size="11" text-anchor="end">0.6</text>
+<text x="712" y="80" font-size="11" class="kf-2">ターゲットのウェイト</text>
+<circle cx="176" cy="56" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="56" x2="228.2" y2="56" class="kf-s2"/><path d="M233 56L227 58.52L227 53.48Z" class="kf-f2"/>
+<circle cx="410" cy="56" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="56" x2="462.2" y2="56" class="kf-s2"/><path d="M467 56L461 58.52L461 53.48Z" class="kf-f2"/>
+<circle cx="644" cy="56" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="56" x2="696.2" y2="56" class="kf-s2"/><path d="M701 56L695 58.52L695 53.48Z" class="kf-f2"/>
+<text x="0" y="135" font-size="12">骨道が書き留めた計算</text>
+<line x1="870" y1="152" x2="13.6" y2="152" class="kf-sa kf-dash"/><path d="M8 152L15 149.06L15 154.94Z" class="kf-fa"/>
+<text x="440" y="145" font-size="11" class="kf-a" text-anchor="middle">ウェイトから出発し、スライダーまで上流へたどる</text>
+<rect x="0.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="10" y="188" font-size="11">"control": "face_ctrl"</text>
+<text x="10" y="205" font-size="11" class="kf-2">"attr": "smile"</text>
+<rect x="234.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="244" y="188" font-size="11">{"op": "mul",</text>
+<text x="244" y="205" font-size="11" class="kf-2">"value": 0.1}</text>
+<rect x="468.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="478" y="188" font-size="11">{"op": "reverse"}</text>
+<text x="478" y="205" font-size="11" class="kf-2">1 - x</text>
+<rect x="702.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="712" y="188" font-size="11">"target": "smile"</text>
+<line x1="182" y1="192" x2="223.2" y2="192" class="kf-sl"/><path d="M228 192L222 194.52L222 189.48Z" class="kf-fl"/>
+<line x1="416" y1="192" x2="457.2" y2="192" class="kf-sl"/><path d="M462 192L456 194.52L456 189.48Z" class="kf-fl"/>
+<line x1="650" y1="192" x2="691.2" y2="192" class="kf-sl"/><path d="M696 192L690 194.52L690 189.48Z" class="kf-fl"/>
+<text x="0" y="234" font-size="11" class="kf-2">両端ともアニメーターが見る単位で記録</text>
+<text x="0" y="277" font-size="12">Unreal の Control Rig</text>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="312.5" x2="175.5" y2="312.5" class="kf-sl"/>
+<text x="10" y="306" font-size="12">Get Float Channel</text>
+<text x="10" y="327" font-size="11" class="kf-2">Control</text>
+<text x="166" y="327" font-size="11" text-anchor="end">face_ctrl</text>
+<text x="10" y="344" font-size="11" class="kf-2">Channel</text>
+<text x="166" y="344" font-size="11" text-anchor="end">smile</text>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="312.5" x2="409.5" y2="312.5" class="kf-sl"/>
+<text x="244" y="306" font-size="12">Multiply</text>
+<text x="244" y="327" font-size="11" class="kf-2">A</text>
+<text x="400" y="327" font-size="11" text-anchor="end">value</text>
+<text x="244" y="344" font-size="11" class="kf-2">B</text>
+<text x="400" y="344" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="312.5" x2="643.5" y2="312.5" class="kf-sl"/>
+<text x="478" y="306" font-size="12">Subtract</text>
+<text x="478" y="327" font-size="11" class="kf-2">A</text>
+<text x="634" y="327" font-size="11" text-anchor="end">1.0</text>
+<text x="478" y="344" font-size="11" class="kf-2">B</text>
+<text x="634" y="344" font-size="11" text-anchor="end">value</text>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-sa"/>
+<line x1="702.5" y1="312.5" x2="877.5" y2="312.5" class="kf-sl"/>
+<text x="712" y="306" font-size="12" class="kf-a">Set Curve Value</text>
+<text x="712" y="327" font-size="11" class="kf-2">Curve</text>
+<text x="868" y="327" font-size="11" text-anchor="end">smile</text>
+<text x="712" y="344" font-size="11" class="kf-2">モーフターゲットのカーブ</text>
+<circle cx="176" cy="320" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="320" x2="228.2" y2="320" class="kf-s2"/><path d="M233 320L227 322.52L227 317.48Z" class="kf-f2"/>
+<circle cx="410" cy="320" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="320" x2="462.2" y2="320" class="kf-s2"/><path d="M467 320L461 322.52L461 317.48Z" class="kf-f2"/>
+<circle cx="644" cy="320" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="320" x2="696.2" y2="320" class="kf-s2"/><path d="M701 320L695 322.52L695 317.48Z" class="kf-f2"/>
+<text x="88" y="372" font-size="11" class="kf-a" text-anchor="middle">4</text>
+<text x="322" y="372" font-size="11" class="kf-a" text-anchor="middle">0.4</text>
+<text x="556" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+<text x="790" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpjZTdhYTI1Yi1lNGZmLTQwOWQtYjBkNy1iMjlhODQwZDlkZjkAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaNJ5XlKk1xjT3W94cmFEmhkAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDplOTU5M2EyOS1iZmNlLTQ5NzYtYTlhZi00MDZhODNlMzg4MmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNobBS8PzDFMDtwLUJQdgoYmwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggDuu3QvXfTbsb25mBYnorj4L7qlkHni6NJzi3CNW8oxqkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHImgI21AwdRdnchSNP5hpMAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICLw4e9cXZOa8PDxRBfcdreNUweAcOqM1EAtOTlJ0FBbZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSR1Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmNlN2FhMjViLWU0ZmYtNDA5ZC1iMGQ3LWIyOWE4NDBkOWRmOS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjYyNWYzMzQ0LTlhZTgtNDJjYi1hMTgwLWFhMzdjN2JkMmZlNXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAO67dC9d9NuxvbmYFieiuPgvuqWQeeLo0nOLcI1byjGqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggfEQcMhCOJKaYwyz8t/rPGjxU1mp1YR8IvdyE+q4tGqOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggPDeRz+ZE/7RVdko582Y+EKckt3pFKqOw6u5/STArE+h0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQBrrhkjY/mnlXM1KoTH27LWUKj0zCn1KGU4sEgEyLq5OonviPEODOTE1UFOraP/iqs5t2UFsRXa5z8XFs61XDq0=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図1</span> 1つのスライダーを3つの視点で見る。顔のスライダーが、乗算と反転を通してブレンドシェイプのウェイトを動かしています。骨道はウェイトからスライダーまでさかのぼって2つの手順を書き留め、Unrealはそれをfloatノードで組み直します。スライダーが4のとき、どちらも0.6になります。</figcaption></figure>
+<p>Unreal側では、ビルダーがこのリストを<strong>手順1つにつきfloatノード1つ</strong>に変換します。Get Float Channelでスライダーを読み、Multiply、Subtract、Clamp、Remapなどを経て、最後の出力をターゲットにつなぎます。記述しているのはノードの種類ではなく計算なので、同じコードで3つの機能をまかなえます。ウォーカーが記述できない接続に出会った場合は、「2つの入力が駆動されたmultiplyDivide」のように<strong>理由</strong>を添えてたどるのをやめ、その理由をMaya側のチェックとUnrealのログに表示します。</p>
+<p>テストでは、乗算1つだけのものから、conditionやノードの連鎖まで、<strong>12種類の接続パターン</strong>を確認しています。書き留めた手順をランダムなスライダー値で再生するとMaya自身の結果と一致し、Unrealのグラフを数値で評価した結果も同じになります。Mayaは途中の結果の一部を32ビットのfloatで保持するため、許容差は<strong>0.0001</strong>にしています。</p>
+<h2 id="a05-s2"><span class="art-h-n">02</span>単位のルールは1つだけ</h2>
+<p>最初のウォーカーには、回転のときだけ表に出る単位のバグがありました。単なる数値が角度を動かすとき、Mayaは自動で<strong>unitConversion</strong>ノードを挟みます。内部では角度をラジアンで計算し、画面には度で表示しているためです。スライダーが5で係数が8なら、グループは40°回るはずです。ところが最初のウォーカーは変換係数0.01745をそのまま写してしまい、<strong>0.698</strong>という値を出していました。度として読まれる場所に、ラジアンの値を書いていたことになります。</p>
+<p>現在のルールでは、どのリストも、アニメーターが<strong>スライダーで見る値</strong>から、アニメーターが<strong>ターゲットで見る値</strong>までを表します。この前提に立つと、単なる数値と角度や距離の間の変換は何もしていないことになるので、<strong>×1</strong>として扱います。同じルールで、移動のターゲットでのメートルとセンチメートルの食い違いも解消しました。テストはセンチメートルとメートルの両方のシーンで実行しています。</p>
+<h2 id="a05-s3"><span class="art-h-n">03</span>ブレンドシェイプ</h2>
+<p><strong>ブレンドシェイプのターゲット</strong>そのものはFBXに入っていて、Unrealは同じ名前のモーフターゲットとしてインポートします。Unrealから見えないのは、各ウェイトを動かしている接続です。そこで、ターゲットごとに <strong>Get Float Channel</strong>、計算の手順、そしてモーフターゲットと同じ名前のカーブへの <strong>Set Curve Value</strong> という短い流れを組みます。カーブに値を書けば、形状が動きます。テスト用のリグAでは、0〜10の顔と目のスライダーが、×0.1に設定したmultiplyDivideを通して10個のターゲットを動かしています。これはMultiplyノード1つになります。リグBでは、顔の4つのスライダーが0〜10を0〜1に変換するremapValueを通っていて、クランプ付きのRemapノード1つになります。</p>
+<p>ポーズチェック（第4回）では、Mayaで<strong>ブレンドシェイプのウェイト</strong>をすべて記録し、顔のスライダーを1つずつ上限まで動かして、Unrealのカーブの値と0.001以内で比較します。リグBでは4つのターゲットがすべて一致しています（<strong>4/4</strong>）。</p>
+<p>落とし穴が1つありました。非表示のターゲットメッシュは<strong>FBXに残す</strong>必要があります。外すとFBXにはブレンドシェイプが残るものの、ターゲット名が失われて <code>weight[0]</code> のような名前になり、Unrealはその名前からモーフターゲットに名前を付けます。現在はテストでこれを防いでいます。</p>
+<h2 id="a05-s4"><span class="art-h-n">04</span>スペース切替はスペースごとに測る</h2>
+<p>スペース切替は、選択によってコントローラーの追従先を変える仕組みです。たとえば手が、ワールド、胸、頭のどれについていくかを切り替えます。Mayaでは多くの場合、コントローラーの上にグループを置き、スペースごとに1つのターゲットを持つコンストレイントをかけ、列挙型のアトリビュートで1つのウェイトだけを有効にします。これをUnrealへ運ぶのが難しい理由は2つあります。列挙型からウェイトまでの<strong>組み方がリガーごとに違う</strong>こと（conditionノード、ドリブンキー、reverseノード、個別のスライダーなど）、そしてMayaではターゲットごとに<strong>別々のオフセット</strong>を持てるのに、Unrealの「maintain offset」は1つしか保持できないことです。</p>
+<p>ウェイトはウォーカーで読むので、第1節の手順の組み合わせであればどんな接続でも扱えます。1か所だけ修正が必要でした。Mayaは接続とターゲットのスロットの間に、コンストレイント自身の<strong>ウェイトアトリビュート</strong>を挟みます。最初のウォーカーはそこで止まり、コンストレイントをコントローラーだと取り違えていました。現在はそこを通り抜けて、さらに上流へたどります。</p>
+<p>オフセットは<strong>計算せず、測ります</strong>。書き出しの際、骨道は試す価値のある値（列挙型の各項目、スライダーの上限・下限、計算に現れる数値）を1つずつ切替アトリビュートに設定し、そのたびにMayaが実際にコンストレイントに与えるウェイトを読みます。有効なターゲットがちょうど1つになったときに、コントローラーの位置を記録します。この位置には、接続の組み方に関係なく、そのスペースのオフセットが含まれています。テストシーンではオフセットの1つを意図的に2 cmずらしておき、書き出し時の測定値は<strong>2.0 cm</strong>でした。</p>
+<figure class="art-fig" id="a05-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 364" class="kf" role="img" aria-labelledby="a05-fig2-ja-t a05-fig2-ja-d" lang="ja">
+<title id="a05-fig2-ja-t">スペース切替をMayaで測り、Unrealで組み直す</title>
+<desc id="a05-fig2-ja-d">左：hand_ctrlには World、Chest、Head の3つの値を持つ列挙型アトリビュート space がある。骨道は値を1つずつ設定し、コンストレイントの3つのターゲットにMayaが実際に与えるウェイトを読む。どの値でもターゲットが1つだけ1になるので、そのスペース単独での手のポーズを記録する。Headのスペースには2 cmずらしたオフセットがある。右：Unrealのリグ階層。スペースごとに1つのヌルが、それぞれのターゲット（ワールド、chest_ctrl、head_ctrl）の下にあり、そのスペース単独でMayaが手を置く位置にある。hand_ctrlの上にhand_spaceのヌルがあり、Parent Constraintの3つのウェイトは、spaceチャンネルから space == 0、1、2 として毎フレーム計算される。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="13" font-size="12.5">1  Mayaで測る</text>
+<rect x="0.5" y="28.5" width="399" height="70" class="kf-pn"/>
+<rect x="0.5" y="28.5" width="399" height="70" class="kf-sl"/>
+<line x1="0.5" y1="52.5" x2="399.5" y2="52.5" class="kf-sl"/>
+<text x="12" y="45" font-size="11" class="kf-2">チャンネルボックス</text>
+<text x="388" y="45" font-size="11" text-anchor="end">hand_ctrl</text>
+<text x="12" y="72" font-size="12">space</text>
+<rect x="200.5" y="59.5" width="120" height="19" rx="2" class="kf-sl"/>
+<text x="210" y="73" font-size="12">Head</text>
+<path d="M304 67h7l-3.5 4z" class="kf-f2"/>
+<text x="12" y="91" font-size="11" class="kf-2">列挙型: World | Chest | Head</text>
+<text x="100" y="120" font-size="11" class="kf-2">Mayaから読んだウェイト</text>
+<text x="8" y="138" font-size="11" class="kf-2">spaceの値</text>
+<text x="104" y="138" font-size="11" class="kf-2">world</text>
+<text x="160" y="138" font-size="11" class="kf-2">chest</text>
+<text x="216" y="138" font-size="11" class="kf-2">head</text>
+<text x="280" y="138" font-size="11" class="kf-2">ポーズ</text>
+<line x1="0" y1="146" x2="400" y2="146" class="kf-sl"/>
+<text x="8" y="168" font-size="12">0 World</text>
+<text x="118" y="168" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<text x="174" y="168" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="230" y="168" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<path d="M280 164l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="168" font-size="11">記録</text>
+<text x="8" y="202" font-size="12">1 Chest</text>
+<text x="118" y="202" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="174" y="202" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<text x="230" y="202" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<path d="M280 198l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="202" font-size="11">記録</text>
+<text x="8" y="236" font-size="12">2 Head</text>
+<text x="118" y="236" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="174" y="236" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="230" y="236" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<path d="M280 232l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="236" font-size="11">記録</text>
+<text x="296" y="252" font-size="11" class="kf-a">レストから2.0 cm</text>
+<line x1="0" y1="256" x2="400" y2="256" class="kf-sl"/>
+<text x="0" y="278" font-size="11" class="kf-2">どの値でもターゲットが1つだけ残るので、</text>
+<text x="0" y="295" font-size="11" class="kf-2">オフセットは計算せず、そのまま測れる。</text>
+<text x="452" y="13" font-size="12.5">2  Unrealで組み直す</text>
+<rect x="452.5" y="28.5" width="427" height="202" class="kf-pn"/>
+<rect x="452.5" y="28.5" width="427" height="202" class="kf-sl"/>
+<line x1="452.5" y1="52.5" x2="879.5" y2="52.5" class="kf-sl"/>
+<text x="464" y="45" font-size="11" class="kf-2">リグ階層</text>
+<text x="482" y="68.5" font-size="12">(ワールド)</text>
+<path d="M474 70.5V85.5H483" class="kf-sl"/>
+<circle cx="490" cy="85.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="89.5" font-size="12" class="kf-a">space_world</text>
+<text x="868" y="89.5" font-size="11" class="kf-2" text-anchor="end">ヌル</text>
+<circle cx="472" cy="106.5" r="4" class="kf-s2"/>
+<text x="482" y="110.5" font-size="12">chest_ctrl</text>
+<text x="868" y="110.5" font-size="11" class="kf-2" text-anchor="end">コントローラー</text>
+<path d="M474 112.5V127.5H483" class="kf-sl"/>
+<circle cx="490" cy="127.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="131.5" font-size="12" class="kf-a">space_chest</text>
+<text x="868" y="131.5" font-size="11" class="kf-2" text-anchor="end">ヌル</text>
+<circle cx="472" cy="148.5" r="4" class="kf-s2"/>
+<text x="482" y="152.5" font-size="12">head_ctrl</text>
+<text x="868" y="152.5" font-size="11" class="kf-2" text-anchor="end">コントローラー</text>
+<path d="M474 154.5V169.5H483" class="kf-sl"/>
+<circle cx="490" cy="169.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="173.5" font-size="12" class="kf-a">space_head</text>
+<text x="868" y="173.5" font-size="11" class="kf-2" text-anchor="end">ヌル</text>
+<circle cx="472" cy="190.5" r="4" class="kf-s2" stroke-dasharray="2 1.6"/>
+<text x="482" y="194.5" font-size="12">hand_space</text>
+<text x="868" y="194.5" font-size="11" class="kf-2" text-anchor="end">ヌル</text>
+<path d="M474 196.5V211.5H483" class="kf-sl"/>
+<circle cx="490" cy="211.5" r="4" class="kf-s2"/>
+<text x="500" y="215.5" font-size="12">hand_ctrl</text>
+<text x="868" y="215.5" font-size="11" class="kf-2" text-anchor="end">コントローラー</text>
+<rect x="452.5" y="252.5" width="427" height="106" rx="3" class="kf-pn"/>
+<rect x="452.5" y="252.5" width="427" height="106" rx="3" class="kf-sa"/>
+<line x1="452.5" y1="275.5" x2="879.5" y2="275.5" class="kf-sl"/>
+<text x="464" y="268" font-size="12" class="kf-a">Parent Constraint</text>
+<text x="868" y="268" font-size="11" class="kf-2" text-anchor="end">ウェイトの入力: hand_ctrl.space</text>
+<text x="464" y="291" font-size="11" class="kf-2">Child</text>
+<text x="514" y="291" font-size="12">hand_space</text>
+<text x="464" y="310" font-size="11" class="kf-2">[0]</text>
+<text x="514" y="310" font-size="12">space_world</text>
+<text x="672" y="310" font-size="11" class="kf-2">weight</text>
+<text x="868" y="310" font-size="12" class="kf-a" text-anchor="end">space == 0</text>
+<text x="464" y="329" font-size="11" class="kf-2">[1]</text>
+<text x="514" y="329" font-size="12">space_chest</text>
+<text x="672" y="329" font-size="11" class="kf-2">weight</text>
+<text x="868" y="329" font-size="12" class="kf-a" text-anchor="end">space == 1</text>
+<text x="464" y="348" font-size="11" class="kf-2">[2]</text>
+<text x="514" y="348" font-size="12">space_head</text>
+<text x="672" y="348" font-size="11" class="kf-2">weight</text>
+<text x="868" y="348" font-size="12" class="kf-a" text-anchor="end">space == 2</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo5MjQwYjlhNi0zMDg1LTRmYzktOTJhYi1kMTJkMDRhYTg5ODgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaA6UQ08Eebjw9Xwa7ReDX+kAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmOGRjYzE3NC01NDZkLTRhMmItYWZjZi0zZWUzM2I3N2JlMTNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoipMnlIlSb7CoH4fmcFal1gAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgguDjKa/Q25LQ/uJYAhtXrFo67qvtx5wxreJkb/b0Y+MekZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIcGuJ2UE9QoAog7j2pYkKYAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYINHy2THxrPozaCwToajnUI6zS8fA8N/ikJFdf64yXIsfZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSEvZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjkyNDBiOWE2LTMwODUtNGZjOS05MmFiLWQxMmQwNGFhODk4OC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZjNTU0YzQxLTMxNjItNDZiNy1hZjIzLWFiNmJiNjVlMTE5MnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCC4OMpr9DbktD+4lgCG1esWjruq+3HnDGt4mRv9vRj4x6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg4F8q93y8iSnjU+ZHAJSaN7Gq+/dL3mX9rn/azAk4NLWiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggPY2HSGHBqtjZLCsGi88u7NQQX4IkpzwIpnvtCaToeip0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAQgGgl+N2Y122rTvuEvdvXsjTsf1MqzWgrl9ejadFio6BoP89CE5+6keaLbnr5bCbn7CezIIHfihcQuRi/b/YY=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図2</span> スペース切替を測り、組み直す。骨道は列挙型を各値に設定し、Mayaが実際に与えるウェイトを読みます。ターゲットが1つだけ有効なときに、オフセットを含めたコントローラーのポーズを記録します。Unrealでは、ターゲットごとにその下へヌルを置き、列挙型から毎フレーム計算するウェイトでParent Constraintをかけます。</figcaption></figure>
+<p>Unreal側では、スペースごとに<strong>ターゲットの下にヌル</strong>を1つ作ります。親にするのは、Mayaのターゲットの上にある最も近いコントローラー、なければ書き出したジョイント、それもなければワールドです。各ヌルは、そのスペース単独でMayaがコントローラーを置く位置に配置します。そして<strong>Unreal標準</strong>のParent、Rotation、Position Constraint（Mayaのparent、orient、point）でヌルをブレンドし、ウェイトは毎フレーム列挙型のチャンネルから計算します。オフセットはヌルが持っているので、スペースごとのオフセットがそのまま保たれます。回転だけ、または位置だけのスペースでは、スペース用のヌルをコントローラー本来の親の下に置くので、もう半分はその親に従います。</p>
+<p>リグBのスペースはマトリクスノードで組まれていますが、自作のリギングツールキットが各切替の内容を記録しているので、骨道はその記録から読み取り、同じ方法で再構築します。スペースごとの位置は、こちらもMayaで測っています。このような切替を持つコントローラーは<strong>37個</strong>あり、現在はそれぞれが<strong>共通のControl Rig関数</strong>の呼び出し1つになっています。5つのスペースを持つ切替なら、以前は16ノードが必要でした。ポーズチェックの結果は関数化の前後で同じです。ポーズチェックでは列挙型を各値に設定して確認しており、リグは基準を満たしています（第1回）。</p>
+<h2 id="a05-s5"><span class="art-h-n">05</span>オフセットグループは、動かしているもので分類する</h2>
+<p>ほとんどのコントローラーの上には、空のグループが1つ以上あります。レストポーズを保持するだけのものもあれば、ドリブンキー、「オート」の動き、設定用コントローラーのスライダーで動くものもあります。骨道は各コントローラーと親コントローラーの間の<strong>グループの並び</strong>を記録し、それぞれを<strong>チャンネルを動かしているもの</strong>によって分類します。名前は判断に使いません。</p>
+<figure class="art-fig" id="a05-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 298" class="kf" role="img" aria-labelledby="a05-fig3-ja-t a05-fig3-ja-d" lang="ja">
+<title id="a05-fig3-ja-t">オフセットグループを、動かしているものによって分類する</title>
+<desc id="a05-fig3-ja-d">Mayaのアウトライナに、chest_ctrlとhand_ctrlの間の4つのグループ grp1〜grp4 が並ぶ。各行に、グループのチャンネルを動かしているもの、骨道が付ける種類、Unrealで作られるものを示す。grp1は何にも動かされず、静的、コントローラーのオフセットトランスフォーム。grp2はparentConstraintで、スペース、スペースごとのヌルとコンストレイント。grp3はスライダーの計算やドリブンキーで、ドリブン、L(チャンネル) ∘ C として毎フレーム組み直すヌル。grp4はoffsetParentMatrixで、マトリクス、報告のみで再構築しない。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="879" height="28" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="879" height="28" class="kf-sl"/>
+<text x="12" y="19" font-size="11" class="kf-2">アウトライナ (Maya)</text>
+<text x="236" y="19" font-size="11" class="kf-2">チャンネルを動かすもの</text>
+<text x="474" y="19" font-size="11" class="kf-2">種類</text>
+<text x="572" y="19" font-size="11" class="kf-2">Unrealで作るもの</text>
+<circle cx="16" cy="46" r="4.2" class="kf-s2"/>
+<text x="27" y="50" font-size="12">chest_ctrl</text>
+<text x="101" y="50" font-size="11" class="kf-2">コントローラー</text>
+<line x1="0" y1="58.5" x2="880" y2="58.5" class="kf-sl"/>
+<path d="M18 46V80H26" class="kf-sl"/>
+<rect x="28.5" y="75.5" width="8" height="8" class="kf-s2"/>
+<text x="43" y="84" font-size="12">grp1</text>
+<text x="236" y="84" font-size="11">なし</text>
+<rect x="474.5" y="69.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="83.5" font-size="11" text-anchor="middle">static</text>
+<text x="572" y="77" font-size="11.5">コントローラーのオフセット</text>
+<text x="572" y="93" font-size="11.5" class="kf-2">トランスフォーム (レストで値は0)</text>
+<line x1="0" y1="102.5" x2="880" y2="102.5" class="kf-sl"/>
+<path d="M34 90V124H42" class="kf-sl"/>
+<rect x="44.5" y="119.5" width="8" height="8" class="kf-s2"/>
+<text x="59" y="128" font-size="12">grp2</text>
+<text x="236" y="128" font-size="11">parentConstraint</text>
+<rect x="474.5" y="113.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="127.5" font-size="11" text-anchor="middle">space</text>
+<text x="572" y="121" font-size="11.5">スペースごとのヌル</text>
+<text x="572" y="137" font-size="11.5" class="kf-2">+ 標準のコンストレイント (第4節)</text>
+<line x1="0" y1="146.5" x2="880" y2="146.5" class="kf-sl"/>
+<path d="M50 134V168H58" class="kf-sl"/>
+<rect x="60.5" y="163.5" width="8" height="8" class="kf-s2"/>
+<text x="75" y="172" font-size="12">grp3</text>
+<text x="236" y="172" font-size="11">スライダーの計算、ドリブンキー</text>
+<rect x="474.5" y="157.5" width="62" height="19" rx="9.5" class="kf-sa"/>
+<text x="505.5" y="171.5" font-size="11" class="kf-a" text-anchor="middle">driven</text>
+<text x="572" y="165" font-size="11.5" class="kf-a">毎フレーム組み直すヌル</text>
+<text x="572" y="181" font-size="11.5" class="kf-a">L(チャンネル)</text><circle cx="654.23" cy="177.32" r="2.3" class="kf-sa"/><text x="662.27" y="181" font-size="11.5" class="kf-a">C</text>
+<line x1="0" y1="190.5" x2="880" y2="190.5" class="kf-sl"/>
+<path d="M66 178V212H74" class="kf-sl"/>
+<rect x="76.5" y="207.5" width="8" height="8" class="kf-s2"/>
+<text x="91" y="216" font-size="12">grp4</text>
+<text x="236" y="216" font-size="11">offsetParentMatrix</text>
+<rect x="474.5" y="201.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="215.5" font-size="11" text-anchor="middle">matrix</text>
+<text x="572" y="216" font-size="11.5">報告のみ、再構築しない</text>
+<line x1="0" y1="234.5" x2="880" y2="234.5" class="kf-sl"/>
+<path d="M82 218V252H90" class="kf-sl"/>
+<circle cx="96" cy="252" r="4.2" class="kf-s2"/>
+<text x="107" y="256" font-size="12">hand_ctrl</text>
+<text x="175" y="256" font-size="11" class="kf-2">コントローラー</text>
+<line x1="0" y1="264.5" x2="880" y2="264.5" class="kf-sl"/>
+<text x="0" y="292" font-size="11" class="kf-2">種類はノードの接続から判断し、グループの名前は使いません。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpjNWY5ZWI2Yy1jOTFkLTRmOWQtOWEzZi00ZTVlM2EzY2FlZDQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPqcefv8Q06ETu7hp0ql4fQAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmNTU3OWUzZi0xM2YxLTQzYWQtYmM0Yy0yMGRjYmY3ZTkxMmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoaN49Z813ff0hb+PSwAVAMAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggEmFGQSKP3X6MqcjtOC5CDvlAhABZaBpHgXWVBUkkPxKkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaGQToXK7Lc4fCVXx4AAShekAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIAi72QodoKYiLUuku/dKtJwmBzXu8Un+FmGbEB82OaxCZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRaWZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmM1ZjllYjZjLWM5MWQtNGY5ZC05YTNmLTRlNWUzYTNjYWVkNC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmRkMzg1OWE4LWY0YTktNDU5Yi1iMjViLTQ4YjI4NTVjZmNlOHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCASYUZBIo/dfoypyO04LkIO+UCEAFloGkeBdZUFSSQ/EqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggaWwM7rUYaVF/ln8DSo5R8gkbErJbOnusKbv+T7YZEbCiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggGJYgHXEnVs8fMvlhYdt6TQhRbNjjZIUa2xrBHfQhpV10Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQP40/HUiBK4uOMcwjQf3tKcO0mmj4X5gIluSWreE0grZgczOOaqY2pg/K/75WhOhxJ9U6Ia5QC9SRaZcyHfJJzc=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図3</span> オフセットグループの種類。2つのコントローラーの間にある各グループを、チャンネルを動かしているものによって分類し、種類ごとにUnrealでの扱いを変えます。grp1〜grp4という名前は、あえて何も表さないものにしています。</figcaption></figure>
+<p><strong>静的</strong>なグループは、Unrealのコントローラーのオフセットトランスフォームに入れます。役割は同じなので、レストでのコントローラーの値は0のままで、ノードも増えません。コンストレイントで動くグループは<strong>スペース</strong>として扱います（第4節）。マトリクスノードで配置されたグループは報告にとどめます。</p>
+<p><strong>ドリブン</strong>のグループは、親とコントローラーの間のヌルになり、そのローカルトランスフォームを毎フレーム <strong>L(チャンネル) ∘ C</strong> として組み直します。Lはグループ自身のトランスフォームで、Mayaと同じ順序、つまりrotateAxis、グループの回転順序に従った回転、ジョイントならjointOrient、そして単位の係数を掛けた移動の順にチャンネルから組み立てます。Cはビルド時に<strong>一度だけ計算する定数</strong>で、C = L(rest)⁻¹ ∘ G(rest) ∘ U(rest)⁻¹ です。G(rest)はMayaでのグループのレストポーズ、U(rest)はUnrealの親のレストポーズです。Cには、ドリブングループの上にある静的なグループと、Mayaの親とUnrealの親の違いがまとめて入るので、レストの値を入れるとヌルはMayaのグループとまったく同じ位置に来ます。</p>
+<figure class="art-fig" id="a05-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" class="kf" role="img" aria-labelledby="a05-fig4-ja-t a05-fig4-ja-d" lang="ja">
+<title id="a05-fig4-ja-t">L(チャンネル) ∘ C として組み直すドリブングループ</title>
+<desc id="a05-fig4-ja-d">左は、ドリブングループ1つ分のUnrealの階層を親から順に並べたもの。Unrealの親U、ビルド時に一度だけ計算する定数C、グループ自身のローカルトランスフォームL（Mayaと同じ順で、rotateAxis、回転順序に従う回転、jointOrient、単位の係数を掛けた移動）を毎フレームチャンネルから組み直し、その下にヌルとコントローラーがある。右は、レストポーズからCを求める式、毎フレーム変わるもの、そして符号の反転。軸の入れ替えはミラーなので、Mayaの軸まわりのθの回転は、対応するUnrealの軸まわりの−θになる。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="419" height="40" rx="3" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="419" height="40" rx="3" class="kf-sl"/>
+<text x="12" y="25" font-size="13">U</text>
+<text x="408" y="25" font-size="11" class="kf-2" text-anchor="end">Unrealの親</text>
+<rect x="22.5" y="54.5" width="397" height="40" rx="3" class="kf-pn"/>
+<rect x="22.5" y="54.5" width="397" height="40" rx="3" class="kf-s2"/>
+<path d="M10 40V71H22" class="kf-sl"/>
+<text x="34" y="79" font-size="13">C</text>
+<text x="408" y="79" font-size="11" class="kf-2" text-anchor="end">定数。ビルド時に一度だけ計算</text>
+<rect x="44.5" y="108.5" width="375" height="98" rx="3" class="kf-pn"/>
+<rect x="44.5" y="108.5" width="375" height="98" rx="3" class="kf-sa"/>
+<path d="M32 94V125H44" class="kf-sl"/>
+<text x="56" y="132" font-size="13" class="kf-a">L(チャンネル)</text>
+<text x="408" y="132" font-size="11" class="kf-2" text-anchor="end">グループ自身のトランスフォーム。毎フレーム</text>
+<rect x="56.5" y="152.5" width="71" height="22" rx="2" class="kf-sl"/>
+<text x="64" y="167.5" font-size="11">rotateAxis</text>
+<line x1="130" y1="163.5" x2="136" y2="163.5" class="kf-sl"/><path d="M140 163.5L135 165.6L135 161.4Z" class="kf-fl"/>
+<rect x="143.5" y="152.5" width="49" height="22" rx="2" class="kf-sl"/>
+<text x="151" y="167.5" font-size="11">rotate</text>
+<line x1="195" y1="163.5" x2="201" y2="163.5" class="kf-sl"/><path d="M205 163.5L200 165.6L200 161.4Z" class="kf-fl"/>
+<rect x="208.5" y="152.5" width="76.5" height="22" rx="2" class="kf-sl"/>
+<text x="216" y="167.5" font-size="11">jointOrient</text>
+<line x1="287.5" y1="163.5" x2="293.5" y2="163.5" class="kf-sl"/><path d="M297.5 163.5L292.5 165.6L292.5 161.4Z" class="kf-fl"/>
+<rect x="301" y="152.5" width="65.5" height="22" rx="2" class="kf-sl"/>
+<text x="308.5" y="167.5" font-size="11">translate</text>
+<text x="56" y="194" font-size="10.5" class="kf-2">rotateはグループの回転順序で、translateは単位の係数を掛けて</text>
+<rect x="66.5" y="220.5" width="353" height="34" rx="3" class="kf-pn"/>
+<rect x="66.5" y="220.5" width="353" height="34" rx="3" class="kf-sl kf-dash"/>
+<path d="M54 206V237H66" class="kf-sl"/>
+<text x="78" y="242" font-size="11.5" class="kf-2">ヌル (ドリブングループ)</text>
+<rect x="88.5" y="268.5" width="331" height="34" rx="3" class="kf-pn"/>
+<rect x="88.5" y="268.5" width="331" height="34" rx="3" class="kf-sl"/>
+<path d="M76 254V285H88" class="kf-sl"/>
+<text x="100" y="290" font-size="11.5">コントローラー</text>
+<text x="0" y="332" font-size="13" class="kf-a">local = </text>
+<text x="52" y="332" font-size="13" class="kf-a">L(チャンネル)</text>
+<circle cx="144.3" cy="327.84" r="2.6" class="kf-sa"/>
+<text x="152.1" y="332" font-size="13" class="kf-a">C</text>
+<text x="470" y="14" font-size="12.5">ビルド時</text>
+<text x="470" y="40" font-size="13" class="kf-a">C = L(rest)</text>
+<text x="541.5" y="34.15" font-size="9.36" class="kf-a">-1</text>
+<circle cx="558.66" cy="35.84" r="2.6" class="kf-sa"/>
+<text x="566.46" y="40" font-size="13" class="kf-a">G(rest)</text>
+<circle cx="619.76" cy="35.84" r="2.6" class="kf-sa"/>
+<text x="627.56" y="40" font-size="13" class="kf-a">U(rest)</text>
+<text x="673.06" y="34.15" font-size="9.36" class="kf-a">-1</text>
+<text x="470" y="62" font-size="11" class="kf-2">G(rest): Mayaでのグループのレスト (ワールド)</text>
+<text x="470" y="79" font-size="11" class="kf-2">U(rest): Unrealの親のレスト</text>
+<text x="470" y="101" font-size="11">レストの値を入れると、ヌルはMayaの</text>
+<text x="470" y="118" font-size="11">グループとまったく同じ位置に来る。</text>
+<line x1="470" y1="140" x2="880" y2="140" class="kf-sl"/>
+<text x="470" y="166" font-size="12.5">毎フレーム</text>
+<text x="470" y="188" font-size="11">スライダー</text>
+<line x1="534" y1="184.48" x2="546" y2="184.48" class="kf-s2"/><path d="M550 184.48L545 186.58L545 182.38Z" class="kf-f2"/>
+<text x="558" y="188" font-size="11">計算の手順</text>
+<line x1="622" y1="184.48" x2="634" y2="184.48" class="kf-s2"/><path d="M638 184.48L633 186.58L633 182.38Z" class="kf-f2"/>
+<text x="646" y="188" font-size="11">動かすチャンネル</text>
+<text x="470" y="205" font-size="11" class="kf-2">それ以外のチャンネルはレストの値のまま。</text>
+<line x1="470" y1="227" x2="880" y2="227" class="kf-sl"/>
+<text x="470" y="253" font-size="12.5">軸の入れ替えはミラー</text>
+<text x="470" y="275" font-size="11.5">(X, Y, Z)</text>
+<line x1="530.75" y1="271.32" x2="542.75" y2="271.32" class="kf-s2"/><path d="M546.75 271.32L541.75 273.42L541.75 269.22Z" class="kf-f2"/>
+<text x="554.75" y="275" font-size="11.5">(X, Z, Y)</text>
+<text x="470" y="295" font-size="11.5" class="kf-a">MayaのY軸まわり +30°</text>
+<line x1="594" y1="291.32" x2="606" y2="291.32" class="kf-sa"/><path d="M610 291.32L605 293.42L605 289.22Z" class="kf-fa"/>
+<text x="618" y="295" font-size="11.5" class="kf-a">UnrealのZ軸まわり -30°</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo5NmIyZDliZi0xMWMzLTQwNGQtOTQ3Yy1jZGI3NDg1NzlmY2IAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaCrCo7HyP7c6KpEWq3kWCcEAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo5ZTdkNmUyZi1kZmQzLTRmMmQtOGM3NS1lYzE1OTNmZjI2MzNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNopAVH74FY/WZmIEROAWbtggAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggoNEm3K9z1FEgMxpjB0Wh2avRgMvo7UzXk3UZ3t228ZmkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIb7IlOgtpEbpeVUIgEqD78AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBlCLy9yX2AbXOQoNO9W4r2LFvNcCca8N4ux/MT2R9zyZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRyPZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjk2YjJkOWJmLTExYzMtNDA0ZC05NDdjLWNkYjc0ODU3OWZjYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjA1YjFkY2E5LTllMzMtNGQ4ZS05MGZjLWZjYjFhOWUyYWExZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCg0Sbcr3PUUSAzGmMHRaHZq9GAy+jtTNeTdRne3bbxmaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggQtYOU5TWs8irLXnsr+JN0wwpciQjDqsTIYk0iRvUi3KiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggik8ogdlRiV5sNkSFvoqVXJnlKzBoIYBGs5GeZJljE0F0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQHcK7ONJY3oti8+sGuIJxvy5fudMV0/blbXk+BBSyzUVSOrrRX+H9OkGVi2vnS1Ni9etwSDYLky59P/5Vn+MtEo=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図4</span> L(チャンネル) ∘ C として組み直すドリブングループ。Cはビルド時に一度だけ計算し、レストでヌルがMayaのグループに重なるようにします。Lはグループ自身のトランスフォームで、Mayaと同じ順序で毎フレーム組み直します。軸の入れ替えはミラーなので、回転角の符号が反転します。</figcaption></figure>
+<p>符号には注意が必要です。Mayaの (X, Y, Z) はUnrealでは (X, Z, Y) になり、2つの軸の入れ替えは<strong>ミラー</strong>です。ミラーでは回転の正の向きが逆になるので、Mayaの軸まわりのθの回転は、対応するUnrealの軸まわりの<strong>−θ</strong>になります。この反転を忘れると、ドリブンの回転はすべて逆向きに回ります。</p>
+<p>計算は、Maya自身の<strong>ワールドマトリクス</strong>と比較して確認しています。回転順序とrotateAxisをランダムにしたグループ、jointOrientを持つドリブンのジョイント、ランダムに回した静的なグループを組み合わせた小さなテスト用リグを、センチメートルとメートルの両方のシーンで使っています。再構築したポーズはMayaと<strong>0.0001 cm・0.0001°</strong>以内で一致し、Unrealのグラフを数値で評価した結果も同じです。</p>
+<p>リグBでは<strong>20個のグループ</strong>がドリブンです。FKコントローラーの長さのスライダーが、次のコントローラーのゼログループをボーンに沿ってすべらせます。これらのグループはツールキットがマトリクスノードで配置していますが、その動きも記録しているので、ドリブングループとして再構築できます。それぞれ、以前は18ノードだったものが共通関数の呼び出し1つになっています。どのモジュールにも属さない設定用コントローラーは、そのスライダーが最初に必要になった時点で組み立てます。</p>
+<h2 id="a05-s6"><span class="art-h-n">06</span>コンストレイントで動くボーン</h2>
+<p>ボーンを動かしているparent、point、orient、scaleの各コンストレイントは、対応する<strong>Control Rig標準のノード</strong>（Parent、Position、Rotation、Scale Constraint）で、maintain offsetを有効にして再構築します。書き出すレストポーズはMayaのコンストレイントが作ったポーズそのものなので、ビルド時にUnrealが測るオフセットは<strong>Mayaのオフセットと同じ</strong>になります。</p>
+<p>Mayaはコンストレイントのオフセットを<strong>拘束されるノードの親の空間</strong>で保持しますが、通常のPosition、Rotation、Scaleノードはワールド空間で保持します。通常のノードでは、頭が回ると頭の下のボーンがずれていきました。骨道ではMayaと同じふるまいをする <strong>Local Space Offset</strong> 版のノードを使っています。リグAはコンストレイントで組まれたリグで、21モジュールすべてがポーズチェックの基準を満たしています（第1回）。エイムコンストレイントはアップベクターの情報をまだ書き出していないため、報告したうえでスキップしています。</p>
+<h2 id="a05-s7"><span class="art-h-n">07</span>現状の制限</h2>
+<ul><li>ウォーカーが扱えるのは、<strong>1つのノードにつき駆動される入力1つ</strong>です。2つのスライダーが入るノード、カスタムカーブを持つremapValue、上限・下限が駆動されているノードは、報告するだけで再構築しません。</li><li><strong>ドリブンキーのカーブ</strong>は、キーの間を直線、キーの外側を一定値として読んでいます。なめらかな接線を持つカーブはまだ正確には再現できず、書き出し時の警告もまだありません。</li><li>ブレンドシェイプでは、関節の角度で動く<strong>コレクティブシェイプ</strong>、インビトウィーンのターゲット、2つのアトリビュートで同時に動くターゲット、スライダーではなくトランスフォームのチャンネルで動くウェイトには、まだ対応していません。</li><li>スペースでは、ツールキットが記述していないマトリクスのスペースと、複数のコンストレイントで動くグループを報告にとどめています。列挙型を変えてもコントローラーがその場にとどまる<strong>ジャンプなしの切替</strong>は、まだ作っていません。</li><li>ドリブングループでは、移動したピボットとドリブンのスケールを報告にとどめています。その場合、グループは原点を中心に回ります。</li><li>マテリアルのカラーもマニフェストで運んでいますが、Unrealのビルドでの動作は<strong>まだ確認できていません</strong>。</li><li>第1回と同じく、結果はすべて<strong>1体のキャラクター</strong>から得たものです。</li></ul>
+<h2 id="a05-s37">連載の予定</h2>
+<ol><li>リグをFBXで運ぶ</li><li>Control RigでのIK/FK切替</li><li>Unreal標準のスプラインノードで組む背骨</li><li>ポーズチェックでMayaとの一致を測る</li><li>スライダーと連動する計算を組み直す（本記事）</li><li>アニメーターのキーをUnrealに持ち込む</li><li>多数のモジュールで構成されたリグ</li></ol>
+<p class="art-by">---カラット ジャンフランソワ（東京工科大学 メディア学部 研究生）</p></article>

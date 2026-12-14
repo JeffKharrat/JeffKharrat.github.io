@@ -1,0 +1,439 @@
+<article class="art" lang="ja"><header class="art-head"><p class="art-series">骨道 研究ノート<span>04</span><span>2026.12</span></p><h1 class="disp">ポーズチェックでMayaとの一致を測る</h1><p class="art-sub">再構築したControl RigをMayaとポーズごとに比べる方法</p></header><section class="art-lede" aria-label="概要"><p>再構築したリグは、ビューポートで見て正しそうでも数ミリずれていることがありますし、1つのコントローラーだけが違う動きをすることもあります。骨道の<strong>ポーズチェック</strong>は、書き出しのたびにMayaでテストポーズを記録し、Unrealで再構築したControl Rigに同じポーズを再生して、すべてのジョイントを比較します。そのうえで、モジュールごとに<strong>ティア</strong>、つまりすべてのポーズで守れている許容値を判定します。</p>
+<ul class="art-points"><li><strong>課題：</strong> 目で見るだけでは検証になりません。小さなずれや、特定のIK/FKモードの特定のコントローラーでしか出ない誤差は、見た目の確認では見逃されます。</li><li><strong>方法：</strong> アニメーション可能なチャンネルごとのポーズとランダムな組み合わせを用意し、レストポーズでのキャリブレーションのあと、<strong>レストポーズからの動き</strong>として比較して、モジュール単位で評価します。</li><li><strong>これまでの測定：</strong> テスト用リグAでは、298ポーズで21モジュールすべてが位置0.1 cm・回転0.5°以内です。リグBは31モジュール中5から31まで改善しました。最後の4つは評価方法の変更によるもので、その内容も公開しています。634ポーズのチェックにかかる時間は約2秒です。</li></ul>
+<p>本記事は骨道についての連載の<strong>第4回</strong>です。第1回ではポーズチェックを1段落で紹介しただけでした。今回は、ポーズの選び方、比べる値、評価の決め方を説明します。</p></section>
+<nav class="art-toc" aria-label="目次"><p>目次</p><ol><li><a href="#a04-s1" data-art-to="a04-s1"><span>01</span>なぜ測るのか</a></li><li><a href="#a04-s2" data-art-to="a04-s2"><span>02</span>テストポーズ</a></li><li><a href="#a04-s3" data-art-to="a04-s3"><span>03</span>先にキャリブレーション、次に動きを比べる</a></li><li><a href="#a04-s4" data-art-to="a04-s4"><span>04</span>2つのティアと、最悪のポーズで決まる判定</a></li><li><a href="#a04-s5" data-art-to="a04-s5"><span>05</span>測り方そのものを測る</a></li><li><a href="#a04-s6" data-art-to="a04-s6"><span>06</span>ほぼまっすぐな手足：評価方法の変更とその開示</a></li><li><a href="#a04-s7" data-art-to="a04-s7"><span>07</span>レポートとこれまでの結果</a></li><li><a href="#a04-s8" data-art-to="a04-s8"><span>08</span>現状の制限</a></li></ol></nav>
+<h2 id="a04-s1"><span class="art-h-n">01</span>なぜ測るのか</h2>
+<p>再構築したリグは、「同じコントローラー操作をすればMayaと同じスケルトンになる」という<strong>主張</strong>です。目で確かめられるのは大まかな一致までで、私が見つけたかった誤差は目では判断できないほど小さいか、1つのコントローラーでしか起きないものでした。</p>
+<p>リグAの例を2つ挙げます。レストポーズで、<strong>つま先</strong>がMayaより1.01 cm低い位置にありました。Unrealのスケルトンはリグのレストポーズではなく、スキンのバインドポーズだからです。また、胸を回すと<strong>ひざ</strong>がMayaの位置から3.16 cm離れました。背骨のわずかなレスト誤差が、ほぼまっすぐな脚で増幅されていたためです（第2回）。どちらも、キャラクターを回して眺めるだけでは気づきません。</p>
+<p>この連載で扱うモジュールのバグは、どれもこのチェックで<strong>見つかったか、確認された</strong>ものです。修正は、次のレポートの数値が良くなったときにだけ採用しました。この連載では、モジュールは組み上がった時点ではなく、チェックに<strong>合格</strong>した時点で「動く」とみなします。</p>
+<h2 id="a04-s2"><span class="art-h-n">02</span>テストポーズ</h2>
+<p>書き出しのたびに、Mayaは<strong>テストポーズ</strong>を記録します。各ポーズには、アニメーターが触ったはずのもの（動かしたコントローラーとチャンネルの値）と、Mayaのリグが出した結果、つまり<strong>すべてのジョイント</strong>のワールド空間での位置と回転を保存します。値はUnrealの軸とセンチメートルに変換済みです。</p>
+<figure class="art-fig" id="a04-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 368" class="kf" role="img" aria-labelledby="a04-fig1-ja-t a04-fig1-ja-d" lang="ja">
+<title id="a04-fig1-ja-t">テストポーズ：レスト、チャンネルごとのプローブ、12個のランダムポーズ</title>
+<desc id="a04-fig1-ja-d">ドープシート風の帯。行は小さなリグのアニメーション可能なチャンネル、列はポーズ。レストポーズでは何も動かさない。プローブの列はそれぞれ1つのチャンネルだけを動かす。回転は+20度、移動は+5 cm、スペースの列挙型はほかの各値、スライダーは範囲の端まで。FKコントローラーは腕をFKに、IKコントローラーはIKにして試す。12個のランダムな列はそれぞれ4つのチャンネルを動かし、腕は固定シードによってIKかFKにランダムに切り替わる。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="879" height="310" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="879" height="310" class="kf-sl"/>
+<text x="202" y="22" font-size="11" class="kf-2">レスト</text>
+<line x1="202" y1="32.5" x2="230" y2="32.5" class="kf-s2"/>
+<text x="246" y="22" font-size="11" class="kf-2">プローブ（1列に1チャンネル）</text>
+<line x1="246" y1="32.5" x2="592" y2="32.5" class="kf-s2"/>
+<text x="620" y="22" font-size="11" class="kf-2">ランダム（1列に4チャンネル）</text>
+<line x1="620" y1="32.5" x2="866" y2="32.5" class="kf-s2"/>
+<rect x="1" y="46" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="61" font-size="11.5">spine_01_ctrl.rotateX</text>
+<text x="14" y="83" font-size="11.5">spine_01_ctrl.rotateY</text>
+<rect x="1" y="90" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="105" font-size="11.5">spine_02_ctrl.rotateZ</text>
+<text x="14" y="127" font-size="11.5">head_ctrl.rotateY</text>
+<rect x="1" y="134" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="149" font-size="11.5">upper_arm_fk_ctrl.rotateZ</text>
+<text x="14" y="171" font-size="11.5">hand_ctrl.translateX</text>
+<rect x="1" y="178" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="193" font-size="11.5">hand_ctrl.rotateZ</text>
+<text x="14" y="215" font-size="11.5">elbow_pole_ctrl.translateY</text>
+<rect x="1" y="222" width="878" height="22" class="kf-gr" opacity="0.45"/>
+<text x="14" y="237" font-size="11.5">head_ctrl.space</text>
+<text x="14" y="259" font-size="11.5">arm_L.stretch</text>
+<line x1="1" y1="269.5" x2="879" y2="269.5" class="kf-sl"/>
+<text x="14" y="289" font-size="11.5" class="kf-2">arm_L のモード</text>
+<line x1="199.5" y1="46" x2="199.5" y2="296" class="kf-sl"/>
+<line x1="238.5" y1="46" x2="238.5" y2="296" class="kf-sl"/>
+<line x1="595.5" y1="46" x2="595.5" y2="296" class="kf-sl"/>
+<line x1="612.5" y1="46" x2="612.5" y2="296" class="kf-sl"/>
+<rect x="246" y="49" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="260" y="61" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="260" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="278" y="71" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="292" y="83" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="292" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="310" y="93" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="324" y="105" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="324" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="342" y="115" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="356" y="127" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="356" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="374" y="137" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="388" y="149" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="388" y="289" font-size="10.5" text-anchor="middle">FK</text>
+<rect x="406" y="159" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="420" y="171" font-size="10" class="kf-a" text-anchor="middle">+5cm</text>
+<text x="420" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="438" y="181" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="452" y="193" font-size="10" class="kf-a" text-anchor="middle">+20°</text>
+<text x="452" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="470" y="203" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="484" y="215" font-size="10" class="kf-a" text-anchor="middle">+5cm</text>
+<text x="484" y="289" font-size="10.5" text-anchor="middle">IK</text>
+<rect x="502" y="225" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="516" y="237" font-size="10" class="kf-a" text-anchor="middle">=1</text>
+<text x="516" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="534" y="225" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="548" y="237" font-size="10" class="kf-a" text-anchor="middle">=2</text>
+<text x="548" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<rect x="566" y="247" width="28" height="16" rx="2" class="kf-sa"/>
+<text x="580" y="259" font-size="10" class="kf-a" text-anchor="middle">max</text>
+<text x="580" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<text x="607" y="160" font-size="13" class="kf-2" text-anchor="middle">…</text>
+<text x="217" y="289" font-size="10.5" class="kf-2" text-anchor="middle">·</text>
+<path d="M628.5 52.4L633.1 57L628.5 61.6L623.9 57Z" class="kf-fi"/>
+<path d="M628.5 74.4L633.1 79L628.5 83.6L623.9 79Z" class="kf-fi"/>
+<path d="M628.5 96.4L633.1 101L628.5 105.6L623.9 101Z" class="kf-fi"/>
+<path d="M628.5 118.4L633.1 123L628.5 127.6L623.9 123Z" class="kf-fi"/>
+<text x="628.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M649.5 52.4L654.1 57L649.5 61.6L644.9 57Z" class="kf-fi"/>
+<path d="M649.5 96.4L654.1 101L649.5 105.6L644.9 101Z" class="kf-fi"/>
+<path d="M649.5 162.4L654.1 167L649.5 171.6L644.9 167Z" class="kf-fi"/>
+<path d="M649.5 206.4L654.1 211L649.5 215.6L644.9 211Z" class="kf-fi"/>
+<text x="649.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M670.5 52.4L675.1 57L670.5 61.6L665.9 57Z" class="kf-fi"/>
+<path d="M670.5 74.4L675.1 79L670.5 83.6L665.9 79Z" class="kf-fi"/>
+<path d="M670.5 162.4L675.1 167L670.5 171.6L665.9 167Z" class="kf-fi"/>
+<path d="M670.5 206.4L675.1 211L670.5 215.6L665.9 211Z" class="kf-fi"/>
+<text x="670.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M691.5 52.4L696.1 57L691.5 61.6L686.9 57Z" class="kf-fi"/>
+<path d="M691.5 96.4L696.1 101L691.5 105.6L686.9 101Z" class="kf-fi"/>
+<path d="M691.5 118.4L696.1 123L691.5 127.6L686.9 123Z" class="kf-fi"/>
+<path d="M691.5 140.4L696.1 145L691.5 149.6L686.9 145Z" class="kf-fi"/>
+<text x="691.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M712.5 52.4L717.1 57L712.5 61.6L707.9 57Z" class="kf-fi"/>
+<path d="M712.5 96.4L717.1 101L712.5 105.6L707.9 101Z" class="kf-fi"/>
+<path d="M712.5 118.4L717.1 123L712.5 127.6L707.9 123Z" class="kf-fi"/>
+<path d="M712.5 140.4L717.1 145L712.5 149.6L707.9 145Z" class="kf-fi"/>
+<text x="712.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M733.5 52.4L738.1 57L733.5 61.6L728.9 57Z" class="kf-fi"/>
+<path d="M733.5 74.4L738.1 79L733.5 83.6L728.9 79Z" class="kf-fi"/>
+<path d="M733.5 96.4L738.1 101L733.5 105.6L728.9 101Z" class="kf-fi"/>
+<path d="M733.5 140.4L738.1 145L733.5 149.6L728.9 145Z" class="kf-fi"/>
+<text x="733.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M754.5 52.4L759.1 57L754.5 61.6L749.9 57Z" class="kf-fi"/>
+<path d="M754.5 74.4L759.1 79L754.5 83.6L749.9 79Z" class="kf-fi"/>
+<path d="M754.5 96.4L759.1 101L754.5 105.6L749.9 101Z" class="kf-fi"/>
+<path d="M754.5 118.4L759.1 123L754.5 127.6L749.9 123Z" class="kf-fi"/>
+<text x="754.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M775.5 52.4L780.1 57L775.5 61.6L770.9 57Z" class="kf-fi"/>
+<path d="M775.5 74.4L780.1 79L775.5 83.6L770.9 79Z" class="kf-fi"/>
+<path d="M775.5 96.4L780.1 101L775.5 105.6L770.9 101Z" class="kf-fi"/>
+<path d="M775.5 140.4L780.1 145L775.5 149.6L770.9 145Z" class="kf-fi"/>
+<text x="775.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M796.5 52.4L801.1 57L796.5 61.6L791.9 57Z" class="kf-fi"/>
+<path d="M796.5 96.4L801.1 101L796.5 105.6L791.9 101Z" class="kf-fi"/>
+<path d="M796.5 118.4L801.1 123L796.5 127.6L791.9 123Z" class="kf-fi"/>
+<path d="M796.5 140.4L801.1 145L796.5 149.6L791.9 145Z" class="kf-fi"/>
+<text x="796.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M817.5 118.4L822.1 123L817.5 127.6L812.9 123Z" class="kf-fi"/>
+<path d="M817.5 162.4L822.1 167L817.5 171.6L812.9 167Z" class="kf-fi"/>
+<path d="M817.5 184.4L822.1 189L817.5 193.6L812.9 189Z" class="kf-fi"/>
+<path d="M817.5 206.4L822.1 211L817.5 215.6L812.9 211Z" class="kf-fi"/>
+<text x="817.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<path d="M838.5 74.4L843.1 79L838.5 83.6L833.9 79Z" class="kf-fi"/>
+<path d="M838.5 96.4L843.1 101L838.5 105.6L833.9 101Z" class="kf-fi"/>
+<path d="M838.5 118.4L843.1 123L838.5 127.6L833.9 123Z" class="kf-fi"/>
+<path d="M838.5 140.4L843.1 145L838.5 149.6L833.9 145Z" class="kf-fi"/>
+<text x="838.5" y="289" font-size="9.5" text-anchor="middle">FK</text>
+<path d="M859.5 52.4L864.1 57L859.5 61.6L854.9 57Z" class="kf-fi"/>
+<path d="M859.5 74.4L864.1 79L859.5 83.6L854.9 79Z" class="kf-fi"/>
+<path d="M859.5 184.4L864.1 189L859.5 193.6L854.9 189Z" class="kf-fi"/>
+<path d="M859.5 206.4L864.1 211L859.5 215.6L854.9 211Z" class="kf-fi"/>
+<text x="859.5" y="289" font-size="9.5" text-anchor="middle">IK</text>
+<text x="0" y="340" font-size="12" class="kf-2">1列が1ポーズです。Mayaは動かしたチャンネルと、全ジョイントのワールド空間での位置・回転を記録します。</text>
+<text x="0" y="360" font-size="12" class="kf-2">ランダムポーズのシードは固定で、同じリグには常に同じ12個が作られます。リグAでは合計298ポーズです。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTowN2YyMDQ0YS04OGE2LTRjNTMtYjFhZC04MDIxM2I4OGJhODQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaENVXIsPVtIu4vYEgQn7y1wAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozY2FiYTA4YS03NDI4LTQzYTMtODQwOC1lZWY1NWI0ZDM0OTBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoUdVXsnVFTG0a7T9TuvlHqwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggCULgmr0lXLhAyQ97+rRgaz0KT1qWN2rjrrGPKNippXykZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaAdWf42aNM+CymQ2JjEYxToAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJyx6BkQSjCYyoKUDo1Afik6o0MN9Mu5n6TYBC1qm+/qZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSzKZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjA3ZjIwNDRhLTg4YTYtNGM1My1iMWFkLTgwMjEzYjg4YmE4NC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjhlMTI0ZGZjLTI4NDMtNDJkMS04MzA2LTA2MDY2YWYwNmM1M3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAJQuCavSVcuEDJD3v6tGBrPQpPWpY3auOusY8o2KmlfKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg+HSAQ+dQf8msQr85aa1+tmI4Fww8++MHi8fnb3oDyu2iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggYhY7t0T8zQwLRhbRsvEiOAfbhRlkVXNT7UTOlxEwfGt0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPDuv7D9G2YyU+Ort3Ogwmy6YdkyF2yiWmJhBL5pXAQMmGdPan9mKoZqZqxS8Qm5Y4a/3yJvMb2TwNL5QclDcSk=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図1</span> テストポーズ。最初にレストポーズ、次にアニメーション可能なチャンネルごとのプローブ、最後に4つのチャンネルを同時に動かすランダムポーズ12個が続きます。ランダムポーズでは、手足ごとにIKかFKをランダムに選びます。1列が1ポーズです。</figcaption></figure>
+<p>ポーズは3つのグループに分かれます。</p>
+<ul><li><strong>レスト：</strong> 何も動かしていない状態で、キャリブレーション（第3節）に使います。最初の記録はコンストレイントが落ち着く前に取られることがあるため、ほかのポーズをすべて適用して戻したあとに記録し直します。</li><li><strong>プローブ：</strong> アニメーション可能なチャンネルを1つずつ動かしたポーズです。ロックされていない回転は<strong>+20°</strong>、移動は<strong>+5 cm</strong>、カスタムスライダーは範囲の端まで、スペース切替などの列挙型はほかのすべての値に切り替えます。プローブの前に、手足を対応するモードに切り替えます。FKコントローラーはFKで、IKコントローラーはIKで試します。</li><li><strong>ランダムポーズ：</strong> <strong>4つのチャンネルを同時に</strong>動かすポーズを12個作ります（最大±30°または±8 cm）。IK/FKの手足は、それぞれIKかFKにランダムに切り替えます。乱数のシードは固定なので、同じリグにはいつも同じ12ポーズが作られます。</li></ul>
+<p>プローブは1つのコントローラーだけを動かすので、失敗したプローブが<strong>直すべきセットアップ</strong>をそのまま指します。Mayaで何も動かないプローブには印を付けます。その場合、Unreal側でも何も動いてはいけません。リグAでは、この方法で<strong>298ポーズ</strong>ができます。</p>
+<h2 id="a04-s3"><span class="art-h-n">03</span>先にキャリブレーション、次に動きを比べる</h2>
+<p>チェックはレストポーズから始まります。Unrealのすべてのジョイントとコントローラーを、Mayaでの位置と比べます。この<strong>キャリブレーション</strong>が失敗になるのは、大半のジョイントがずれている場合（95パーセンタイルが0.1 cm超）だけです。それは軸や単位を間違えた変換エラーを意味し、その後の数値はすべて意味を持たなくなります。数個のジョイントだけがずれている場合は、変換ではなく配置の問題として、<strong>レストオフセット</strong>として一度だけ表示します。リグAでは現在、ジョイントの95 %がレストポーズでMayaから<strong>0.0003 cm</strong>以内にあります。</p>
+<p>ポーズの比較は、生のトランスフォームではなく<strong>レストポーズからの動き</strong>で行います。各ジョイントについて、Unrealでの自分のレスト位置からの変位と、Mayaでのレスト位置からの変位を求め、その2つの差の大きさを測ります。回転も同じで、Unrealのレストからの回転変化とMayaの回転変化の間の角度を測ります。</p>
+<figure class="art-fig" id="a04-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 342" class="kf" role="img" aria-labelledby="a04-fig2-ja-t a04-fig2-ja-d" lang="ja">
+<title id="a04-fig2-ja-t">レストポーズからの動き：1つのジョイントの採点</title>
+<desc id="a04-fig2-ja-d">ひじを中心に回る前腕を横から見た図。Mayaでは手首がレスト位置からポーズ後の位置へ動く。Unrealでは手首がレストでわずかにずれた位置（誇張したレストオフセット）から動く。Mayaの動きを点線の矢印としてUnrealのレスト位置に写すと、その先端とUnrealのポーズ後の手首との小さな差が位置の誤差になる。レストオフセットはキャリブレーションで一度だけ報告し、各ポーズの誤差には数えない。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<path d="M104.2 201.6L343 196L104.2 190.4" class="kf-s2"/>
+<path d="M106.44 198.75L310.44 74.5L100.84 189.05" class="kf-s"/>
+<circle cx="100" cy="196" r="7" class="kf-s"/><ellipse cx="100" cy="196" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="350" cy="196" r="5.25" class="kf-s2"/><ellipse cx="350" cy="196" rx="5.25" ry="1.79" class="kf-sl"/>
+<circle cx="316.51" cy="71" r="5.25" class="kf-s"/><ellipse cx="316.51" cy="71" rx="5.25" ry="1.79" class="kf-s2"/>
+<circle cx="480" cy="220" r="6.5" class="kf-sa kf-dash"/>
+<circle cx="462.51" cy="83" r="6.5" class="kf-sa"/>
+<line x1="347.15" y1="185.37" x2="320.54" y2="86.07" class="kf-s"/><path d="M319.09 80.66L323.75 86.66L318.07 88.18Z" class="kf-fi"/>
+<line x1="478.73" y1="210.08" x2="464.36" y2="97.48" class="kf-sa"/><path d="M463.65 91.93L467.45 98.5L461.62 99.24Z" class="kf-fa"/>
+<line x1="477.41" y1="210.34" x2="447.02" y2="96.93" class="kf-s2 kf-dot"/>
+<circle cx="446.51" cy="95" r="2.4" class="kf-f2"/>
+<line x1="448.91" y1="93.2" x2="456.91" y2="87.2" class="kf-sa"/>
+<text x="436.51" y="91" font-size="12" class="kf-a" text-anchor="end">誤差</text>
+<text x="451.25" y="161.5" font-size="11" class="kf-2" text-anchor="end">写した</text>
+<text x="451.25" y="177.5" font-size="11" class="kf-2" text-anchor="end">Mayaの動き</text>
+<line x1="355" y1="201" x2="476" y2="216" class="kf-s2 kf-dash"/>
+<text x="86" y="200" font-size="12" text-anchor="end">ひじ</text>
+<text x="308" y="220" font-size="12" class="kf-2" text-anchor="end">Maya レスト</text>
+<text x="302.51" y="59" font-size="12" text-anchor="end">Maya ポーズ後</text>
+<text x="494" y="238" font-size="12" class="kf-a">Unreal レスト</text>
+<text x="476.51" y="77" font-size="12" class="kf-a">Unreal ポーズ後</text>
+<text x="319.25" y="137.5" font-size="12" text-anchor="end">Mayaの動き</text>
+<text x="485.25" y="161.5" font-size="12" class="kf-a">Unrealの動き</text>
+<line x1="477" y1="228" x2="477" y2="258" class="kf-s2"/>
+<text x="477" y="272" font-size="12" class="kf-2" text-anchor="middle">レストオフセット</text>
+<text x="477" y="290" font-size="12" class="kf-2" text-anchor="middle">キャリブレーションで一度だけ報告</text>
+<rect x="636" y="40" width="244" height="136" class="kf-pn"/>
+<rect x="636" y="40" width="244" height="136" class="kf-sl"/>
+<text x="652" y="68" font-size="12" class="kf-2">位置の誤差</text>
+<text x="652" y="88" font-size="12">= | Unrealの動き − Mayaの動き |</text>
+<text x="652" y="118" font-size="12" class="kf-2">回転の誤差</text>
+<text x="652" y="138" font-size="12">= レストからの2つの回転変化</text>
+<text x="652" y="158" font-size="12">  の間の角度</text>
+<line x1="0" y1="309.5" x2="880" y2="309.5" class="kf-sl"/>
+<text x="0" y="334" font-size="12" class="kf-2">ずれは誇張しています。Unrealはアクセント色で示しています。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmOGZjMTY4NS0xMmIwLTRlYzItYjJkNy02NTVlYTM0YTAzMjgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaFk1Qh929kzA7qyehe38AocAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozYmIxMzkxOC1kNTlmLTRlOTMtYjA1OC1kMGZhOTc4ODI5ZmJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo8xVvOnQhe0RpaLt/xJX/CQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggH6a4Lg04OZEoojBD/z1o4TfklOU+13BJJT6NArEls6mkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHSUajiFlv0GuJZKXlg+4GsAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJofDLssiO5uYSZvJJjTIVdGX5XFAjWV1sQNDiNp+DWZZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRNzZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmY4ZmMxNjg1LTEyYjAtNGVjMi1iMmQ3LTY1NWVhMzRhMDMyOC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjBiOGY0MmMzLWFkOWUtNGU5ZC05N2U1LTZlZGMyM2FmZTIzZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAfprguDTg5kSiiMEP/PWjhN+SU5T7XcEklPo0CsSWzqaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggCBHJQHZndz0w97EEQxqSnaxwF+gp7K2Li9Q7PsbV87GiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggKphA7FborxSNUTBiXzR0IwRjDDXch718B4aV2ip3Qu50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQCPCC7ED2z+znor1l6OiuvzuQIBI4XA9cw8e9y/Ey+PZn6RjJut5+WAIpP6o5OVL4HoPnowmDh/GWWuNiAfy1H0=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図2</span> レストポーズからの動き。チェックが比べるのは、ジョイントが最終的にどこにあるかではなく、MayaとUnrealでレスト位置からどれだけ動いたかです。そのため、レストでの一定のずれがすべてのポーズの誤差に加わることはありません。</figcaption></figure>
+<p>動きで比べると、<strong>一定のずれ</strong>は打ち消されます。インポーターはボーンごとに軸を一定量入れ替えますし、レストポーズで少しずれたジョイントがあれば、そのずれがすべてのポーズの誤差に加わってしまいます。そうしたずれはキャリブレーションで一度だけ報告し、ポーズの誤差には、リグが動いたときに生じる違いだけが残ります。</p>
+<p>入力側も同じ考え方です。ポーズを付けるコントローラーには、Unrealでのレストのトランスフォームに<strong>Mayaのワールドマトリクスでの動き</strong>を掛けて渡します。こうすると、Mayaと同じピボットを中心に回ります（第1回）。採点するのは、モジュールが再構築するジョイントだけです。Unrealが動かさない補助チェーンは一覧に出しますが、数には入れません。</p>
+<h2 id="a04-s4"><span class="art-h-n">04</span>2つのティアと、最悪のポーズで決まる判定</h2>
+<p>誤差は<strong>2つのティア</strong>で評価します。</p>
+<div class="art-tbl"><table><thead><tr><th scope="col">ティア</th><th scope="col">位置</th><th scope="col">回転</th></tr></thead><tbody><tr><th scope="row">T0</th><td>0.01 cm以下</td><td>0.01°以下</td></tr><tr><th scope="row">T1</th><td>0.1 cm以下</td><td>0.5°以下</td></tr></tbody></table></div>
+<p>モジュールがあるティアに入るのは、<strong>すべてのジョイント</strong>が<strong>すべてのポーズ</strong>でその範囲に収まったときだけです。平均ではなく、最も悪いポーズでの最も悪いジョイントがティアを決めます。それを超えると「T1超」と表示します。ブレンドシェイプのウェイトも0.001以内で比較しています（第5回）。</p>
+<figure class="art-fig" id="a04-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 292" class="kf" role="img" aria-labelledby="a04-fig3-ja-t a04-fig3-ja-d" lang="ja">
+<title id="a04-fig3-ja-t">2つのティアと、測定値の位置</title>
+<desc id="a04-fig3-ja-d">位置の誤差を0.0001 cmから1 cmまで対数目盛りで示し、T0（0.01 cm・0.01度以下）、T1（0.1 cm・0.5度以下）、T1超に分けた図。印：リグAのレストでジョイントの95パーセントが0.0003 cm以内。リグBのリボンの説明できない誤差は最大0.003 cm。リグAの背骨の最悪ポーズは0.056 cm。曲げた腕に0.3 cmの誤差を入れたオフラインテストは0.299 cmでT1超のまま。リグBのリボンの生の誤差は最大0.49 cm。リボンの生の誤差と説明できない誤差を弧で結んでいる。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="40" y="92" width="400" height="64" class="kf-pn"/>
+<rect x="40" y="92" width="400" height="64" class="kf-sl"/>
+<text x="50" y="112" font-size="13" font-weight="500">T0</text>
+<text x="73" y="112" font-size="11" class="kf-2">0.01 cm・0.01°以下</text>
+<rect x="440" y="92" width="200" height="64" class="kf-gr"/>
+<rect x="440" y="92" width="200" height="64" class="kf-sl"/>
+<text x="450" y="112" font-size="13" font-weight="500">T1</text>
+<text x="473" y="112" font-size="11" class="kf-2">0.1 cm・0.5°以下</text>
+<rect x="640" y="92" width="200" height="64" class="kf-sl"/>
+<text x="650" y="112" font-size="13" font-weight="500">T1超</text>
+<line x1="40" y1="156" x2="40" y2="162" class="kf-s2"/>
+<text x="40" y="176" font-size="10.5" class="kf-2" text-anchor="middle">0.0001</text>
+<line x1="100.21" y1="156" x2="100.21" y2="159" class="kf-sl"/>
+<line x1="135.42" y1="156" x2="135.42" y2="159" class="kf-sl"/>
+<line x1="160.41" y1="156" x2="160.41" y2="159" class="kf-sl"/>
+<line x1="179.79" y1="156" x2="179.79" y2="159" class="kf-sl"/>
+<line x1="195.63" y1="156" x2="195.63" y2="159" class="kf-sl"/>
+<line x1="209.02" y1="156" x2="209.02" y2="159" class="kf-sl"/>
+<line x1="220.62" y1="156" x2="220.62" y2="159" class="kf-sl"/>
+<line x1="230.85" y1="156" x2="230.85" y2="159" class="kf-sl"/>
+<line x1="240" y1="156" x2="240" y2="162" class="kf-s2"/>
+<text x="240" y="176" font-size="10.5" class="kf-2" text-anchor="middle">0.001</text>
+<line x1="300.21" y1="156" x2="300.21" y2="159" class="kf-sl"/>
+<line x1="335.42" y1="156" x2="335.42" y2="159" class="kf-sl"/>
+<line x1="360.41" y1="156" x2="360.41" y2="159" class="kf-sl"/>
+<line x1="379.79" y1="156" x2="379.79" y2="159" class="kf-sl"/>
+<line x1="395.63" y1="156" x2="395.63" y2="159" class="kf-sl"/>
+<line x1="409.02" y1="156" x2="409.02" y2="159" class="kf-sl"/>
+<line x1="420.62" y1="156" x2="420.62" y2="159" class="kf-sl"/>
+<line x1="430.85" y1="156" x2="430.85" y2="159" class="kf-sl"/>
+<line x1="440" y1="156" x2="440" y2="162" class="kf-s2"/>
+<text x="440" y="176" font-size="10.5" class="kf-2" text-anchor="middle">0.01</text>
+<line x1="500.21" y1="156" x2="500.21" y2="159" class="kf-sl"/>
+<line x1="535.42" y1="156" x2="535.42" y2="159" class="kf-sl"/>
+<line x1="560.41" y1="156" x2="560.41" y2="159" class="kf-sl"/>
+<line x1="579.79" y1="156" x2="579.79" y2="159" class="kf-sl"/>
+<line x1="595.63" y1="156" x2="595.63" y2="159" class="kf-sl"/>
+<line x1="609.02" y1="156" x2="609.02" y2="159" class="kf-sl"/>
+<line x1="620.62" y1="156" x2="620.62" y2="159" class="kf-sl"/>
+<line x1="630.85" y1="156" x2="630.85" y2="159" class="kf-sl"/>
+<line x1="640" y1="156" x2="640" y2="162" class="kf-s2"/>
+<text x="640" y="176" font-size="10.5" class="kf-2" text-anchor="middle">0.1</text>
+<line x1="700.21" y1="156" x2="700.21" y2="159" class="kf-sl"/>
+<line x1="735.42" y1="156" x2="735.42" y2="159" class="kf-sl"/>
+<line x1="760.41" y1="156" x2="760.41" y2="159" class="kf-sl"/>
+<line x1="779.79" y1="156" x2="779.79" y2="159" class="kf-sl"/>
+<line x1="795.63" y1="156" x2="795.63" y2="159" class="kf-sl"/>
+<line x1="809.02" y1="156" x2="809.02" y2="159" class="kf-sl"/>
+<line x1="820.62" y1="156" x2="820.62" y2="159" class="kf-sl"/>
+<line x1="830.85" y1="156" x2="830.85" y2="159" class="kf-sl"/>
+<line x1="840" y1="156" x2="840" y2="162" class="kf-s2"/>
+<text x="840" y="176" font-size="10.5" class="kf-2" text-anchor="middle">1</text>
+<line x1="40" y1="156.5" x2="840" y2="156.5" class="kf-s2"/>
+<text x="40" y="26" font-size="11" class="kf-2">位置の誤差 cm（対数目盛り）</text>
+<circle cx="135.42" cy="136" r="4.5" class="kf-fa"/>
+<line x1="135.42" y1="141" x2="135.42" y2="156" class="kf-sa" stroke-dasharray="2 2"/>
+<line x1="135.42" y1="182" x2="135.42" y2="194" class="kf-sl"/>
+<text x="135.42" y="208" font-size="11.5" text-anchor="middle">0.0003 cm</text>
+<text x="135.42" y="225" font-size="10.5" class="kf-2" text-anchor="middle">リグA レスト</text>
+<text x="135.42" y="240" font-size="10.5" class="kf-2" text-anchor="middle">ジョイントの95 %</text>
+<circle cx="335.42" cy="136" r="4.5" class="kf-fa"/>
+<line x1="335.42" y1="141" x2="335.42" y2="156" class="kf-sa" stroke-dasharray="2 2"/>
+<line x1="335.42" y1="182" x2="335.42" y2="194" class="kf-sl"/>
+<text x="335.42" y="208" font-size="11.5" text-anchor="middle">0.003 cm</text>
+<text x="335.42" y="225" font-size="10.5" class="kf-2" text-anchor="middle">リグB リボン</text>
+<text x="335.42" y="240" font-size="10.5" class="kf-2" text-anchor="middle">説明できない誤差</text>
+<circle cx="589.64" cy="136" r="4.5" class="kf-fa"/>
+<line x1="589.64" y1="141" x2="589.64" y2="156" class="kf-sa" stroke-dasharray="2 2"/>
+<line x1="589.64" y1="182" x2="589.64" y2="194" class="kf-sl"/>
+<text x="589.64" y="208" font-size="11.5" text-anchor="middle">0.056 cm</text>
+<text x="589.64" y="225" font-size="10.5" class="kf-2" text-anchor="middle">リグA 背骨</text>
+<text x="589.64" y="240" font-size="10.5" class="kf-2" text-anchor="middle">最悪のポーズ</text>
+<circle cx="735.13" cy="136" r="4.5" class="kf-fa"/>
+<line x1="735.13" y1="141" x2="735.13" y2="156" class="kf-sa" stroke-dasharray="2 2"/>
+<line x1="735.13" y1="182" x2="735.13" y2="194" class="kf-sl"/>
+<text x="739.13" y="208" font-size="11.5" text-anchor="end">0.299 cm</text>
+<text x="739.13" y="225" font-size="10.5" class="kf-2" text-anchor="end">曲げた腕のテスト</text>
+<text x="739.13" y="240" font-size="10.5" class="kf-2" text-anchor="end">0.3 cmの誤差が残る</text>
+<circle cx="778.04" cy="136" r="4.5" class="kf-fa"/>
+<line x1="778.04" y1="141" x2="778.04" y2="156" class="kf-sa" stroke-dasharray="2 2"/>
+<line x1="778.04" y1="84" x2="778.04" y2="130" class="kf-sl"/>
+<text x="784.04" y="44" font-size="11.5">0.49 cm</text>
+<text x="784.04" y="59" font-size="10.5" class="kf-2">リグB リボン</text>
+<text x="784.04" y="73" font-size="10.5" class="kf-2">生の誤差（最大）</text>
+<path d="M772.04 52C658.04 22 395.42 28 335.42 128" class="kf-sa" fill="none" stroke-dasharray="4 3"/>
+<path d="M335.42 129L333.74 121.6L339.54 122.62Z" class="kf-fa"/>
+<text x="566.73" y="30" font-size="11" class="kf-a" text-anchor="middle">ほぼまっすぐな手足の評価</text>
+<line x1="0" y1="259.5" x2="880" y2="259.5" class="kf-sl"/>
+<text x="0" y="284" font-size="12" class="kf-2">モジュールのティアは、最も悪いポーズでの最も悪いジョイントで決まります。回転の上限も同じです。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmYTIxYWExNi03YzI5LTQ4NGItYTI2Yi1kOWY4N2ZlY2MyYTkAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBv3xzJLvECZPKz+XNQutAcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphMjEzNTZkNy1iZmY0LTRmY2EtOTY1Ni0yYzNmZmNlZjEyOGJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo9ii7ILNnus5/fsR+NMuWbQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggzNRFgFL6xDqDlIlYzGwu6zCnUNpOZiPy/85Rvup5GFGkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaNvb2iis8vdUhLYbmfzyH7UAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKak7KQVrczKimBYVqEpOcvifoeHGx+wwwBw0ZJosD+MZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSGNZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmZhMjFhYTE2LTdjMjktNDg0Yi1hMjZiLWQ5Zjg3ZmVjYzJhOS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmFjYjViNGVkLTA2ZmQtNGEzOS05ODc5LTc5NDliYTIwNzg2Y3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDM1EWAUvrEOoOUiVjMbC7rMKdQ2k5mI/L/zlG+6nkYUaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggLinr47m2c66ZQKb9C5R2xdZp+SsA/fWkk15fkfLJ3QuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg/gl5yPijcGzn99Nr5Uwkw3MmTVkGggjUsoL2wJAKmWZ0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQBNvPDCiiYWj43eR3+BmuypxvGtpaqZ1xxooMToPZ1bx8RKgY+W5K1IR55f43fzwEi03Nu+4rE6i3hHpSucoVzI=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図3</span> 2つのティア。モジュールのティアは、最も悪いポーズでの最も悪いジョイントで決まります。印は本記事で挙げた測定値で、目盛りは対数です。</figcaption></figure>
+<p>この連載で「合格」と言うときの基準はT1です。<strong>T0</strong>は、Mayaと0.1ミリ単位で一致しているモジュールを示します。リグ全体で何モジュールがT0に入っているかは、まだ数えていません。</p>
+<h2 id="a04-s5"><span class="art-h-n">05</span>測り方そのものを測る</h2>
+<p>チェックが間違えることもあり、その誤差がリグの誤差とまったく同じように見えたことがあります。<strong>頭に追従する小さなパーツ</strong>のグループが、すべてのポーズで0.13〜0.15°の一定の誤差を示していました。Maya側で測るとまったくずれていません。レストポーズを自分自身と比べても0.1355°と出ました。</p>
+<p>原因は計算方法でした。ポーズのファイルには<strong>丸めたクォータニオン</strong>を保存しているため、長さが3 × 10⁻⁷ほど1からずれます。角度は2·acos(|dot|)で求めていましたが、acosは1の近くで非常に急です。内積が1より6 × 10⁻⁷小さいだけで、約0.13°と読めてしまいます。修正では、両方のクォータニオンを<strong>正規化</strong>してから、差分のクォータニオンに対して2·atan2(|v|, |w|)を計算するようにしました。この式は小さな角度でも正確です。これらのパーツは現在T0です。</p>
+<p>リグではなくチェック側にあったバグはほかにもあります。あるランダムポーズでつま先が17°・9 cmずれていたのは、コントローラーを置いたとき、その親となるスペースがまだ動いていなかったためです。現在は一度解いたあとにもう一度ターゲットを当て直します。また、別のリグの<strong>ポーズファイル</strong>で採点してしまったこともありました。現在は、マニフェストが指定するファイルしか使いません。</p>
+<h2 id="a04-s6"><span class="art-h-n">06</span>ほぼまっすぐな手足：評価方法の変更とその開示</h2>
+<p>ほぼまっすぐに伸びた手足では、中間のジョイントが届く距離に<strong>極端に敏感</strong>になります。骨の長さをA、Bとすると、肩と手首を結ぶ線からのひじの距離は約√(2·k·slack)です。ここでk = A·B / (A + B)、slackは届く距離がA + Bに足りない分です。長い腕では、ポーズファイルの丸めの不確かさである<strong>0.0005 cm</strong>のslackだけで、ひじが約<strong>0.4 cm</strong>動きます。T1の上限の4倍の誤差が、目に見えない桁の数値から生まれるわけです。</p>
+<figure class="art-fig" id="a04-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 338" class="kf" role="img" aria-labelledby="a04-fig4-ja-t a04-fig4-ja-d" lang="ja">
+<title id="a04-fig4-ja-t">ほぼまっすぐな腕：届く距離がわずかに変わるだけで、ひじが大きく動く</title>
+<desc id="a04-fig4-ja-d">伸び切る寸前の腕を横から誇張して描いた図。ひじは肩と手首を結ぶ線から高さhの位置にある。薄い複製は、届く距離がごくわずかに短い同じ腕で、手首はほとんど動かないが、ひじは大きく上がる。横には式：hは2・k・slackの平方根にほぼ等しく、k = A・B / (A + B)、slack = A + B − 届く距離。長い腕ではslack 0.0005 cmでひじが約0.4 cm動く。チェックはこれで説明できない誤差でひじを評価する。曲げた腕では0.3 cmの誤差が0.299 cmと評価される。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<g opacity="0.5">
+<path d="M65.55 214.26L274.75 149.89L62.53 203.48" class="kf-s2"/>
+<path d="M284.02 154.52L496.23 208.11L287.04 143.74" class="kf-s2"/>
+<circle cx="281.49" cy="148" r="7" class="kf-s2"/><ellipse cx="281.49" cy="148" rx="7" ry="2.38" class="kf-sl"/>
+<circle cx="502.97" cy="210" r="5.6" class="kf-s2"/><ellipse cx="502.97" cy="210" rx="5.6" ry="1.9" class="kf-sl"/>
+</g>
+<line x1="60" y1="210" x2="533.49" y2="210" class="kf-sl kf-dash"/>
+<path d="M64.76 215.13L281.78 186.73L63.59 203.99" class="kf-s"/>
+<path d="M292.34 192.01L510.53 209.27L293.51 180.87" class="kf-s"/>
+<circle cx="60" cy="210" r="7" class="kf-s"/><ellipse cx="60" cy="210" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="288.74" cy="186" r="7" class="kf-s"/><ellipse cx="288.74" cy="186" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="517.49" cy="210" r="5.6" class="kf-s"/><ellipse cx="517.49" cy="210" rx="5.6" ry="1.9" class="kf-s2"/>
+<line x1="288.74" y1="194" x2="288.74" y2="209" class="kf-sa"/>
+<text x="296.74" y="207" font-size="12" class="kf-a">h</text>
+<line x1="272.74" y1="182" x2="273.35" y2="159.8" class="kf-s2"/><path d="M273.49 155L275.84 161.07L270.8 160.93Z" class="kf-f2"/>
+<text x="174.37" y="220" font-size="12" class="kf-2" text-anchor="middle">A</text>
+<text x="403.12" y="220" font-size="12" class="kf-2" text-anchor="middle">B</text>
+<text x="60" y="238" font-size="12" text-anchor="middle">肩</text>
+<text x="274.74" y="216" font-size="12" text-anchor="end">ひじ</text>
+<text x="517.49" y="238" font-size="12" text-anchor="middle">手首</text>
+<line x1="60" y1="264" x2="517.49" y2="264" class="kf-s2"/>
+<line x1="60" y1="259" x2="60" y2="269" class="kf-s2"/>
+<line x1="517.49" y1="259" x2="517.49" y2="269" class="kf-s2"/>
+<text x="288.74" y="282" font-size="11.5" class="kf-2" text-anchor="middle">届く距離</text>
+<text x="281.49" y="130" font-size="11" class="kf-2" text-anchor="middle">届く距離がごくわずかに短い</text>
+<rect x="560" y="24" width="320" height="262" class="kf-pn"/>
+<rect x="560" y="24" width="320" height="262" class="kf-sl"/>
+<text x="576" y="54" font-size="12.5">h ≈ sqrt(2 · k · slack)</text>
+<text x="576" y="76" font-size="12.5">k = A·B / (A + B)</text>
+<text x="576" y="98" font-size="12.5">slack = A + B − 届く距離</text>
+<text x="576" y="128" font-size="11.5" class="kf-2">長い腕で slack 0.0005 cm なら</text>
+<text x="576" y="147" font-size="11.5" class="kf-a">ひじが約0.4 cm動く</text>
+<line x1="576" y1="167.5" x2="864" y2="167.5" class="kf-sl"/>
+<text x="576" y="188" font-size="11.5" class="kf-2">評価する誤差</text>
+<text x="576" y="208" font-size="11.5">= 生の誤差 − 届く距離・根元と先端の</text>
+<text x="576" y="226" font-size="11.5">  誤差・ファイル精度で説明できる分</text>
+<text x="576" y="254" font-size="11.5" class="kf-2">曲げた腕に0.3 cmの誤差を追加すると</text>
+<text x="576" y="273" font-size="11.5" class="kf-a">評価は0.299 cm</text>
+<line x1="0" y1="305.5" x2="880" y2="305.5" class="kf-sl"/>
+<text x="0" y="330" font-size="12" class="kf-2">誇張して描いています。生の誤差と説明できない誤差は、どちらもレポートに残ります。</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxMjM4YzE2Ny03NTNjLTRmNmUtYjk1NC00YmU1N2QyYTA1OTUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaHkk4d+T3phiSaODLfIrOuoAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpkODcyYjIxZC1iYjMzLTQ5OGUtYjYzNC02ZGIyNjY5N2NkZDRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNofbmqJ8DBQU4Ljjl4tBtZRQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg9b7J3dIvWvYLc5l6y/k2vZ/BV3iYKdZtlnzukYs9pQSkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaAMPMIRcDTNIwazaYkJQ3XQAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIP5Y5zVgZaevmHzeGI98QbIh1HnzboSw9HptHxkjubZ6ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRUMZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjEyMzhjMTY3LTc1M2MtNGY2ZS1iOTU0LTRiZTU3ZDJhMDU5NS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmE4YjZhNzIxLWE3OWQtNGQ0YS1hYWNkLTIxYjMzMjQyY2U1YnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCD1vsnd0i9a9gtzmXrL+Ta9n8FXeJgp1m2WfO6Riz2lBKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgguU5q24EUCEUsl+y/EFf5+AtRxBnC71nrLBGEGTVwvQuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggfMKhiQpFuew/WEymsTs8Q/Q9Ms/ImJQemEQZealeLbJ0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQLeAu3pyyNcNduKazWxNAtck+BNdE+PFZfcEtFEwrH2GQikMbC8DOb/HehIjNW1LwuNn87jrBfi4tztnLwXeEjg=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図4</span> ほぼまっすぐな腕。伸び切る寸前では、届く距離がわずかに変わるだけで、ひじが肩と手首を結ぶ線から大きく離れます。チェックは、ひじの誤差のうち、この幾何で説明できない部分だけを評価します。</figcaption></figure>
+<p>そこで、3ジョイントのIKの手足では、中間のジョイントを、まっすぐであることでは<strong>説明できない誤差</strong>で評価します。手足の根元と先端の誤差、UnrealとMayaで実測した届く距離の違い、ファイルの精度で説明できる分を差し引きます。曲がった手足では、この差し引き分はほぼゼロになります。オフラインのテストでは、<strong>曲げた腕</strong>に0.3 cmの誤差をわざと入れると、評価は0.299 cmでした。</p>
+<p>リグAでは、ひじ（生の誤差0.39 cm）とひざ（0.15〜0.19 cm）の誤差は、すべてこの幾何で説明できます。リグBには、ポーズによってほぼまっすぐになるひじやひざに乗った<strong>リボン</strong>モジュールが4つあります。リボンのジョイントは、その関節に追従する点の重み付き平均なので、関節より大きくは動けません。12月からは同じ差し引きをリボンにも適用しており、説明できずに残る誤差は最大<strong>0.003 cm</strong>です。</p>
+<p>これはリグではなく<strong>評価方法</strong>の変更で、リグBのT1以内のモジュールが27から31になったのはこのためです。生の誤差は説明できない誤差と並べてレポートに残しているので、誰でも確認できます。届く距離のわずかな違いの原因は、Control Rigの32ビット浮動小数点の精度だと考えていますが、これは推測で、測定はしていません。</p>
+<h2 id="a04-s7"><span class="art-h-n">07</span>レポートとこれまでの結果</h2>
+<p>ビルドのたびに、Output Logの最後に<strong>判定行</strong>が出て、HTMLとJSONの詳しいレポートが書き出されます。レポートには、最悪のポーズとそれぞれの最悪の3ジョイント、<strong>プローブで最も大きく崩れるコントローラー</strong>、ほぼまっすぐな手足の生の誤差と説明できない誤差、そして<strong>前回の実行との比較</strong>が載ります。前回比較では各モジュールを「改善」「悪化」「混在」「同じ」で示すので、ある修正が別の場所を壊せばすぐにわかります。リグBでは、634ポーズのチェックが約<strong>2秒</strong>で終わります。</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">テスト用リグA</th><th scope="col">テスト用リグB</th></tr></thead><tbody><tr><th scope="row">組み方</th><td>コンストレイント、手作業でタグ付け</td><td>マトリクスノード、自作ツールキット</td></tr><tr><th scope="row">レストでのキャリブレーション（p95）</th><td>ジョイントの95 %が0.0003 cm以内（以前は0.038 cm、つま先1つが1.01 cm）</td><td>667 → 1.2 → 0.34 → 0.0033 cm（2日間）</td></tr><tr><th scope="row">T1以内のモジュール</th><td>16 / 21 → 21 / 21（10月）</td><td>5 / 31 → 27 / 31（11月）→ 31 / 31（12月）</td></tr><tr><th scope="row">テストポーズ数</th><td>298</td><td>634（最初の保存版）</td></tr></tbody></table></div>
+<p>リグAは10月から21 / 21を保っており、リグBのためにビルダーを変更したあとの11月にも確認しました。リグBは、レストポーズで首と頭が最大176°回ってしまう状態から始まり、キャリブレーションの修正に2日かかりました。最後の4モジュール、つまり第6節のリボンは、同じリグの新しい保存版で、<strong>評価方法の変更</strong>のあとにT1に入りました。</p>
+<h2 id="a04-s8"><span class="art-h-n">08</span>現状の制限</h2>
+<ul><li>結果はすべて、<strong>1体のキャラクター</strong>を2通りにリギングしたものから得ています。予定しているのは、組んだ人の異なる複数のリグにそれぞれ手作業でラベルを付けて試す、もっと広い検証です。これは<strong>計画</strong>で、まだ作っていません。</li><li>ポーズはツールが選びます。チャンネルごとに1段階と、ランダムな組み合わせ12個です。大きな角度、長い動き、実際のアニメーションはここでは扱わず、アニメーションのクリップは別のチェックで確認します（第6回）。</li><li>比べているのはジョイントの<strong>位置と回転</strong>です。スケールは比較していません。</li><li>Mayaと一致していても、アニメーターにとって扱いやすいかどうかはわかりません。<strong>アニメーターによる評価</strong>はまだ行っておらず、MayaとUnrealで同じ編集をして比べる編集テストもまだ実施していません。</li><li>ほぼまっすぐな手足の差し引き分は、手足の幾何モデルに依存します。そのため、生の誤差と並べて報告しています。</li></ul>
+<h2 id="a04-s42">連載の予定</h2>
+<ol><li>リグをFBXで運ぶ</li><li>Control RigでのIK/FK切替</li><li>Unreal標準のスプラインノードで組む背骨</li><li>ポーズチェックでMayaとの一致を測る（本記事）</li><li>スライダーと連動する計算を組み直す</li><li>アニメーターのキーをUnrealに持ち込む</li><li>多数のモジュールで構成されたリグ</li></ol>
+<p class="art-by">---カラット ジャンフランソワ（東京工科大学 メディア学部 研究生）</p></article>

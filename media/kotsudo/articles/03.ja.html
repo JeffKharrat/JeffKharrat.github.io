@@ -1,0 +1,370 @@
+<article class="art" lang="ja"><header class="art-head"><p class="art-series">骨道 研究ノート<span>03</span><span>2026.12</span></p><h1 class="disp">Unreal標準のスプラインノードで組む背骨</h1><p class="art-sub">MayaのスプラインIKの背骨を、骨道はControl Rigでどう組み直し、どこまで一致させているか</p></header><section class="art-lede" aria-label="概要"><p>スプラインIKの背骨は、いくつかのコントローラーと、それが形を決めるカーブ、そしてカーブに沿って並ぶジョイントのチェーンでできています。Control Rigには、そのための部品がそろっています。点の並びからスプラインを作るノードと、スプラインにボーンのチェーンを沿わせるノードです。骨道（Kotsudo）は、背骨をこの<strong>標準ノード</strong>で組み直し、カーブを<strong>Mayaと同じコントローラーとスキンウェイト</strong>で動かします。そして、カーブへのフィットで生じる誤差をビルド時に測ります。</p>
+<ul class="art-points"><li><strong>課題：</strong> 最初のスプラインモジュールは、実はUnrealのスプラインノードを一度も使っておらず、そのことに誰も気づいていませんでした。標準ノードに切り替えると、今度はMayaのスプラインIKとのわずかな違いが、チェーンに沿って積み重なりました。</li><li><strong>方法：</strong> MayaのCVを1つずつ、同じコントローラーと同じウェイトで動く点にします。ストレッチは、Mayaのリグが伸びる場合にだけ有効にします。フィットがレストポーズで生む誤差はビルド後に測り、グラフに書き戻します。マトリクスリグでは、Mayaと同じく弦の長さでジョイントを並べ、短いニュートン法で位置を求めます。</li><li><strong>これまでの測定：</strong> テスト用リグAでは、背骨はすべてのテストポーズでMayaとの差が0.056 cm以内です。リグBでは、計算をMaya上で検証した結果、背骨と首の12ジョイントがMayaと0.0014 cm・0.001°以内で一致し、Unreal上でも2つのスプラインモジュールがポーズチェックのT1基準を満たしています。</li></ul>
+<p>本記事は骨道についての連載の<strong>第3回</strong>です。マニフェストと処理の流れは第1回で、ここで使う数値の元になるポーズチェックは第4回で扱います。</p></section>
+<nav class="art-toc" aria-label="目次"><p>目次</p><ol><li><a href="#a03-s1" data-art-to="a03-s1"><span>01</span>誰も気づかなかった代替処理</a></li><li><a href="#a03-s2" data-art-to="a03-s2"><span>02</span>カーブはMayaのコントローラーに従う</a></li><li><a href="#a03-s3" data-art-to="a03-s3"><span>03</span>ストレッチはMayaが伸びるときだけ</a></li><li><a href="#a03-s4" data-art-to="a03-s4"><span>04</span>0.04 cmずれるフィット</a></li><li><a href="#a03-s5" data-art-to="a03-s5"><span>05</span>マトリクスリグ：弦の長さで並べる</a></li><li><a href="#a03-s6" data-art-to="a03-s6"><span>06</span>Unrealのスプラインとの違い</a></li><li><a href="#a03-s7" data-art-to="a03-s7"><span>07</span>結果</a></li><li><a href="#a03-s8" data-art-to="a03-s8"><span>08</span>現状の制限</a></li></ol></nav>
+<h2 id="a03-s1"><span class="art-h-n">01</span>誰も気づかなかった代替処理</h2>
+<p>2026年7月、スプラインモジュールが<strong>一度もスプラインを作っていなかった</strong>ことがわかりました。モジュールは、標準のControl Rigには存在しないライブラリアセットの中からスプライン関数を探していました。この検索がビルドのたびに失敗し、そのたびに<strong>代替処理</strong>へ切り替わっていたのです。代替処理では、各ボーンの位置を前後2つのコントローラーの位置の補間で決め、回転はレストポーズのまま残します。それでも背骨らしく動いて見えたので、壊れていることに気づけませんでした。</p>
+<p>そこで、SplineIKモジュール（数個のコントローラーで形を決めるカーブに、4つ以上のジョイントを沿わせるモジュール）を、Control Rigの本物のスプラインノード2つで組み直しました。<strong>Spline From Points</strong>は位置の並びからカーブを作り、<strong>Fit Chain on Spline Curve</strong>はそのカーブに沿ってボーンのチェーンを配置します。</p>
+<p>同じ週、1つのリグに複数のモジュールを組み込むテストで、ほかにも<strong>黙って起きる失敗</strong>が見つかりました。2つのモジュールが何の警告もなく同じボーンを取り合う、親モジュールが失敗すると子がワールド原点に取り残される、といったものです。現在はどれも<strong>警告</strong>として表示されます。スプラインの代替処理は、スプラインノードのない環境のために今も残していますが、使われた場合はビルドログにその旨と理由が出ます。第1回で書いた「黙って推測しない」という原則は、ここから生まれました。</p>
+<h2 id="a03-s2"><span class="art-h-n">02</span>カーブはMayaのコントローラーに従う</h2>
+<p>MayaのスプラインIKの背骨は、カーブの<strong>CVをスキニング</strong>し、アニメーターのコントローラーの下にあるいくつかのジョイントで動かす作りが多いです。テスト用リグAでは、4つの背骨ジョイントが沿うカーブが、3つの非表示の補助ジョイントにスキニングされています。補助ジョイントはそれぞれ、骨盤、背骨の中ほど、胸のコントローラーの下にあります。1つのCVは、スキンウェイトに従って、そのうち複数から同時に引っ張られます。</p>
+<p>骨道は、コントローラーそのものと、各CVの位置、そして<strong>すべてのコントローラーに対するウェイト</strong>を書き出します。Unreal側では、各CVについて、影響するコントローラー1つにつき1つの非表示の点を作り、そのコントローラーに追従させます。コントローラーを回転させても点が動くのはこのためです。スプラインの点は、これらの非表示の点をMayaのウェイトで<strong>加重平均</strong>したものです。計算は補間ノードを鎖のようにつないで行います。各補間では、次の点のウェイトを、そこまでのウェイトの合計で割った割合だけ、その点に近づけます。</p>
+<figure class="art-fig" id="a03-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 480" class="kf" role="img" aria-labelledby="a03-fig1-ja-t a03-fig1-ja-d" lang="ja">
+<title id="a03-fig1-ja-t">CVはコントローラーの加重平均</title>
+<desc id="a03-fig1-ja-d">左：背骨を横から見た図。3つの平たいリングのコントローラー pelvis_ctrl、spine_mid_ctrl、chest_ctrl が5つのCVを引き、その間をカーブが通る。spine_01からspine_04の4つのジョイントがカーブに沿って並ぶ。1つのCVを強調し、3つのコントローラーへの線と、説明用のウェイト0.1、0.5、0.4を示す。右：同じCVをControl Rigのノードで表したもの。各コントローラーに非表示の点が1つずつ乗り、T = 0.5 / 0.6 の補間と T = 0.4 / 1.0 の補間を経てスプラインの点になる。結果は 0.1 a + 0.5 b + 0.4 c に等しい。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="18" font-size="12" class="kf-2">横から見た図</text>
+<ellipse cx="190" cy="420" rx="62" ry="11" class="kf-s2"/>
+<ellipse cx="215" cy="262" rx="62" ry="11" class="kf-s2"/>
+<ellipse cx="250" cy="110" rx="62" ry="11" class="kf-s2"/>
+<polyline points="190 420 146 336 215 262 296 188 250 110" class="kf-sl kf-dash"/>
+<polyline points="190 420 187.87 415.84 185.86 411.75 183.98 407.75 182.22 403.81 180.59 399.95 179.08 396.16 177.69 392.44 176.41 388.8 175.24 385.21 174.19 381.7 173.25 378.25 172.42 374.86 171.69 371.54 171.06 368.28 170.54 365.08 170.11 361.94 169.79 358.85 169.56 355.82 169.42 352.85 169.37 349.93 169.41 347.06 169.54 344.24 169.75 341.47 170.05 338.75 170.42 336.08 170.88 333.45 171.41 330.87 172.01 328.33 172.69 325.83 173.44 323.38 174.25 320.96 175.13 318.58 176.08 316.23 177.08 313.92 178.15 311.65 179.27 309.41 180.45 307.2 181.68 305.02 182.96 302.87 184.3 300.74 185.67 298.64 187.1 296.57 188.56 294.52 190.07 292.49 191.62 290.48 193.2 288.5 194.82 286.53 196.46 284.58 198.14 282.64 199.85 280.72 201.58 278.81 203.34 276.91 205.12 275.02 206.92 273.15 208.73 271.28 210.56 269.41 212.41 267.56 214.26 265.7 216.13 263.85 218 262 219.88 260.15 221.76 258.3 223.64 256.44 225.51 254.59 227.39 252.73 229.25 250.86 231.11 248.98 232.95 247.1 234.78 245.21 236.59 243.31 238.38 241.4 240.14 239.47 241.89 237.53 243.6 235.58 245.29 233.61 246.94 231.62 248.56 229.62 250.14 227.59 251.69 225.55 253.19 223.48 254.64 221.39 256.05 219.28 257.41 217.14 258.71 214.98 259.96 212.78 261.16 210.56 262.29 208.31 263.36 206.03 264.37 203.72 265.31 201.38 266.18 199 266.98 196.58 267.71 194.13 268.35 191.64 268.92 189.11 269.41 186.54 269.81 183.94 270.12 181.28 270.35 178.59 270.48 175.85 270.52 173.07 270.46 170.24 270.3 167.36 270.04 164.43 269.68 161.45 269.21 158.42 268.63 155.34 267.94 152.21 267.13 149.02 266.21 145.77 265.16 142.47 264 139.11 262.71 135.69 261.29 132.21 259.75 128.67 258.07 125.07 256.26 121.4 254.31 117.66 252.23 113.87 250 110" class="kf-s2" fill="none"/>
+<path d="M194.8 415.62L179.9 315.88L184.45 416.62" class="kf-s"/>
+<path d="M185.76 309.81L251.83 224.23L177.84 303.07" class="kf-s"/>
+<path d="M261.02 215.1L250.36 116.49L250.64 215.67" class="kf-s"/>
+<circle cx="190" cy="420" r="6.5" class="kf-s"/><ellipse cx="190" cy="420" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="179.27" cy="309.41" r="6.5" class="kf-s"/><ellipse cx="179.27" cy="309.41" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="256.05" cy="219.28" r="6.5" class="kf-s"/><ellipse cx="256.05" cy="219.28" rx="6.5" ry="2.21" class="kf-s2"/>
+<circle cx="250" cy="110" r="4.8" class="kf-s"/><ellipse cx="250" cy="110" rx="4.8" ry="1.63" class="kf-s2"/>
+<line x1="296" y1="188" x2="190" y2="420" class="kf-sa kf-dot"/>
+<line x1="296" y1="188" x2="215" y2="262" class="kf-sa kf-dot"/>
+<line x1="296" y1="188" x2="250" y2="110" class="kf-sa kf-dot"/>
+<circle cx="190" cy="420" r="3.6" class="kf-f2"/>
+<circle cx="146" cy="336" r="3.6" class="kf-f2"/>
+<circle cx="215" cy="262" r="3.6" class="kf-f2"/>
+<circle cx="296" cy="188" r="5.5" class="kf-fa"/>
+<circle cx="250" cy="110" r="3.6" class="kf-f2"/>
+<text x="116" y="424" font-size="12" text-anchor="end">pelvis_ctrl</text>
+<text x="248" y="405" font-size="12" class="kf-a">w = 0.1</text>
+<text x="141" y="266" font-size="12" text-anchor="end">spine_mid_ctrl</text>
+<text x="285" y="266" font-size="12" class="kf-a">w = 0.5</text>
+<text x="176" y="114" font-size="12" text-anchor="end">chest_ctrl</text>
+<text x="308" y="95" font-size="12" class="kf-a">w = 0.4</text>
+<text x="352" y="424" font-size="12" class="kf-2">spine_01</text>
+<line x1="200" y1="420" x2="344" y2="420" class="kf-sl kf-dot"/>
+<text x="352" y="313.41" font-size="12" class="kf-2">spine_02</text>
+<line x1="189.27" y1="309.41" x2="344" y2="309.41" class="kf-sl kf-dot"/>
+<text x="352" y="223.28" font-size="12" class="kf-2">spine_03</text>
+<line x1="266.05" y1="219.28" x2="344" y2="219.28" class="kf-sl kf-dot"/>
+<text x="352" y="114" font-size="12" class="kf-2">spine_04</text>
+<line x1="260" y1="110" x2="344" y2="110" class="kf-sl kf-dot"/>
+<text x="134" y="340" font-size="12" class="kf-2" text-anchor="end">CV 1</text>
+<text x="308" y="180" font-size="12" class="kf-a">CV 3</text>
+<text x="194.22" y="184.21" font-size="12" class="kf-2" text-anchor="end">カーブ</text>
+<line x1="200.22" y1="180.21" x2="264.22" y2="180.21" class="kf-sl"/>
+<text x="0" y="470" font-size="11" class="kf-2">ウェイトは説明用の値</text>
+<line x1="426" y1="0" x2="426" y2="480" class="kf-sl"/>
+<text x="450" y="18" font-size="12" class="kf-2">Control Rig のグラフ（CV 3）</text>
+<rect x="450" y="44" width="186" height="66" rx="5" class="kf-pn"/>
+<rect x="450" y="44" width="186" height="66" rx="5" class="kf-sl"/>
+<line x1="450" y1="68" x2="636" y2="68" class="kf-sl"/>
+<text x="460" y="60.5" font-size="11.5" class="kf-2">Get Transform</text>
+<text x="464" y="88" font-size="11.5" class="kf-2">pelvis_ctrl 上の点</text>
+<text x="622" y="108" font-size="11.5" text-anchor="end">a · w 0.1</text>
+<circle cx="636" cy="104" r="3.2" class="kf-fi"/>
+<rect x="450" y="136" width="186" height="66" rx="5" class="kf-pn"/>
+<rect x="450" y="136" width="186" height="66" rx="5" class="kf-sl"/>
+<line x1="450" y1="160" x2="636" y2="160" class="kf-sl"/>
+<text x="460" y="152.5" font-size="11.5" class="kf-2">Get Transform</text>
+<text x="464" y="180" font-size="11.5" class="kf-2">spine_mid_ctrl 上の点</text>
+<text x="622" y="200" font-size="11.5" text-anchor="end">b · w 0.5</text>
+<circle cx="636" cy="196" r="3.2" class="kf-fi"/>
+<rect x="450" y="228" width="186" height="66" rx="5" class="kf-pn"/>
+<rect x="450" y="228" width="186" height="66" rx="5" class="kf-sl"/>
+<line x1="450" y1="252" x2="636" y2="252" class="kf-sl"/>
+<text x="460" y="244.5" font-size="11.5" class="kf-2">Get Transform</text>
+<text x="464" y="272" font-size="11.5" class="kf-2">chest_ctrl 上の点</text>
+<text x="622" y="292" font-size="11.5" text-anchor="end">c · w 0.4</text>
+<circle cx="636" cy="288" r="3.2" class="kf-fi"/>
+<rect x="686" y="74" width="152" height="106" rx="5" class="kf-pn"/>
+<rect x="686" y="74" width="152" height="106" rx="5" class="kf-sl"/>
+<line x1="686" y1="98" x2="838" y2="98" class="kf-sl"/>
+<text x="696" y="90.5" font-size="11.5" class="kf-2">Interpolate</text>
+<text x="700" y="118" font-size="11.5">A</text>
+<circle cx="686" cy="114" r="3.2" class="kf-fi"/>
+<text x="700" y="138" font-size="11.5">B</text>
+<circle cx="686" cy="134" r="3.2" class="kf-fi"/>
+<text x="700" y="158" font-size="11.5" class="kf-2">T  0.5 / 0.6</text>
+<text x="824" y="178" font-size="11.5" text-anchor="end">Result</text>
+<circle cx="838" cy="174" r="3.2" class="kf-fi"/>
+<rect x="686" y="260" width="152" height="106" rx="5" class="kf-pn"/>
+<rect x="686" y="260" width="152" height="106" rx="5" class="kf-sl"/>
+<line x1="686" y1="284" x2="838" y2="284" class="kf-sl"/>
+<text x="696" y="276.5" font-size="11.5" class="kf-2">Interpolate</text>
+<text x="700" y="304" font-size="11.5">A</text>
+<circle cx="686" cy="300" r="3.2" class="kf-fi"/>
+<text x="700" y="324" font-size="11.5">B</text>
+<circle cx="686" cy="320" r="3.2" class="kf-fi"/>
+<text x="700" y="344" font-size="11.5" class="kf-2">T  0.4 / 1.0</text>
+<text x="824" y="364" font-size="11.5" text-anchor="end">Result</text>
+<circle cx="838" cy="360" r="3.2" class="kf-fi"/>
+<path d="M636 104C661 104 661 114 686 114" class="kf-sa"/>
+<path d="M636 196C661 196 661 134 686 134" class="kf-sa"/>
+<path d="M838 174H848 V246 H672 V300 H686" class="kf-sa"/>
+<path d="M636 288C661 288 661 320 686 320" class="kf-sa"/>
+<path d="M838 360H848 V404" class="kf-sa"/>
+<path d="M848 410L845.06 403L850.94 403Z" class="kf-fa"/>
+<text x="852" y="430" font-size="12" text-anchor="end">Spline From Points · Points[3]</text>
+<text x="852" y="450" font-size="12" class="kf-a" text-anchor="end">= 0.1·a + 0.5·b + 0.4·c</text>
+<text x="450" y="470" font-size="11" class="kf-2">各補間の T = w ÷（そこまでのウェイトの合計）</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpkNDRiZWRmMS1lOTdkLTQ2NjMtOTJhMi01MzUwZDZmYTUzOGQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaI2ZcGSqBeyMMgxPR0Xl8/YAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowN2I0OWUyOS0xNTI0LTRkNzYtYjc5MC1jMmFjZjYwMzZlMWJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoy5Qz631nCJonV95O3YKAzAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggx7qPSDyGFLUfji9sMCOqd7unyVROZ8j7Ny3kSkGkBkukZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaBCK8faXPHLFTzSFxbX9eFEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIDYbujZldAQ4XY62bCT7DER0fkased3NHrQB5pybKhFBZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSfaZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmQ0NGJlZGYxLWU5N2QtNDY2My05MmEyLTUzNTBkNmZhNTM4ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjYwNDJiZGUwLWQ0OTEtNDM0MC05NjVmLTg1OGEzZmE4YTU2Y3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDHuo9IPIYUtR+OL2wwI6p3u6fJVE5nyPs3LeRKQaQGS6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggnKzTCvjPDWTVK+c8JjikzFRGqDNnTK/Sg2EBceNN56+iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg3V6tirezro6Bemh5P49RknyeocF9s4MPhChjWN4GuDV0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQFNx3XeYi7+zs1ITOfyPuphJDnfQOLmmLDFAP/iDpKNP43lHTjkgwFV2w/HQZXmjcB16gkLNu6Li3HshgjTSkbc=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図1</span> CVはコントローラーの加重平均。MayaのCVは1つずつUnrealのスプラインの点になり、同じコントローラーが同じスキンウェイトで動かします。点は補間ノードを鎖状につないで作るので、いくつのコントローラーが影響していても扱えます。</figcaption></figure>
+<p>以前のバージョンでは、各CVで<strong>ウェイトの大きい2つ</strong>の影響しか使っていませんでした。これで影響全体の約31 %が抜け落ち、背骨の曲がり方がMayaと違っていました。現在は、ウェイト0.01以上の影響をすべて使います。</p>
+<p>再構築するコントローラーは、Mayaのものと数も位置も形状も同じです。初期のバージョンでは、各コントローラーをアニメーターのコントローラーではなく補助ジョイントの位置に置いていたため、胸のコントローラーがMayaのピボットから<strong>0.59 cm</strong>離れて描かれていました。現在は、第1回で書いたとおり、アニメーターのコントローラーのピボットに置いています。スプラインの点はコントローラーではなくCVの位置から置くので、カーブは変わりません。</p>
+<h2 id="a03-s3"><span class="art-h-n">03</span>ストレッチはMayaが伸びるときだけ</h2>
+<p>Fit Chain on Spline Curveには、チェーンの並べ方が2つあります。<strong>Front</strong>は各ボーンの長さを保ち、<strong>Stretched</strong>はチェーンをカーブの長さに合わせて伸縮させます。モジュールは当初Stretchedを使っていました。リグAの背骨はMayaでは長さを保つので、Unreal側だけ、胸のコントローラーを5 cm上げると、背骨の一番上のジョイントと両腕まで5 cm持ち上がっていました。</p>
+<p>現在は、書き出しの際にMayaのリグを調べます。伸びるスプラインIKは、curveInfoノードでカーブの弧の長さを測り、その値を何かにつないでいます。その場合にだけマニフェストに<strong><code>stretch_enabled</code></strong>を書き、UnrealもStretchedを使います。既定値は<strong>オフ</strong>です。これはMayaの既定の動きとも同じで、ふつうのスプラインIKはジョイントの長さを保ちます。</p>
+<h2 id="a03-s4"><span class="art-h-n">04</span>0.04 cmずれるフィット</h2>
+<p>Fit Chain on Spline Curveは<strong>近似</strong>です。これには2025年11月の初期のテストで気づいていました。まっすぐでないジョイントチェーンでは、Unrealの基本的なスプラインIKがチェーンを少しずらします。リグAでは、フィットした背骨がレストポーズでバインドポーズから約<strong>0.04 cm</strong>ずれます。</p>
+<p>大した差には見えませんが、腰は背骨の上に乗っています。レストポーズでまっすぐな脚では、腰でのわずか数百分の1 cmの差でも、ひざの曲がり方が変わってしまいます（第2回）。</p>
+<p>骨道は、フィットを厳密にしようとはしません。誤差を<strong>測って</strong>打ち消します。ビルダーは最初のコンパイルのあと、リグをレストポーズで動かし、背骨の各ボーンを読み取って<strong>レストオフセット</strong>（バインドポーズに、解いた結果の逆行列を掛けたもの）を求め、グラフに書き込みます。これで各ボーンは「レストオフセット × 解いた結果」になります。そのあと再コンパイルしてもう一度確かめ、どのボーンも0.001 cm以上動かなくなるまで、最大4回繰り返します。リグAで最も大きかったオフセットは<strong>0.0379 cm</strong>でした。</p>
+<figure class="art-fig" id="a03-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 346" class="kf" role="img" aria-labelledby="a03-fig2-ja-t a03-fig2-ja-d" lang="ja">
+<title id="a03-fig2-ja-t">フィットのレスト誤差をビルド時に測って書き戻す</title>
+<desc id="a03-fig2-ja-d">上：レストポーズでの背骨のジョイント1つを拡大した3つの図。ずれは実際よりずっと大きく描いている。1つ目では、Fit Chain on Spline Curve がジョイントをバインドポーズから約0.04 cmずれた位置に置く。2つ目では、ビルダーが測ったレストオフセットをボーンに掛ける。3つ目では、レストポーズでボーンがバインドポーズにぴったり重なる。下：ビルドの繰り返し。コンパイルし、リグをレストポーズで動かし、背骨の各ボーンのオフセット（バインドポーズ × 解いた結果の逆行列）を測ってグラフに書き込む。どのボーンも0.001 cm以上動かなくなるまで、最大4回繰り返す。リグAで最大のオフセットは0.0379 cm。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0" y="4" width="250" height="196" rx="4" class="kf-pn"/>
+<rect x="0" y="4" width="250" height="196" rx="4" class="kf-sl"/>
+<text x="12" y="24" font-size="12">Fit Chain on Spline Curve</text>
+<text x="12" y="42" font-size="11" class="kf-2">解いた結果は約0.04 cmずれる</text>
+<circle cx="125" cy="146" r="15" class="kf-s2 kf-dash"/><ellipse cx="125" cy="146" rx="15" ry="5.1" class="kf-sl"/>
+<path d="M113 137L125 70L137 137" class="kf-s2 kf-dash"/>
+<path d="M133 128L145 61L157 128" class="kf-s"/>
+<circle cx="145" cy="137" r="15" class="kf-s"/><ellipse cx="145" cy="137" rx="15" ry="5.1" class="kf-s2"/>
+<line x1="125" y1="146" x2="140.35" y2="139.13" class="kf-sa"/><path d="M144 137.5L140.29 141.46L138.58 137.62Z" class="kf-fa"/>
+<text x="102" y="150" font-size="11" class="kf-2" text-anchor="end">バインドポーズ</text>
+<text x="168" y="141" font-size="11" class="kf-2">解いた結果</text>
+<line x1="256" y1="102" x2="304.2" y2="102" class="kf-s2"/><path d="M309 102L303 104.52L303 99.48Z" class="kf-f2"/>
+<rect x="315" y="4" width="250" height="196" rx="4" class="kf-pn"/>
+<rect x="315" y="4" width="250" height="196" rx="4" class="kf-sl"/>
+<text x="327" y="24" font-size="12" class="kf-a">× レストオフセット</text>
+<text x="327" y="42" font-size="11" class="kf-2">ビルド時に測定</text>
+<circle cx="440" cy="146" r="15" class="kf-s2 kf-dash"/><ellipse cx="440" cy="146" rx="15" ry="5.1" class="kf-sl"/>
+<path d="M428 137L440 70L452 137" class="kf-s2 kf-dash"/>
+<path d="M448 128L460 61L472 128" class="kf-s2"/>
+<circle cx="460" cy="137" r="15" class="kf-s2"/><ellipse cx="460" cy="137" rx="15" ry="5.1" class="kf-sl"/>
+<path d="M464 156Q462 180 444 164" class="kf-sa"/>
+<path d="M443 163.5L449.22 165.43L445.98 169.29Z" class="kf-fa"/>
+<text x="450" y="190" font-size="11" class="kf-a" text-anchor="middle">バインド × 逆行列(解いた結果)</text>
+<line x1="571" y1="102" x2="619.2" y2="102" class="kf-s2"/><path d="M624 102L618 104.52L618 99.48Z" class="kf-f2"/>
+<rect x="630" y="4" width="250" height="196" rx="4" class="kf-pn"/>
+<rect x="630" y="4" width="250" height="196" rx="4" class="kf-sl"/>
+<text x="642" y="24" font-size="12">= バインドポーズ</text>
+<text x="642" y="42" font-size="11" class="kf-2">レストポーズで一致</text>
+<circle cx="755" cy="146" r="15" class="kf-s2 kf-dash"/><ellipse cx="755" cy="146" rx="15" ry="5.1" class="kf-sl"/>
+<path d="M743 137L755 70L767 137" class="kf-s2 kf-dash"/>
+<path d="M743 137L755 70L767 137" class="kf-s"/>
+<circle cx="755" cy="146" r="15" class="kf-s"/><ellipse cx="755" cy="146" rx="15" ry="5.1" class="kf-s2"/>
+<text x="778" y="150" font-size="11" class="kf-2">バインドポーズ</text>
+<text x="0" y="220" font-size="11" class="kf-2">ずれは実際より大きく描いている</text>
+<rect x="0" y="262" width="140" height="34" rx="4" class="kf-sl"/>
+<text x="70" y="283.5" font-size="12" text-anchor="middle">コンパイル</text>
+<line x1="144" y1="279" x2="165.2" y2="279" class="kf-s2"/><path d="M170 279L164 281.52L164 276.48Z" class="kf-f2"/>
+<rect x="174" y="262" width="140" height="34" rx="4" class="kf-sl"/>
+<text x="244" y="283.5" font-size="12" text-anchor="middle">レストで実行</text>
+<line x1="318" y1="279" x2="339.2" y2="279" class="kf-s2"/><path d="M344 279L338 281.52L338 276.48Z" class="kf-f2"/>
+<rect x="348" y="262" width="140" height="34" rx="4" class="kf-sl"/>
+<text x="418" y="283.5" font-size="12" text-anchor="middle">各ボーンを測定</text>
+<line x1="492" y1="279" x2="513.2" y2="279" class="kf-s2"/><path d="M518 279L512 281.52L512 276.48Z" class="kf-f2"/>
+<rect x="522" y="262" width="140" height="34" rx="4" class="kf-sl"/>
+<text x="592" y="283.5" font-size="12" text-anchor="middle">グラフに書き込み</text>
+<path d="M592 298V318 H70 V305" class="kf-s2"/>
+<path d="M70 299L72.52 305L67.48 305Z" class="kf-f2"/>
+<text x="84" y="336" font-size="11" class="kf-2">どのボーンも0.001 cm以上動かなくなるまで繰り返す（最大4回）</text>
+<text x="688" y="274" font-size="11" class="kf-2">リグAで最大のオフセット</text>
+<text x="688" y="294" font-size="14" class="kf-a">0.0379 cm</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToyYWNjNmM2MS1kZWM2LTRkZmMtOWMwYy0wMDQ2YzJkZWE0ODgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBn7EXvH2zqT5tvQzzxbhxYAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowMzUzMzMyZS1mYTZmLTQxZjMtYTA4Ny1hN2NlY2NiMzczMjRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoqZa/NqaQy7O5P70HqiCPHgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggHsbYqhygJZ9Y5n17HEnjx1zot23j6n1D62+3q5C78pCkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaF/qt4UwNHRE7qdjQAoiQZEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBHjAjAI3yqOFJZIYZ5CIvhxFGnwgN7NfJpGVNm9PN4kZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRmdZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjJhY2M2YzYxLWRlYzYtNGRmYy05YzBjLTAwNDZjMmRlYTQ4OC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjQwODFiZDQ1LTYwOWYtNDg1Ny05MTA3LTBjMTNmYzIzMmNkOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAextiqHKAln1jmfXscSePHXOi3bePqfUPrb7erkLvykKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggXclNp3Oo+WWPNcCs2R4L2xflTFoRe04oOXJ2d4xg7uKiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg4p14Hm1F967Bga4NhfmCtExJwUm1boUKWNMpFjXCufR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQHJkdiCJ/Cb3nbluEYtHXqrXKPuwFn+cv2pXxqNU3V7U/yL786o6FR/VI2oHpvCJdGdCosftKzmT7fS3jIb+/dE=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図2</span> フィットのレスト誤差を測って書き戻す。Fit Chain on Spline Curveは、バインドポーズから数百分の1 cmずれた位置に収まります。ビルダーはコンパイル後にレストポーズでそのずれを測り、グラフに書き込みます。何も動かなくなるまで、これを繰り返します。</figcaption></figure>
+<p>オフセットは一定なので、背骨の動き方は変えずに、レストポーズでの誤差だけを取り除けます。残るのは、動かしたときのフィットの近似誤差です。テストポーズ全体で最も大きい誤差は、背骨のコントローラーを回したときのspine_03で<strong>0.056 cm</strong>で、T1の基準である0.1 cmに収まっています。</p>
+<h2 id="a03-s5"><span class="art-h-n">05</span>マトリクスリグ：弦の長さで並べる</h2>
+<p>自作のツールキットで組んだマトリクスリグ、リグBでは、背骨と首の作りが違います。ジョイントは非表示の<strong>リボン</strong>に乗っていて、そのCVの7つの列がIKコントローラーに追従します。そしてリボンの中心線に沿って、非表示のスプラインIKがジョイントの間隔を決めています。骨道はこのセットアップをツールキットの記述から読み取り、Fit Chainを使わずに組み直します。</p>
+<p>Mayaのリグを測ってみると、ジョイントの並べ方がわかりました。各ジョイントは、1つ前のジョイントから<strong>弦の長さ</strong>で決まる位置にあります。つまり、2つのジョイントを結ぶ直線の長さが、ボーンのレスト時の長さ（にツールキットのストレッチ用スライダーに従う係数を掛けたもの）と等しくなります。カーブに沿って測った長さではありません。首の3番目のジョイントでは、この2つの差が2 cmになります。</p>
+<p>Unreal側では、列の中心を通るControl Rigのスプラインを、B-splineモードで同じクランプされたノットを使って作ります。これがリボンの中心線になります。骨道は各ジョイントについて、カーブ上のレスト時のパラメーターUから始め、<strong>ニュートン法を3回</strong>繰り返します。1つ前のジョイントまでの弦の長さを測り、目標の長さと比べ、その差をその場所での傾きで割った分だけUを動かします。ジョイントの向きはカーブの接線から、ロールはリボンの端を通る2本目のスプラインから求めます。</p>
+<figure class="art-fig" id="a03-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 350" class="kf" role="img" aria-labelledby="a03-fig3-ja-t a03-fig3-ja-d" lang="ja">
+<title id="a03-fig3-ja-t">カーブに沿って弦の長さで並べる</title>
+<desc id="a03-fig3-ja-d">曲がったカーブと、neck_01からneck_03の3つのジョイント。各ジョイントは、1つ前のジョイントを中心に目標の長さを半径とする円がカーブと交わる位置にある。つまり直線距離（弦）が目標の長さに等しい。白抜きの点は、同じ長さをカーブに沿って測った場合のneck_03の位置で、手前で止まる（差は拡大して描いている）。u0からu3の目盛りは、レスト時のUから交点へ近づく3回のニュートン法の段階を示す。右は計算の手順で、弦の長さを測り、Uを0.01ずらして傾きを測り、差を傾きで割った分だけUを動かす。これを3回繰り返す。目標の長さはレスト時のボーンの長さ × ストレッチ係数。Mayaで測ると、首の3番目のジョイントで弧の長さと弦の長さの差は2 cm。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<polyline points="60 316 62.36 315.99 64.71 315.96 67.07 315.91 69.42 315.84 71.78 315.74 74.13 315.63 76.48 315.5 78.83 315.34 81.18 315.17 83.53 314.97 85.88 314.76 88.22 314.52 90.56 314.26 92.9 313.99 95.24 313.69 97.58 313.37 99.91 313.03 102.24 312.68 104.56 312.3 106.89 311.9 109.2 311.48 111.52 311.04 113.83 310.58 116.14 310.1 118.44 309.6 120.74 309.08 123.03 308.54 125.32 307.98 127.6 307.4 129.88 306.8 132.15 306.18 134.42 305.54 136.68 304.88 138.94 304.2 141.19 303.5 143.43 302.79 145.67 302.05 147.9 301.29 150.13 300.51 152.35 299.72 154.56 298.9 156.76 298.07 158.96 297.21 161.14 296.34 163.32 295.45 165.5 294.54 167.66 293.61 169.82 292.66 171.97 291.69 174.11 290.7 176.24 289.7 178.36 288.67 180.47 287.63 182.58 286.57 184.67 285.49 186.76 284.4 188.83 283.28 190.9 282.15 192.95 281 195 279.83 197.04 278.64 199.06 277.44 201.07 276.21 203.08 274.97 205.07 273.72 207.05 272.44 209.02 271.15 210.98 269.84 212.93 268.51 214.87 267.17 216.79 265.81 218.7 264.43 220.6 263.04 222.49 261.63 224.37 260.21 226.23 258.76 228.08 257.3 229.92 255.83 231.74 254.34 233.55 252.83 235.35 251.31 237.14 249.77 238.91 248.22 240.67 246.65 242.41 245.06 244.14 243.47 245.86 241.85 247.56 240.22 249.25 238.58 250.92 236.92 252.58 235.25 254.22 233.56 255.85 231.86 257.47 230.14 259.06 228.41 260.65 226.67 262.22 224.91 263.77 223.14 265.31 221.35 266.83 219.55 268.34 217.74 269.83 215.92 271.3 214.08 272.76 212.23 274.21 210.37 275.63 208.49 277.04 206.6 278.43 204.7 279.81 202.79 281.17 200.87 282.51 198.93 283.84 196.98 285.15 195.02 286.44 193.05 287.72 191.07 288.97 189.08 290.21 187.07 291.44 185.06 292.64 183.04 293.83 181 295 178.95 296.15 176.9 297.28 174.83 298.4 172.76 299.49 170.67 300.57 168.58 301.63 166.47 302.67 164.36 303.7 162.24 304.7 160.11 305.69 157.97 306.66 155.82 307.61 153.66 308.54 151.5 309.45 149.32 310.34 147.14 311.21 144.96 312.07 142.76 312.9 140.56 313.72 138.35 314.51 136.13 315.29 133.9 316.05 131.67 316.79 129.43 317.5 127.19 318.2 124.94 318.88 122.68 319.54 120.42 320.18 118.15 320.8 115.88 321.4 113.6 321.98 111.32 322.54 109.03 323.08 106.74 323.6 104.44 324.1 102.14 324.58 99.83 325.04 97.52 325.48 95.2 325.9 92.89 326.3 90.56 326.68 88.24 327.03 85.91 327.37 83.58 327.69 81.24 327.99 78.9 328.26 76.56 328.52 74.22 328.76 71.88 328.97 69.53 329.17 67.18 329.34 64.83 329.5 62.48 329.63 60.13 329.74 57.78 329.84 55.42 329.91 53.07 329.96 50.71 329.99 48.36 330 46 329.99 43.64 329.96 41.29 329.91 38.93 329.84 36.58" class="kf-s2" fill="none"/>
+<polyline points="224.67 100.76 230.41 101.12 236.15 101.69 241.85 102.45 247.53 103.41 253.17 104.57 258.77 105.93 264.32 107.48 269.81 109.22 275.23 111.16 280.58 113.28 285.86 115.59 291.05 118.08 296.16 120.75 301.16 123.6 306.07 126.62 310.86 129.81 315.54 133.16 320.11 136.68 324.54 140.35 328.85 144.18 333.02 148.15 337.04 152.27 340.93 156.52 344.66 160.91 348.23 165.42 351.65 170.06 354.9 174.81 357.98 179.68 360.89 184.65 363.63 189.71 366.19 194.87 368.57 200.12 370.76 205.45 372.76 210.85" class="kf-sl kf-dash" fill="none"/>
+<circle cx="291.6" cy="184.79" r="7" class="kf-s2 kf-dash"/>
+<path d="M65.71 320.05L210.44 267.72L62.29 309.38" class="kf-s"/>
+<path d="M224.11 265.55L311.37 138.78L215.12 258.87" class="kf-s"/>
+<circle cx="60" cy="316" r="7" class="kf-s"/><ellipse cx="60" cy="316" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="217.11" cy="265.58" r="7" class="kf-s"/><ellipse cx="217.11" cy="265.58" rx="7" ry="2.38" class="kf-s2"/>
+<circle cx="315.54" cy="133.16" r="7" class="kf-s"/><ellipse cx="315.54" cy="133.16" rx="7" ry="2.38" class="kf-s2"/>
+<line x1="217.11" y1="265.58" x2="315.54" y2="133.16" class="kf-sa kf-dash"/>
+<text x="283.98" y="218.5" font-size="12" class="kf-a">弦 = 目標の長さ</text>
+<line x1="323.63" y1="72.93" x2="333.58" y2="73.95" class="kf-s2"/>
+<text x="342.53" y="78.87" font-size="11" class="kf-2">u0 = レスト時のU</text>
+<line x1="319.37" y1="100.34" x2="329.16" y2="102.39" class="kf-s2"/>
+<text x="337.96" y="108.24" font-size="11" class="kf-2">u1</text>
+<line x1="315.69" y1="115.63" x2="325.34" y2="118.26" class="kf-s2"/>
+<text x="334.02" y="124.62" font-size="11" class="kf-2">u2</text>
+<text x="330.69" y="146.33" font-size="12">neck_03  (u3)</text>
+<text x="60" y="342" font-size="12" text-anchor="middle">neck_01</text>
+<text x="225.26" y="290.97" font-size="12">neck_02</text>
+<path d="M285.6 178.79L251.6 140.79H243.6" class="kf-s2"/>
+<text x="239.6" y="144.79" font-size="11" class="kf-2" text-anchor="end">カーブに沿って同じ長さ</text>
+<text x="239.6" y="160.79" font-size="11" class="kf-2" text-anchor="end">（差は拡大して描画）</text>
+<line x1="540" y1="0" x2="540" y2="350" class="kf-sl"/>
+<text x="560" y="30" font-size="12" class="kf-2">各ジョイントで、レスト時のUから始めて</text>
+<text x="560" y="62" font-size="12" class="kf-a">1</text>
+<text x="578" y="62" font-size="12">弦 = P(u) と前のジョイントの距離</text>
+<text x="560" y="92" font-size="12" class="kf-a">2</text>
+<text x="578" y="92" font-size="12">傾き = 弦(u + 0.01) − 弦(u)</text>
+<text x="560" y="122" font-size="12" class="kf-a">3</text>
+<text x="578" y="122" font-size="12">u = u − (弦 − 目標) / 傾き × 0.01</text>
+<text x="578" y="152" font-size="12" class="kf-2">これを3回</text>
+<line x1="560" y1="182" x2="880" y2="182" class="kf-sl"/>
+<text x="560" y="210" font-size="12">目標 = レスト時のボーン長 × ストレッチ</text>
+<text x="560" y="300" font-size="12" class="kf-2">弧 ≠ 弦。首の3番目のジョイントで</text>
+<text x="560" y="320" font-size="12" class="kf-2">2 cmの差（Mayaで測定）</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4NzEwMWNjMy0wYzMwLTQwODYtYmYyOS00OGQ5NDRjMmU5OGYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaEihcqvjjLlH+2B0rZzBIkEAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo4NGJmNGU5NC1kMDE2LTRkYzktYmM5YS0yOGFiYmM5ZGIxYmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoNt39MzOAeWuxwgUAaqxgPAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggerms8ODrmrUugTx5mbWKgy0Q+gfkK4a7n5v/29XsBOakZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaILkUUjUQ3AAoE+Vlb/nz74AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIPkLAyemVeIdj99KnU0+Cz3KhFnNXxMofDyMZfre4EgxZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GR+WZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjg3MTAxY2MzLTBjMzAtNDA4Ni1iZjI5LTQ4ZDk0NGMyZTk4Zi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmRlN2QzZmMyLWZjMmItNDg0MC1iMDkxLTJlN2ExNWIwZDdjN3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB6uazw4OuatS6BPHmZtYqDLRD6B+Qrhrufm//b1ewE5qJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggF1iYNW60bin/j76dbA2RB7XoYWSItDBmDuVWvbpo+TKiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggD0Y/yeLE/4pj/FDM6VnZ3zCbWvz3oxsxnzQ0nXH+G250Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQJKGoUyTF9Wd+h2pGNWSIZ6ODsFy1k8t7shBWub5jpTI+dxKE/NohDwJLN3+DOHWhjDgheNRKDEbZQHCtdd396M=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図3</span> 弦の長さで並べる。MayaのスプラインIKは、各ジョイントを、カーブに沿った距離ではなく1つ前のジョイントからの直線距離で配置します。骨道は、カーブ上のレスト位置から始めて、ニュートン法3回で同じ点を求めます。</figcaption></figure>
+<p>同じ計算をMaya上でMaya自身のジョイントと比べるテストでは、背骨と首の12ジョイントが、ストレッチ1と0のどちらでも<strong>0.0014 cm・0.001°</strong>以内で一致しています。</p>
+<h2 id="a03-s6"><span class="art-h-n">06</span>Unrealのスプラインとの違い</h2>
+<p>計算はMaya上では正しかったのですが、Unrealですべてのモジュールが組み上がるようになった時点で、レストポーズの首と頭が最大176°回っていました。その原因と、そのあとに残った小さな誤差は、次の4つの発見で説明できます。</p>
+<ul><li><strong>長さを測るノードの取り違え。</strong> 骨道はUnrealのノードを名前で探します。「スプラインの長さ」を探す処理が名前をアルファベット順に調べていたため、<strong>Get Length</strong>より先に<strong>Get Length At Param</strong>を見つけていました。後者はUまでの長さを返し、Uの既定値は0です。そのためカーブの長さが0と読まれ、弦の長さの目標もすべて0になっていました。現在は、正しいノードを正確な名前で指定しています。</li><li><strong>座標系の違うオフセット。</strong> ツールキットは各列のオフセットを、Mayaのコントローラー自身の軸で測っています。一方、骨道はUnrealのコントローラーをボーンの向きに合わせて作ります。各オフセットを作ったコントローラーの座標系で表し直すと、12個のスプラインの点が、Mayaのリボンがジョイントを保持している位置と<strong>0.0 cm</strong>で一致しました。それまでは最大38 cmずれていました。</li><li><strong>サンプル数。</strong> Control Rigはスプラインを、サンプル点を直線でつないだものとして評価します。骨道はセグメントあたり<strong>128サンプル</strong>（以前は32）を使い、レスト時の長さもUnrealと同じサンプリングで測ります。これでレストポーズでの伸び率はちょうど1になります。また、Control Rigの接線は1サンプル分の線分から求めるため、曲げた背骨で最大0.2°ずれていました。骨道はカーブ上の2次の差分で接線を求めています。</li><li><strong>カーブの端。</strong> Control RigはUを<strong>[1e-4, 1 − 1e-4]</strong>の範囲に写すため、カーブが両端で<strong>0.076 cm</strong>手前で止まります。骨道はUをMayaのカーブと同じ意味になるように写し直し、両端のジョイントはカーブの端点そのものに置きます。それでも残る一定の差は、第4節のレストオフセットの書き戻しで打ち消します。</li></ul>
+<figure class="art-fig" id="a03-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" class="kf" role="img" aria-labelledby="a03-fig4-ja-t a03-fig4-ja-d" lang="ja">
+<title id="a03-fig4-ja-t">Control Rigのスプラインが止まる位置と、Uの写し直し</title>
+<desc id="a03-fig4-ja-d">左：2本のUの目盛り。指定するUは0から1まで。Control Rigはそれを1e-4から1 − 1e-4の範囲で評価するので、カーブの両端には届かない（余白は大きく描いている）。その下は、骨道が渡す (u − 1e-4) / (1 − 2 × 1e-4) で、これでuがMayaのカーブと同じ意味になる。右：カーブの端の拡大図。Control Rigのカーブは端点の0.076 cm手前で止まる。最後のジョイントは端点そのものに置き、残る一定の差は、背骨のレストオフセットと同じくビルド時にリグへ書き込む。</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="26" font-size="12">指定するU</text>
+<line x1="24" y1="40" x2="396" y2="40" class="kf-s2"/>
+<line x1="24" y1="35" x2="24" y2="45" class="kf-s2"/>
+<text x="24" y="61" font-size="11" class="kf-2" text-anchor="middle">0</text>
+<line x1="210" y1="35" x2="210" y2="45" class="kf-s2"/>
+<text x="210" y="61" font-size="11" class="kf-2" text-anchor="middle">0.5</text>
+<line x1="396" y1="35" x2="396" y2="45" class="kf-s2"/>
+<text x="396" y="61" font-size="11" class="kf-2" text-anchor="middle">1</text>
+<text x="0" y="118" font-size="12">Control Rig が評価するU</text>
+<line x1="24" y1="132" x2="396" y2="132" class="kf-sl kf-dot"/>
+<line x1="54" y1="132" x2="366" y2="132" class="kf-s2"/>
+<line x1="54" y1="127" x2="54" y2="137" class="kf-s2"/>
+<text x="54" y="153" font-size="11" class="kf-2" text-anchor="middle">1e-4</text>
+<line x1="210" y1="127" x2="210" y2="137" class="kf-s2"/>
+<text x="210" y="153" font-size="11" class="kf-2" text-anchor="middle">0.5</text>
+<line x1="366" y1="127" x2="366" y2="137" class="kf-s2"/>
+<text x="366" y="153" font-size="11" class="kf-2" text-anchor="middle">1 − 1e-4</text>
+<line x1="24" y1="66" x2="54" y2="110" class="kf-sl kf-dash"/>
+<line x1="210" y1="66" x2="210" y2="110" class="kf-sl kf-dash"/>
+<line x1="396" y1="66" x2="366" y2="110" class="kf-sl kf-dash"/>
+<line x1="24" y1="132" x2="54" y2="132" class="kf-sa"/>
+<line x1="366" y1="132" x2="396" y2="132" class="kf-sa"/>
+<text x="396" y="172" font-size="11" class="kf-2" text-anchor="end">余白は拡大して描画</text>
+<text x="0" y="234" font-size="12" class="kf-2">骨道が渡す値</text>
+<text x="0" y="256" font-size="13" class="kf-a">u' = (u − 1e-4) / (1 − 2 × 1e-4)</text>
+<line x1="428" y1="0" x2="428" y2="320" class="kf-sl"/>
+<text x="452" y="26" font-size="12" class="kf-2">カーブの端（拡大）</text>
+<polyline points="462 90 465.38 91.26 468.76 92.51 472.14 93.77 475.52 95.02 478.9 96.28 482.28 97.53 485.66 98.78 489.04 100.03 492.42 101.27 495.8 102.51 499.18 103.75 502.56 104.99 505.94 106.22 509.32 107.45 512.7 108.68 516.08 109.9 519.46 111.11 522.84 112.32 526.22 113.52 529.6 114.72 532.98 115.91 536.36 117.1 539.74 118.28 543.12 119.45 546.5 120.61 549.88 121.77 553.26 122.92 556.64 124.06 560.02 125.2 563.4 126.32 566.78 127.43 570.16 128.54 573.54 129.64 576.92 130.72 580.3 131.8 583.68 132.87 587.06 133.92 590.44 134.97 593.82 136 597.2 137.02 600.58 138.03 603.96 139.03 607.34 140.02 610.72 140.99 614.1 141.96 617.48 142.9 620.86 143.84 624.24 144.76 627.62 145.67 631 146.57 634.38 147.45 637.76 148.32 641.14 149.17 644.52 150.01 647.9 150.83 651.28 151.64 654.66 152.43 658.04 153.21 661.42 153.97 664.8 154.72 668.18 155.45 671.56 156.17 674.94 156.86 678.32 157.55 681.7 158.21 685.08 158.86 688.46 159.49 691.84 160.1 695.22 160.7 698.6 161.28 701.98 161.84 705.36 162.39 708.74 162.91 712.12 163.42 715.5 163.91 718.88 164.38 722.26 164.84 725.64 165.27 729.02 165.69 732.4 166.08 735.78 166.46 739.16 166.82 742.54 167.16 745.92 167.49" class="kf-s" fill="none"/>
+<polyline points="745.92 167.49 749.3 167.79 752.68 168.07 756.06 168.34 759.44 168.58 762.82 168.81 766.2 169.02 769.58 169.2 772.96 169.37 776.34 169.52 779.72 169.64 783.1 169.75 786.48 169.84 789.86 169.91 793.24 169.96 796.62 169.99 800 170" class="kf-sl kf-dash" fill="none"/>
+<circle cx="745.92" cy="167.49" r="4" class="kf-fi"/>
+<circle cx="800" cy="170" r="7.5" class="kf-sa"/>
+<circle cx="800" cy="170" r="2.4" class="kf-fa"/>
+<path d="M745.92 159.49V141.49 H800 V160" class="kf-sa"/>
+<text x="772.96" y="133.49" font-size="12" class="kf-a" text-anchor="middle">0.076 cm</text>
+<line x1="745.92" y1="173.49" x2="745.92" y2="185.49" class="kf-s2"/>
+<text x="749.92" y="199.49" font-size="11" class="kf-2" text-anchor="end">Control Rig はここで止まる</text>
+<line x1="800" y1="180" x2="800" y2="188" class="kf-s2"/>
+<text x="800" y="202" font-size="11" class="kf-2" text-anchor="middle">端点</text>
+<text x="800" y="218" font-size="11" class="kf-a" text-anchor="middle">= 最後のジョイント</text>
+<text x="452" y="252" font-size="12" class="kf-a">1</text>
+<text x="470" y="252" font-size="12">UをMayaと同じ意味に写し直す</text>
+<text x="452" y="274" font-size="12" class="kf-a">2</text>
+<text x="470" y="274" font-size="12">両端のジョイントは端点そのものに置く</text>
+<text x="452" y="296" font-size="12" class="kf-a">3</text>
+<text x="470" y="296" font-size="12">残る一定の差はビルド時に書き込む</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3Y2M3ODdmOC01NGIwLTQyYjUtYTViMS03ZjQ5YTEzZDFjNjAAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaHk4X4E6JN+BpgWb3XGJEmwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpjZDhkMTE1Yi1iZmY1LTRiMDYtYWRjYS1hMzUyNGE5ZjMyMjBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNonFsBl9hru2Tcn/dzai8pXQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggSQ7NvFgV0a3/aj6JsUScGy+6jI7jBMzIrJ46tpAWDhakZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaA7GAB+1h9JakWejNAmSXqwAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIN4LuU3YP1B1Siw0OWrF36FkiPrIHobFCNuv4e8iHvHLZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRoEZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdjYzc4N2Y4LTU0YjAtNDJiNS1hNWIxLTdmNDlhMTNkMWM2MC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmE5NWY1NTJiLTU5MmQtNGFkZS1hYjFkLTI2YzlhYTk5ZjE2NnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBJDs28WBXRrf9qPomxRJwbL7qMjuMEzMisnjq2kBYOFqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg5PDxcFtC/PMja2A9CGCgaTxidusSufU+TpZDJ3DhXVaiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggqLfbVkxdn1ilsehOR7/9Mj4CQiy4Kjri1Vl3EWH9aXx0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQB0QyR7KxiRiQtNQNMLx8xGp4Nbr+9ZGb931cCnXmIxj/JPbocUabfzCYt7ZpDy1O/XBmDClf0tA9mH4cw7seT4=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">図4</span> Control Rigのスプラインが止まる位置。Control RigはUを1e-4から1 − 1e-4の範囲で評価するので、カーブは両端で0.076 cm手前で終わります。骨道はUを写し直し、両端のジョイントを端点そのものに置き、残る一定の差を書き戻します。</figcaption></figure>
+<h2 id="a03-s7"><span class="art-h-n">07</span>結果</h2>
+<p>2つのテスト用リグは、同じキャラクターを2通りの方法でリギングしたものです（第1回の第7節）。</p>
+<div class="art-tbl"><table><thead><tr><th scope="col"></th><th scope="col">リグA</th><th scope="col">リグB</th></tr></thead><tbody><tr><th scope="row">Mayaでの背骨</th><td>スプラインIK、カーブを3つのコントローラーで動かす</td><td>リボン上のスプラインIK（背骨と首）</td></tr><tr><th scope="row">再構築の方法</th><td>Spline From Points + Fit Chain</td><td>Spline From Points + 弦の長さによる配置</td></tr><tr><th scope="row">スプライン上のジョイント</th><td>4</td><td>12</td></tr><tr><th scope="row">テストポーズ数</th><td>298</td><td>600超</td></tr><tr><th scope="row">T1以内</th><td>はい（最大0.056 cm）</td><td>はい（2モジュールとも）</td></tr></tbody></table></div>
+<p>レストオフセットの書き戻しはリグBでも行います。首は胸に追従しており、胸が正しくなって初めて首も正しくなるので、リグBでは<strong>3回</strong>の繰り返しが必要でした。これにより、リグBのすべてのジョイントがレストポーズでMayaとの差0.0057 cm以内に収まっています。</p>
+<h2 id="a03-s8"><span class="art-h-n">08</span>現状の制限</h2>
+<ul><li>背骨に沿ってロールを分配する<strong>スプラインのツイスト</strong>は、まだ再構築できません。</li><li>スプラインが伸びたときにボーンの体積を保つように太さを変える<strong>スクワッシュ</strong>は、SplineIKモジュールに実装していますが、既定ではオフで、<strong>一度も測定していません</strong>。ポーズチェックが比べるのは位置と回転で、スケールは比べていません。</li><li>リグBでツールキットが持つ<strong>volume</strong>の設定（映像用のジョイントのスケール）は、再構築していません。</li><li>チェーンがカーブより長いとき、MayaのスプラインIKは端を越えてまっすぐ伸びますが、この動きは再現していません。最後のジョイントはカーブの端で止まります。</li><li>NURBSサーフェスで組んだ背骨は、ツールキットの記述から読む場合にだけ再構築できます。手作業で組んだものには対応していません。</li><li>Control Rigに弦の長さで配置するノードがないため、この処理だけでノードが約<strong>1,000個</strong>になります。共有の関数にまとめるのが次の作業で、まだ行っていません。</li><li>結果はすべて<strong>1体のキャラクター</strong>から得たものです。</li></ul>
+<h2 id="a03-s39">連載の予定</h2>
+<ol><li>リグをFBXで運ぶ</li><li>Control RigでのIK/FK切替</li><li>Unreal標準のスプラインノードで組む背骨（本記事）</li><li>ポーズチェックでMayaとの一致を測る</li><li>スライダーと連動する計算を組み直す</li><li>アニメーターのキーをUnrealに持ち込む</li><li>多数のモジュールで構成されたリグ</li></ol>
+<p class="art-by">---カラット ジャンフランソワ（東京工科大学 メディア学部 研究生）</p></article>

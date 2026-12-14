@@ -1,0 +1,449 @@
+<article class="art" lang="en"><header class="art-head"><p class="art-series">Kotsudo research notes<span>05</span><span>2026.12</span></p><h1 class="disp">From slider to target</h1><p class="art-sub">How Kotsudo rebuilds the maths between a slider and what it moves</p></header><section class="art-lede" aria-label="Summary"><p>Much of a rig is small arithmetic: a face slider sets a blendshape weight, an enum chooses what a hand follows, a slider turns a group above a control. In Maya these are networks of utility nodes, and every rigger wires them differently. Kotsudo reads each network as a <strong>short list of maths steps</strong>, from the slider to the value it drives, and Unreal rebuilds that list with Control Rig's <strong>float nodes</strong>. One reader serves blendshapes, space switches and driven offset groups.</p>
+<ul class="art-points"><li><strong>The problem.</strong> An FBX drops every utility node, and recognising node setups one by one only works on rigs wired the way the tool expects.</li><li><strong>The approach.</strong> Walk back from each driven value to its slider and write the maths down. Where Maya's result cannot be computed reliably, such as the offset of each space, measure it in Maya instead.</li><li><strong>Measured so far.</strong> On 12 kinds of wiring, the written maths gives Maya's values within 0.0001, and rebuilt driven groups match Maya's world matrices within 0.0001 cm and 0.0001°. On test rig B, 4 of 4 blendshapes match within 0.001, and its 37 space switches and 20 driven groups run in a rig that passes the pose check.</li></ul>
+<p>This <strong>fifth article</strong> of the series covers the maths between controls and what they drive. The manifest that carries it is described in article 1, and the pose check that measures it in article 4.</p></section>
+<nav class="art-toc" aria-label="Contents"><p>Contents</p><ol><li><a href="#a05-s1" data-art-to="a05-s1"><span>01</span>One walker for every slider</a></li><li><a href="#a05-s2" data-art-to="a05-s2"><span>02</span>One unit rule</a></li><li><a href="#a05-s3" data-art-to="a05-s3"><span>03</span>Blendshapes</a></li><li><a href="#a05-s4" data-art-to="a05-s4"><span>04</span>Space switches: measure each space</a></li><li><a href="#a05-s5" data-art-to="a05-s5"><span>05</span>Offset groups: classified by what drives them</a></li><li><a href="#a05-s6" data-art-to="a05-s6"><span>06</span>Bones driven by constraints</a></li><li><a href="#a05-s7" data-art-to="a05-s7"><span>07</span>Limits</a></li></ol></nav>
+<h2 id="a05-s1"><span class="art-h-n">01</span>One walker for every slider</h2>
+<p>Kotsudo's <strong>walker</strong> starts at a driven value (a blendshape weight, a constraint weight, a group's rotate channel) and follows the connections <strong>upstream</strong> until it reaches an attribute on a control. Each utility node it passes becomes one step in a list, applied in order to the slider's value: multiply, divide, power, add, reverse (1 − x), clamp, remap, a <strong>driven-key curve</strong> (its list of keys) or a <strong>comparison</strong> (a condition node becomes "1 if the value is 2, else 0").</p>
+<figure class="art-fig" id="a05-fig1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 378" class="kf" role="img" aria-labelledby="a05-fig1-en-t a05-fig1-en-d" lang="en">
+<title id="a05-fig1-en-t">From a Maya driver network to Control Rig float nodes</title>
+<desc id="a05-fig1-en-d">Top, a Maya node network: the smile slider on face_ctrl goes through multiplyDivide1 (times 0.1) and reverse1 into the smile weight of blendShape1. Middle, the list of operations Kotsudo writes while walking back from the weight to the slider: multiply by 0.1, then reverse. Bottom, the Control Rig nodes built from that list: Get Float Channel, Multiply, Subtract from 1, Set Curve Value on the smile curve. With the slider at 4, every row gives 0.4 after the first step and 0.6 at the end.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="13" font-size="12">Maya: node editor</text>
+<text x="880" y="13" font-size="11" class="kf-2" text-anchor="end">slider = 4</text>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="48.5" x2="175.5" y2="48.5" class="kf-sl"/>
+<text x="10" y="42" font-size="12">face_ctrl</text>
+<text x="10" y="63" font-size="11" class="kf-2">smile</text>
+<text x="166" y="63" font-size="11" text-anchor="end">4.0</text>
+<text x="10" y="80" font-size="11" class="kf-2">slider 0-10</text>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="48.5" x2="409.5" y2="48.5" class="kf-sl"/>
+<text x="244" y="42" font-size="12">multiplyDivide1</text>
+<text x="244" y="63" font-size="11" class="kf-2">operation</text>
+<text x="400" y="63" font-size="11" text-anchor="end">Multiply</text>
+<text x="244" y="80" font-size="11" class="kf-2">input2X</text>
+<text x="400" y="80" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="48.5" x2="643.5" y2="48.5" class="kf-sl"/>
+<text x="478" y="42" font-size="12">reverse1</text>
+<text x="478" y="63" font-size="11" class="kf-2">inputX</text>
+<text x="634" y="63" font-size="11" text-anchor="end">0.4</text>
+<text x="478" y="80" font-size="11" class="kf-2">outputX</text>
+<text x="634" y="80" font-size="11" text-anchor="end">0.6</text>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="26.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="702.5" y1="48.5" x2="877.5" y2="48.5" class="kf-sl"/>
+<text x="712" y="42" font-size="12">blendShape1</text>
+<text x="712" y="63" font-size="11" class="kf-2">smile</text>
+<text x="868" y="63" font-size="11" text-anchor="end">0.6</text>
+<text x="712" y="80" font-size="11" class="kf-2">target weight</text>
+<circle cx="176" cy="56" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="56" x2="228.2" y2="56" class="kf-s2"/><path d="M233 56L227 58.52L227 53.48Z" class="kf-f2"/>
+<circle cx="410" cy="56" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="56" x2="462.2" y2="56" class="kf-s2"/><path d="M467 56L461 58.52L461 53.48Z" class="kf-f2"/>
+<circle cx="644" cy="56" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="56" x2="696.2" y2="56" class="kf-s2"/><path d="M701 56L695 58.52L695 53.48Z" class="kf-f2"/>
+<text x="0" y="135" font-size="12">Kotsudo: walked operations</text>
+<line x1="870" y1="152" x2="13.6" y2="152" class="kf-sa kf-dash"/><path d="M8 152L15 149.06L15 154.94Z" class="kf-fa"/>
+<text x="440" y="145" font-size="11" class="kf-a" text-anchor="middle">the walk starts at the weight and goes upstream to the slider</text>
+<rect x="0.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="10" y="188" font-size="11">"control": "face_ctrl"</text>
+<text x="10" y="205" font-size="11" class="kf-2">"attr": "smile"</text>
+<rect x="234.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="244" y="188" font-size="11">{"op": "mul",</text>
+<text x="244" y="205" font-size="11" class="kf-2">"value": 0.1}</text>
+<rect x="468.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="478" y="188" font-size="11">{"op": "reverse"}</text>
+<text x="478" y="205" font-size="11" class="kf-2">1 - x</text>
+<rect x="702.5" y="170.5" width="175" height="44" rx="3" class="kf-sl kf-dash"/>
+<text x="712" y="188" font-size="11">"target": "smile"</text>
+<line x1="182" y1="192" x2="223.2" y2="192" class="kf-sl"/><path d="M228 192L222 194.52L222 189.48Z" class="kf-fl"/>
+<line x1="416" y1="192" x2="457.2" y2="192" class="kf-sl"/><path d="M462 192L456 194.52L456 189.48Z" class="kf-fl"/>
+<line x1="650" y1="192" x2="691.2" y2="192" class="kf-sl"/><path d="M696 192L690 194.52L690 189.48Z" class="kf-fl"/>
+<text x="0" y="234" font-size="11" class="kf-2">written in the units the animator sees, at both ends</text>
+<text x="0" y="277" font-size="12">Unreal: Control Rig</text>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="0.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="0.5" y1="312.5" x2="175.5" y2="312.5" class="kf-sl"/>
+<text x="10" y="306" font-size="12">Get Float Channel</text>
+<text x="10" y="327" font-size="11" class="kf-2">Control</text>
+<text x="166" y="327" font-size="11" text-anchor="end">face_ctrl</text>
+<text x="10" y="344" font-size="11" class="kf-2">Channel</text>
+<text x="166" y="344" font-size="11" text-anchor="end">smile</text>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="234.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="234.5" y1="312.5" x2="409.5" y2="312.5" class="kf-sl"/>
+<text x="244" y="306" font-size="12">Multiply</text>
+<text x="244" y="327" font-size="11" class="kf-2">A</text>
+<text x="400" y="327" font-size="11" text-anchor="end">value</text>
+<text x="244" y="344" font-size="11" class="kf-2">B</text>
+<text x="400" y="344" font-size="11" text-anchor="end">0.1</text>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="468.5" y="290.5" width="175" height="62" rx="3" class="kf-sl"/>
+<line x1="468.5" y1="312.5" x2="643.5" y2="312.5" class="kf-sl"/>
+<text x="478" y="306" font-size="12">Subtract</text>
+<text x="478" y="327" font-size="11" class="kf-2">A</text>
+<text x="634" y="327" font-size="11" text-anchor="end">1.0</text>
+<text x="478" y="344" font-size="11" class="kf-2">B</text>
+<text x="634" y="344" font-size="11" text-anchor="end">value</text>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-pn"/>
+<rect x="702.5" y="290.5" width="175" height="62" rx="3" class="kf-sa"/>
+<line x1="702.5" y1="312.5" x2="877.5" y2="312.5" class="kf-sl"/>
+<text x="712" y="306" font-size="12" class="kf-a">Set Curve Value</text>
+<text x="712" y="327" font-size="11" class="kf-2">Curve</text>
+<text x="868" y="327" font-size="11" text-anchor="end">smile</text>
+<text x="712" y="344" font-size="11" class="kf-2">morph target curve</text>
+<circle cx="176" cy="320" r="2.4" class="kf-f2"/>
+<line x1="178.4" y1="320" x2="228.2" y2="320" class="kf-s2"/><path d="M233 320L227 322.52L227 317.48Z" class="kf-f2"/>
+<circle cx="410" cy="320" r="2.4" class="kf-f2"/>
+<line x1="412.4" y1="320" x2="462.2" y2="320" class="kf-s2"/><path d="M467 320L461 322.52L461 317.48Z" class="kf-f2"/>
+<circle cx="644" cy="320" r="2.4" class="kf-f2"/>
+<line x1="646.4" y1="320" x2="696.2" y2="320" class="kf-s2"/><path d="M701 320L695 322.52L695 317.48Z" class="kf-f2"/>
+<text x="88" y="372" font-size="11" class="kf-a" text-anchor="middle">4</text>
+<text x="322" y="372" font-size="11" class="kf-a" text-anchor="middle">0.4</text>
+<text x="556" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+<text x="790" y="372" font-size="11" class="kf-a" text-anchor="middle">0.6</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4M2IxODBjYy00NDI5LTQzYzctYjE4Yi0wNjIxZmJiNzZiNzgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaAsYqAGaCm6/G4hg2fL3mxsAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo4MWM5MTA3Zi04ZTkyLTRjMjktYjY2Ny05YjdmZWQ3MTJmMmVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo3MUA0toUa4qWfQPXIRZh5AAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggsc8uAuqa8lzYKwJ6EFRc6jxVItgizJpwaHJ+SDdpd0ekZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDVuv94E5+KfXRczwkLRveIAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIPNS+SvbmphUY86Iif1DCRJRtfYxCLUCWJ8t64ddAZyxZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSOhZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjgzYjE4MGNjLTQ0MjktNDNjNy1iMThiLTA2MjFmYmI3NmI3OC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjdjYTc3M2RkLWNkMjgtNGY0MC1iYmNhLTFiYjU2MTgxNzQ2OHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCxzy4C6pryXNgrAnoQVFzqPFUi2CLMmnBocn5IN2l3R6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggVNoq1t034gyoYwvZrBO0th8EJH3bXqkmhaWuiI2VV9eiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggUcq574qNT7fQKb8ouHKXFmVqjaq+0ya5lW06jiP3y710Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQMKOLotxiJdXaAOlB74LoZ6NBu5BjlEMPPEotFw5BYNWTsbRJNyE4dBwkmD/JZUa0ZWuU8LgNcmiemB0l05I5iw=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 1.</span> One slider, three views. A face slider drives a blendshape weight through a multiply and a reverse. Kotsudo walks from the weight back to the slider, writes the two steps, and Unreal rebuilds them as float nodes. With the slider at 4, both give 0.6.</figcaption></figure>
+<p>In Unreal, the builder turns the list into <strong>one float node per step</strong>: Get Float Channel reads the slider, then Multiply, Subtract, Clamp, Remap and so on, and the last pin feeds the target. Because the description is maths and not node types, the same code serves three features. Anything the walker cannot describe ends the walk with a <strong>reason</strong>, such as "multiplyDivide with two driven inputs", shown in Maya's checks and in the Unreal log.</p>
+<p>The walker is tested on <strong>12 kinds of wiring</strong>, from a single multiply to conditions and chains. The written steps, replayed on random slider values, give Maya's own result, and the Unreal graph, evaluated with numbers outside Unreal, gives the same. Maya stores some intermediate results as 32-bit floats, so the tests allow a difference of <strong>0.0001</strong>.</p>
+<h2 id="a05-s2"><span class="art-h-n">02</span>One unit rule</h2>
+<p>The first walker had a unit bug that only showed on rotations. When a plain number drives an angle, Maya silently inserts a <strong>unitConversion</strong> node, because it computes angles in radians internally while it shows degrees. A slider at 5, multiplied by 8, should turn a group by 40°. The first walker copied the conversion factor, 0.01745, and produced <strong>0.698</strong>: a value in radians, written where degrees are read.</p>
+<p>The rule now is that every list goes from the value the animator <strong>sees on the slider</strong> to the value the animator <strong>sees on the target</strong>. In those terms, a conversion between a plain number and an angle or a distance does nothing, so it counts as <strong>×1</strong>. The same rule fixed metres against centimetres on translate targets; the tests run in both centimetre and metre scenes.</p>
+<h2 id="a05-s3"><span class="art-h-n">03</span>Blendshapes</h2>
+<p>The FBX already carries the <strong>blendshape targets</strong>, which Unreal imports as morph targets with the same names. What it cannot see is the wiring that drives each weight. Per target, Unreal gets a short chain: <strong>Get Float Channel</strong>, the float steps, then <strong>Set Curve Value</strong> on the curve that has the morph target's name, which moves the shape. On test rig A, the face and eye sliders run from 0 to 10 and drive ten targets through a multiplyDivide set to ×0.1, which becomes a single Multiply node. On test rig B, the four face sliders go through a remapValue from 0–10 to 0–1, which becomes one clamped Remap node.</p>
+<p>The pose check (article 4) records every <strong>blendshape weight</strong> in Maya, moves each face slider to its limit, and compares Unreal's curve values within <strong>0.001</strong>. On test rig B, all four targets match (<strong>4/4</strong>).</p>
+<p>One trap: the hidden target meshes must <strong>stay in the FBX</strong>. Without them, the FBX keeps the blendshape but loses its target names (<code>weight[0]</code> instead of the name), and Unreal names its morph targets from those names. A test now guards against it.</p>
+<h2 id="a05-s4"><span class="art-h-n">04</span>Space switches: measure each space</h2>
+<p>A space switch lets a control follow a different object depending on a choice, such as a hand that follows the world, the chest or the head. In Maya it is usually a group above the control, constrained to one target per space, and an enum that turns one weight on and the others off. Two things make it hard to carry. Every rigger <strong>wires the enum differently</strong>: condition nodes, driven keys, reverse nodes, separate sliders. And each target keeps <strong>its own offset</strong> in Maya, while Unreal's "maintain offset" keeps only one.</p>
+<p>The weights go through the walker, so any wiring made of the steps in section 1 works. One detail needed a fix: Maya puts its own <strong>weight attribute</strong> on the constraint, between the wiring and the target slot, and the first walker stopped there and took the constraint for the control. It now walks through it.</p>
+<p>The offsets are <strong>measured, not computed</strong>. During export, Kotsudo sets the switch to each value worth trying (the enum's entries, the slider's limits, the numbers in the maths) and reads the weights Maya actually gives the constraint. When exactly one target is active, it records where the control sits, which includes that space's offset, whatever the wiring. In the test scene, one offset was moved by 2 cm on purpose, and the export measured it as <strong>2.0 cm</strong>.</p>
+<figure class="art-fig" id="a05-fig2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 364" class="kf" role="img" aria-labelledby="a05-fig2-en-t a05-fig2-en-d" lang="en">
+<title id="a05-fig2-en-t">A space switch, measured in Maya and rebuilt in Unreal</title>
+<desc id="a05-fig2-en-d">Left, hand_ctrl has a space enum with three values, World, Chest and Head. Kotsudo sets the enum to each value and reads the weights Maya actually gives the constraint's three targets; each value leaves exactly one target at 1, so the hand's pose under that space alone is recorded. The Head space carries an offset edited by 2 cm. Right, the Unreal rig hierarchy: one null per space, under its target (the world, chest_ctrl, head_ctrl), placed where Maya puts the hand under that space; a hand_space null above hand_ctrl; and a Parent Constraint whose three weights are computed live from the space channel as space == 0, 1 and 2.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<text x="0" y="13" font-size="12.5">1  Measured in Maya</text>
+<rect x="0.5" y="28.5" width="399" height="70" class="kf-pn"/>
+<rect x="0.5" y="28.5" width="399" height="70" class="kf-sl"/>
+<line x1="0.5" y1="52.5" x2="399.5" y2="52.5" class="kf-sl"/>
+<text x="12" y="45" font-size="11" class="kf-2">Channel Box</text>
+<text x="388" y="45" font-size="11" text-anchor="end">hand_ctrl</text>
+<text x="12" y="72" font-size="12">space</text>
+<rect x="200.5" y="59.5" width="120" height="19" rx="2" class="kf-sl"/>
+<text x="210" y="73" font-size="12">Head</text>
+<path d="M304 67h7l-3.5 4z" class="kf-f2"/>
+<text x="12" y="91" font-size="11" class="kf-2">enum: World | Chest | Head</text>
+<text x="100" y="120" font-size="11" class="kf-2">weights read from Maya</text>
+<text x="8" y="138" font-size="11" class="kf-2">space set to</text>
+<text x="104" y="138" font-size="11" class="kf-2">world</text>
+<text x="160" y="138" font-size="11" class="kf-2">chest</text>
+<text x="216" y="138" font-size="11" class="kf-2">head</text>
+<text x="280" y="138" font-size="11" class="kf-2">pose</text>
+<line x1="0" y1="146" x2="400" y2="146" class="kf-sl"/>
+<text x="8" y="168" font-size="12">0 World</text>
+<text x="118" y="168" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<text x="174" y="168" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="230" y="168" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<path d="M280 164l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="168" font-size="11">recorded</text>
+<text x="8" y="202" font-size="12">1 Chest</text>
+<text x="118" y="202" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="174" y="202" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<text x="230" y="202" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<path d="M280 198l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="202" font-size="11">recorded</text>
+<text x="8" y="236" font-size="12">2 Head</text>
+<text x="118" y="236" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="174" y="236" font-size="12" class="kf-2" text-anchor="middle">0</text>
+<text x="230" y="236" font-size="12" class="kf-a" text-anchor="middle">1</text>
+<path d="M280 232l3.5 3.5l7 -8" class="kf-sa"/>
+<text x="296" y="236" font-size="11">recorded</text>
+<text x="296" y="252" font-size="11" class="kf-a">2.0 cm from rest</text>
+<line x1="0" y1="256" x2="400" y2="256" class="kf-sl"/>
+<text x="0" y="278" font-size="11" class="kf-2">Each value leaves one target alone,</text>
+<text x="0" y="295" font-size="11" class="kf-2">so its own offset is measured, not computed.</text>
+<text x="452" y="13" font-size="12.5">2  Rebuilt in Unreal</text>
+<rect x="452.5" y="28.5" width="427" height="202" class="kf-pn"/>
+<rect x="452.5" y="28.5" width="427" height="202" class="kf-sl"/>
+<line x1="452.5" y1="52.5" x2="879.5" y2="52.5" class="kf-sl"/>
+<text x="464" y="45" font-size="11" class="kf-2">Rig Hierarchy</text>
+<text x="482" y="68.5" font-size="12">(world)</text>
+<path d="M474 70.5V85.5H483" class="kf-sl"/>
+<circle cx="490" cy="85.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="89.5" font-size="12" class="kf-a">space_world</text>
+<text x="868" y="89.5" font-size="11" class="kf-2" text-anchor="end">null</text>
+<circle cx="472" cy="106.5" r="4" class="kf-s2"/>
+<text x="482" y="110.5" font-size="12">chest_ctrl</text>
+<text x="868" y="110.5" font-size="11" class="kf-2" text-anchor="end">control</text>
+<path d="M474 112.5V127.5H483" class="kf-sl"/>
+<circle cx="490" cy="127.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="131.5" font-size="12" class="kf-a">space_chest</text>
+<text x="868" y="131.5" font-size="11" class="kf-2" text-anchor="end">null</text>
+<circle cx="472" cy="148.5" r="4" class="kf-s2"/>
+<text x="482" y="152.5" font-size="12">head_ctrl</text>
+<text x="868" y="152.5" font-size="11" class="kf-2" text-anchor="end">control</text>
+<path d="M474 154.5V169.5H483" class="kf-sl"/>
+<circle cx="490" cy="169.5" r="4" class="kf-sa" stroke-dasharray="2 1.6"/>
+<text x="500" y="173.5" font-size="12" class="kf-a">space_head</text>
+<text x="868" y="173.5" font-size="11" class="kf-2" text-anchor="end">null</text>
+<circle cx="472" cy="190.5" r="4" class="kf-s2" stroke-dasharray="2 1.6"/>
+<text x="482" y="194.5" font-size="12">hand_space</text>
+<text x="868" y="194.5" font-size="11" class="kf-2" text-anchor="end">null</text>
+<path d="M474 196.5V211.5H483" class="kf-sl"/>
+<circle cx="490" cy="211.5" r="4" class="kf-s2"/>
+<text x="500" y="215.5" font-size="12">hand_ctrl</text>
+<text x="868" y="215.5" font-size="11" class="kf-2" text-anchor="end">control</text>
+<rect x="452.5" y="252.5" width="427" height="106" rx="3" class="kf-pn"/>
+<rect x="452.5" y="252.5" width="427" height="106" rx="3" class="kf-sa"/>
+<line x1="452.5" y1="275.5" x2="879.5" y2="275.5" class="kf-sl"/>
+<text x="464" y="268" font-size="12" class="kf-a">Parent Constraint</text>
+<text x="868" y="268" font-size="11" class="kf-2" text-anchor="end">weights from hand_ctrl.space</text>
+<text x="464" y="291" font-size="11" class="kf-2">Child</text>
+<text x="514" y="291" font-size="12">hand_space</text>
+<text x="464" y="310" font-size="11" class="kf-2">[0]</text>
+<text x="514" y="310" font-size="12">space_world</text>
+<text x="672" y="310" font-size="11" class="kf-2">weight</text>
+<text x="868" y="310" font-size="12" class="kf-a" text-anchor="end">space == 0</text>
+<text x="464" y="329" font-size="11" class="kf-2">[1]</text>
+<text x="514" y="329" font-size="12">space_chest</text>
+<text x="672" y="329" font-size="11" class="kf-2">weight</text>
+<text x="868" y="329" font-size="12" class="kf-a" text-anchor="end">space == 1</text>
+<text x="464" y="348" font-size="11" class="kf-2">[2]</text>
+<text x="514" y="348" font-size="12">space_head</text>
+<text x="672" y="348" font-size="11" class="kf-2">weight</text>
+<text x="868" y="348" font-size="12" class="kf-a" text-anchor="end">space == 2</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTozNTk5MTdkOS0wZjY2LTQ0MWQtYTQyNy0yNDVhN2YyZTNmNDcAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBEvLGf4Dlw7uLAjeN+J1DgAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2ZTljYTAwMy0yNjcwLTRjZDAtYmY0Zi01NTNlNmM5ODYyN2VscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoYfzCb/mvfaMSNrxE1LxWYQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggRU1eDs6IA3biPbUl9Rlnsc/PjSQZ3ZSLj/18lcKurJekZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaEDQYvmvjDjzplHSin9ooLwAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICz3a31imvBqOpXD7PPL9WP/qlPtYQ8lIt2MVYJT91bXZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GR/GZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjM1OTkxN2Q5LTBmNjYtNDQxZC1hNDI3LTI0NWE3ZjJlM2Y0Ny9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjcyZjU2YWE3LTNmMWYtNDkxZi1hZTFjLTczZWQ2YmRiYzY4OXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBFTV4OzogDduI9tSX1GWexz8+NJBndlIuP/XyVwq6sl6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg7U9Pt6w1UOXlEvBLNr2upi6Fajf6x8eTQ8xB1ZRTx/CiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg5u00zFol85mrEL5/lqxWn+OQd9ISZatyIMja1axTns10Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQEPa06bnkF0phYYUrorBTMBpTs0o2u1/kra6B0MGo6OepzD3/3qt0nzdQB1f9m6EFN82GRemYdtsWZIQoMMhTmM=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 2.</span> A space switch, measured and rebuilt. Kotsudo sets the enum to each value and reads Maya's real weights; when one target is alone, it records the control's pose, offset included. Unreal gets one null per space under its target and a Parent Constraint weighted live by the enum.</figcaption></figure>
+<p>In Unreal, each space becomes a <strong>null under its target</strong> (the nearest control above the Maya target, else the nearest exported joint, else the world), placed where Maya puts the control under that space alone. A <strong>native</strong> Parent, Rotation or Position Constraint (Maya's parent, orient or point) blends the nulls, with weights computed every frame from the enum channel. The nulls carry the offsets, so every space keeps its own. For an orient or point space, the space null hangs under the control's real parent, so the other half still follows that parent.</p>
+<p>On test rig B, the spaces are built from matrix nodes, but my rigging toolkit records each switch, so Kotsudo reads them from that record and rebuilds them the same way, still measuring each space in Maya. <strong>37 controls</strong> carry such a switch, each now one call to <strong>a shared Control Rig function</strong> instead of 16 nodes for five spaces, with identical pose-check results. The pose check sets every enum to each of its values, and the rig passes it (article 1).</p>
+<h2 id="a05-s5"><span class="art-h-n">05</span>Offset groups: classified by what drives them</h2>
+<p>Most controls sit under one or more empty groups. Some only hold the rest pose; others move through a driven key, an "auto" behaviour, or a slider on a settings control. Kotsudo records the <strong>group stack</strong> between each control and its parent control and labels every group by <strong>what drives its channels</strong>, never by its name.</p>
+<figure class="art-fig" id="a05-fig3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 298" class="kf" role="img" aria-labelledby="a05-fig3-en-t a05-fig3-en-d" lang="en">
+<title id="a05-fig3-en-t">Offset groups, classified by what drives them</title>
+<desc id="a05-fig3-en-d">A Maya Outliner shows four groups, grp1 to grp4, between chest_ctrl and hand_ctrl. Each row says what drives the group's channels, the kind Kotsudo gives it, and what Unreal gets. grp1: nothing, static, the control's offset transform. grp2: a parentConstraint, space, one null per space with a constraint. grp3: slider maths or driven keys, driven, a null rebuilt every frame as L(channels) composed with C. grp4: offsetParentMatrix, matrix, reported and not rebuilt.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="879" height="28" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="879" height="28" class="kf-sl"/>
+<text x="12" y="19" font-size="11" class="kf-2">Outliner (Maya)</text>
+<text x="236" y="19" font-size="11" class="kf-2">what drives its channels</text>
+<text x="474" y="19" font-size="11" class="kf-2">kind</text>
+<text x="572" y="19" font-size="11" class="kf-2">what Unreal gets</text>
+<circle cx="16" cy="46" r="4.2" class="kf-s2"/>
+<text x="27" y="50" font-size="12">chest_ctrl</text>
+<text x="101" y="50" font-size="11" class="kf-2">control</text>
+<line x1="0" y1="58.5" x2="880" y2="58.5" class="kf-sl"/>
+<path d="M18 46V80H26" class="kf-sl"/>
+<rect x="28.5" y="75.5" width="8" height="8" class="kf-s2"/>
+<text x="43" y="84" font-size="12">grp1</text>
+<text x="236" y="84" font-size="11">nothing</text>
+<rect x="474.5" y="69.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="83.5" font-size="11" text-anchor="middle">static</text>
+<text x="572" y="77" font-size="11.5">the control's offset transform;</text>
+<text x="572" y="93" font-size="11.5" class="kf-2">channels still read 0 at rest</text>
+<line x1="0" y1="102.5" x2="880" y2="102.5" class="kf-sl"/>
+<path d="M34 90V124H42" class="kf-sl"/>
+<rect x="44.5" y="119.5" width="8" height="8" class="kf-s2"/>
+<text x="59" y="128" font-size="12">grp2</text>
+<text x="236" y="128" font-size="11">parentConstraint</text>
+<rect x="474.5" y="113.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="127.5" font-size="11" text-anchor="middle">space</text>
+<text x="572" y="121" font-size="11.5">one null per space</text>
+<text x="572" y="137" font-size="11.5" class="kf-2">+ a native constraint (section 4)</text>
+<line x1="0" y1="146.5" x2="880" y2="146.5" class="kf-sl"/>
+<path d="M50 134V168H58" class="kf-sl"/>
+<rect x="60.5" y="163.5" width="8" height="8" class="kf-s2"/>
+<text x="75" y="172" font-size="12">grp3</text>
+<text x="236" y="172" font-size="11">slider maths, driven keys</text>
+<rect x="474.5" y="157.5" width="62" height="19" rx="9.5" class="kf-sa"/>
+<text x="505.5" y="171.5" font-size="11" class="kf-a" text-anchor="middle">driven</text>
+<text x="572" y="165" font-size="11.5" class="kf-a">a null rebuilt every frame:</text>
+<text x="572" y="181" font-size="11.5" class="kf-a">L(channels)</text><circle cx="642.73" cy="177.32" r="2.3" class="kf-sa"/><text x="650.77" y="181" font-size="11.5" class="kf-a">C</text>
+<line x1="0" y1="190.5" x2="880" y2="190.5" class="kf-sl"/>
+<path d="M66 178V212H74" class="kf-sl"/>
+<rect x="76.5" y="207.5" width="8" height="8" class="kf-s2"/>
+<text x="91" y="216" font-size="12">grp4</text>
+<text x="236" y="216" font-size="11">offsetParentMatrix</text>
+<rect x="474.5" y="201.5" width="62" height="19" rx="9.5" class="kf-s2"/>
+<text x="505.5" y="215.5" font-size="11" text-anchor="middle">matrix</text>
+<text x="572" y="216" font-size="11.5">reported, not rebuilt</text>
+<line x1="0" y1="234.5" x2="880" y2="234.5" class="kf-sl"/>
+<path d="M82 218V252H90" class="kf-sl"/>
+<circle cx="96" cy="252" r="4.2" class="kf-s2"/>
+<text x="107" y="256" font-size="12">hand_ctrl</text>
+<text x="175" y="256" font-size="11" class="kf-2">control</text>
+<line x1="0" y1="264.5" x2="880" y2="264.5" class="kf-sl"/>
+<text x="0" y="292" font-size="11" class="kf-2">The kind comes from the connections, never from the group's name.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4YWZlNzIzOS1hODRkLTQ4ZDMtYTg0Yy00N2JkYmU0ZTlmOTUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaC+NGKVC5+NHZ+Bi2QxxDl8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozOTg1ZjcwMy01NWNmLTQ5ZDUtYTQzYy1lYzAyNzFhMmU0MDhscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoIYjxcmvM6Wua4SbWV7HfbgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg47YkiDKIJNYAVCgbgFstP2SFRc3HzPCnIXPOSrzXdGakZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDULnKoyfjIYH8hO7aRO5YUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIPZJCnOX15FlcQbvMYEt9tjXSMuYFg8U3TROl2M8mB/JZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRT1Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjhhZmU3MjM5LWE4NGQtNDhkMy1hODRjLTQ3YmRiZTRlOWY5NS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmU5OTc4NDMxLTRiMTQtNGFiZS05YWVhLWIxYzBhNjAzMjM3OXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDjtiSIMogk1gBUKBuAWy0/ZIVFzcfM8Kchc85KvNd0ZqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggF3VQwD+UHw8zsqJJO8iCuMBOMpON5TwPQ68Y+0rPwNOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggFtI4O9SweWe2VCtw0zG1l/KjtLvioAzbqr0Kjfw7gVt0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQGhBOZ+bJ4x5oTWBNX+gAqkQ6D7PDdoh+Dvvp38eOFKALlfUwLAkvhf6EL8noWj/8dLGaBhCX90tLTMHejEoqKw=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 3.</span> Offset groups by kind. Each group between two controls is labelled by what drives its channels, and each kind gets its own treatment in Unreal. The names grp1 to grp4 say nothing on purpose.</figcaption></figure>
+<p>A <strong>static</strong> group goes into the Unreal control's offset transform, which plays the same role: the control's values still read 0 at rest, and no node is added. A group driven by a constraint is a <strong>space</strong> (section 4). A group placed by matrix nodes is reported.</p>
+<p>A <strong>driven</strong> group becomes a null between the parent and the control, and its local transform is rebuilt every frame as <strong>L(channels) ∘ C</strong>. L is the group's own transform, built from its channels in Maya's order: rotateAxis, the rotation in the group's rotate order, jointOrient for a joint, then the translation times the unit scale. C is a <strong>constant computed once</strong> at build time, C = L(rest)⁻¹ ∘ G(rest) ∘ U(rest)⁻¹, where G(rest) is the group's rest pose in Maya and U(rest) the Unreal parent's. It absorbs the static groups above the driven one and the difference between Maya's parent and Unreal's, so with the rest values the null lands exactly on Maya's group.</p>
+<figure class="art-fig" id="a05-fig4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" class="kf" role="img" aria-labelledby="a05-fig4-en-t a05-fig4-en-d" lang="en">
+<title id="a05-fig4-en-t">A driven group rebuilt as L(channels) composed with C</title>
+<desc id="a05-fig4-en-d">Left, the Unreal hierarchy for one driven group, from the parent down: the Unreal parent U; the constant C, computed once at build time; L, the group's own local transform, rebuilt every frame from its channels in Maya's order (rotateAxis, rotation in the group's rotate order, jointOrient, translate times the unit scale); then the null and the control. Right, how C is computed from the rest poses, what changes every frame, and the sign flip: a turn of theta about a Maya axis is a turn of minus theta about the matching Unreal axis, because the axis swap is a mirror.</desc>
+<style>
+.kf text{font-family:'M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;fill:var(--ink,#14161C)}
+.kf text.kf-2,.kf tspan.kf-2{fill:var(--ink-2,#555B69)}
+.kf text.kf-a,.kf tspan.kf-a{fill:var(--accent,#2433FF)}
+.kf text.kf-x,.kf tspan.kf-x{fill:#E5484D}.kf text.kf-y,.kf tspan.kf-y{fill:#30A46C}.kf text.kf-z,.kf tspan.kf-z{fill:#3E8BFF}
+.kf .kf-s{fill:none;stroke:var(--ink,#14161C);stroke-width:1.25}
+.kf .kf-s2{fill:none;stroke:var(--ink-2,#555B69);stroke-width:1}
+.kf .kf-sl{fill:none;stroke:var(--line,#A9AEBA);stroke-width:1}
+.kf .kf-sa{fill:none;stroke:var(--accent,#2433FF);stroke-width:1.5}
+.kf .kf-sx{fill:none;stroke:#E5484D;stroke-width:1.5}
+.kf .kf-sy{fill:none;stroke:#30A46C;stroke-width:1.5}
+.kf .kf-sz{fill:none;stroke:#3E8BFF;stroke-width:1.5}
+.kf .kf-pn{fill:var(--panel,#F0F1F4)}
+.kf .kf-gr{fill:var(--ground,#E3E5EA)}
+.kf .kf-fi{fill:var(--ink,#14161C)}
+.kf .kf-f2{fill:var(--ink-2,#555B69)}
+.kf .kf-fl{fill:var(--line,#A9AEBA)}
+.kf .kf-fa{fill:var(--accent,#2433FF)}
+.kf .kf-fx{fill:#E5484D}.kf .kf-fy{fill:#30A46C}.kf .kf-fz{fill:#3E8BFF}
+.kf .kf-dash{stroke-dasharray:3 3}
+.kf .kf-dot{stroke-dasharray:1 3;stroke-linecap:round}
+.kf .kf-lost{opacity:.45}
+</style>
+<rect x="0.5" y="0.5" width="419" height="40" rx="3" class="kf-pn"/>
+<rect x="0.5" y="0.5" width="419" height="40" rx="3" class="kf-sl"/>
+<text x="12" y="25" font-size="13">U</text>
+<text x="408" y="25" font-size="11" class="kf-2" text-anchor="end">Unreal parent</text>
+<rect x="22.5" y="54.5" width="397" height="40" rx="3" class="kf-pn"/>
+<rect x="22.5" y="54.5" width="397" height="40" rx="3" class="kf-s2"/>
+<path d="M10 40V71H22" class="kf-sl"/>
+<text x="34" y="79" font-size="13">C</text>
+<text x="408" y="79" font-size="11" class="kf-2" text-anchor="end">constant, computed once at build</text>
+<rect x="44.5" y="108.5" width="375" height="98" rx="3" class="kf-pn"/>
+<rect x="44.5" y="108.5" width="375" height="98" rx="3" class="kf-sa"/>
+<path d="M32 94V125H44" class="kf-sl"/>
+<text x="56" y="132" font-size="13" class="kf-a">L(channels)</text>
+<text x="408" y="132" font-size="11" class="kf-2" text-anchor="end">the group's own transform, every frame</text>
+<rect x="56.5" y="152.5" width="71" height="22" rx="2" class="kf-sl"/>
+<text x="64" y="167.5" font-size="11">rotateAxis</text>
+<line x1="130" y1="163.5" x2="136" y2="163.5" class="kf-sl"/><path d="M140 163.5L135 165.6L135 161.4Z" class="kf-fl"/>
+<rect x="143.5" y="152.5" width="49" height="22" rx="2" class="kf-sl"/>
+<text x="151" y="167.5" font-size="11">rotate</text>
+<line x1="195" y1="163.5" x2="201" y2="163.5" class="kf-sl"/><path d="M205 163.5L200 165.6L200 161.4Z" class="kf-fl"/>
+<rect x="208.5" y="152.5" width="76.5" height="22" rx="2" class="kf-sl"/>
+<text x="216" y="167.5" font-size="11">jointOrient</text>
+<line x1="287.5" y1="163.5" x2="293.5" y2="163.5" class="kf-sl"/><path d="M297.5 163.5L292.5 165.6L292.5 161.4Z" class="kf-fl"/>
+<rect x="301" y="152.5" width="65.5" height="22" rx="2" class="kf-sl"/>
+<text x="308.5" y="167.5" font-size="11">translate</text>
+<text x="56" y="194" font-size="10.5" class="kf-2">rotate in its rotate order; translate times the unit scale</text>
+<rect x="66.5" y="220.5" width="353" height="34" rx="3" class="kf-pn"/>
+<rect x="66.5" y="220.5" width="353" height="34" rx="3" class="kf-sl kf-dash"/>
+<path d="M54 206V237H66" class="kf-sl"/>
+<text x="78" y="242" font-size="11.5" class="kf-2">null (the driven group)</text>
+<rect x="88.5" y="268.5" width="331" height="34" rx="3" class="kf-pn"/>
+<rect x="88.5" y="268.5" width="331" height="34" rx="3" class="kf-sl"/>
+<path d="M76 254V285H88" class="kf-sl"/>
+<text x="100" y="290" font-size="11.5">control</text>
+<text x="0" y="332" font-size="13" class="kf-a">local = </text>
+<text x="52" y="332" font-size="13" class="kf-a">L(channels)</text>
+<circle cx="131.3" cy="327.84" r="2.6" class="kf-sa"/>
+<text x="139.1" y="332" font-size="13" class="kf-a">C</text>
+<text x="470" y="14" font-size="12.5">At build</text>
+<text x="470" y="40" font-size="13" class="kf-a">C = L(rest)</text>
+<text x="541.5" y="34.15" font-size="9.36" class="kf-a">-1</text>
+<circle cx="558.66" cy="35.84" r="2.6" class="kf-sa"/>
+<text x="566.46" y="40" font-size="13" class="kf-a">G(rest)</text>
+<circle cx="619.76" cy="35.84" r="2.6" class="kf-sa"/>
+<text x="627.56" y="40" font-size="13" class="kf-a">U(rest)</text>
+<text x="673.06" y="34.15" font-size="9.36" class="kf-a">-1</text>
+<text x="470" y="62" font-size="11" class="kf-2">G(rest): the group's rest pose in Maya (world)</text>
+<text x="470" y="79" font-size="11" class="kf-2">U(rest): the Unreal parent at rest</text>
+<text x="470" y="101" font-size="11">With the rest values, the null lands</text>
+<text x="470" y="118" font-size="11">exactly on Maya's group.</text>
+<line x1="470" y1="140" x2="880" y2="140" class="kf-sl"/>
+<text x="470" y="166" font-size="12.5">Every frame</text>
+<text x="470" y="188" font-size="11">slider</text>
+<line x1="512" y1="184.48" x2="524" y2="184.48" class="kf-s2"/><path d="M528 184.48L523 186.58L523 182.38Z" class="kf-f2"/>
+<text x="536" y="188" font-size="11">walked ops</text>
+<line x1="600" y1="184.48" x2="612" y2="184.48" class="kf-s2"/><path d="M616 184.48L611 186.58L611 182.38Z" class="kf-f2"/>
+<text x="624" y="188" font-size="11">driven channels</text>
+<text x="470" y="205" font-size="11" class="kf-2">every other channel keeps its rest value.</text>
+<line x1="470" y1="227" x2="880" y2="227" class="kf-sl"/>
+<text x="470" y="253" font-size="12.5">The axis swap is a mirror</text>
+<text x="470" y="275" font-size="11.5">(X, Y, Z)</text>
+<line x1="530.75" y1="271.32" x2="542.75" y2="271.32" class="kf-s2"/><path d="M546.75 271.32L541.75 273.42L541.75 269.22Z" class="kf-f2"/>
+<text x="554.75" y="275" font-size="11.5">(X, Z, Y)</text>
+<text x="470" y="295" font-size="11.5" class="kf-a">+30° about Maya Y</text>
+<line x1="576.75" y1="291.32" x2="588.75" y2="291.32" class="kf-sa"/><path d="M592.75 291.32L587.75 293.42L587.75 289.22Z" class="kf-fa"/>
+<text x="600.75" y="295" font-size="11.5" class="kf-a">-30° about Unreal Z</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTozMGIwNzEzYi1lMmY4LTQyZWUtYWM2My02NTg4OTFhYjNhNDkAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaMSxZq8dZZXQC2eMwRE5f4sAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0OTQxMDNkNi1kY2U1LTQ2Y2MtODg0Zi0yYWRhYTA1MTQ0MThscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoaDKieLHKPj8qjePwM249zQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggC7EadrMNSgl1ul+HPOtXtTjud3ITVz2WTbV4xbIG/7+kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaH9aqQGAbThCH8CZc+tw0aoAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIIlLiMEcrog9Pl2+ZILWBhVXFVTBHO0QuAHKqd6oMV9ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRtBZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjMwYjA3MTNiLWUyZjgtNDJlZS1hYzYzLTY1ODg5MWFiM2E0OS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjhmMGMyYmRiLWIxYmQtNGQ5Ny05MzQyLTFiMDZjOTI1YTVmM3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCALsRp2sw1KCXW6X4c861e1OO53chNXPZZNtXjFsgb/v6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgghXVZze5yqdvpLWhlnHKL+TMwr5jnhCx6MUJbm7gwoIqiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg/D0UrFEoCgXMLGcSAURBaAfBw9FKws6eCnsx8czVDh90Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQIVKKZ9pDU0yWgu/CnMOeo8HC56ReKSDUw3WQSwSeTewuh+bWVobvr72YwvuObn792qOoFr1WUe1V6FrkTTXS/g=</c2pa:manifest></metadata></svg><figcaption><span class="art-fig-n">Figure 4.</span> A driven group as L(channels) ∘ C. C is computed once at build so that the null sits on Maya's group at rest; L is the group's own transform, rebuilt every frame in Maya's order. Because the axis swap is a mirror, rotation angles change sign.</figcaption></figure>
+<p>One sign matters. Maya's (X, Y, Z) becomes Unreal's (X, Z, Y), and swapping two axes is a <strong>mirror</strong>. A mirror reverses what a positive rotation means, so a turn of θ about a Maya axis is a turn of <strong>−θ</strong> about the matching Unreal axis. Without the flip, every driven rotation turns the wrong way.</p>
+<p>The maths is checked against Maya's own <strong>world matrices</strong> on small test rigs with random rotate orders and rotate axes, a driven joint with jointOrient and randomly rotated static groups above, in centimetre and metre scenes. The rebuilt pose matches Maya within <strong>0.0001 cm and 0.0001°</strong>, and the Unreal graph, evaluated with numbers, gives the same result.</p>
+<p>On test rig B, <strong>20 groups</strong> are driven: a length slider on an FK control slides the next control's zero group along the bone. The toolkit places them with matrix nodes but records what they do, so they are rebuilt as driven groups, each one call to a shared function instead of 18 nodes. A settings control that belongs to no module is built the first time something needs its slider.</p>
+<h2 id="a05-s6"><span class="art-h-n">06</span>Bones driven by constraints</h2>
+<p>Kotsudo rebuilds the parent, point, orient and scale constraints that drive bones with the matching <strong>native Control Rig nodes</strong> (Parent, Position, Rotation and Scale Constraint), with maintain offset on. The exported rest pose is the pose Maya's constraints produced, so the offset Unreal measures at build is <strong>Maya's own offset</strong>.</p>
+<p>Maya keeps a constraint's offset in the <strong>constrained node's parent space</strong>, while the plain Position, Rotation and Scale nodes keep it in world space; with them, bones under the head drifted when the head turned. Kotsudo uses their <strong>Local Space Offset</strong> versions, which behave like Maya. Test rig A is built with constraints, and all 21 of its modules pass the pose check (article 1). Aim constraints are reported and skipped for now, because no up-vector data is exported yet.</p>
+<h2 id="a05-s7"><span class="art-h-n">07</span>Limits</h2>
+<ul><li>The walker takes <strong>one driven input per node</strong>: a node fed by two sliders, a remapValue with a custom curve, or driven limits are reported, not rebuilt.</li><li><strong>Driven-key curves</strong> are read as straight lines between keys and flat outside them. A curve with smooth tangents is not reproduced exactly yet, and the exporter does not yet warn about it.</li><li>Blendshapes: no <strong>corrective shapes</strong> driven by a joint angle, no in-between targets, no target driven by two attributes at once, and no weight driven by a transform channel instead of a slider.</li><li>Spaces: matrix spaces that my toolkit does not describe, and groups driven by several constraints, are reported. <strong>Switching without a jump</strong> (keeping the control in place when the enum changes) is not built.</li><li>Driven groups: moved pivots and driven scale are reported; such a group turns about its origin.</li><li>Material colours also travel in the manifest, but I have <strong>not yet confirmed</strong> them in an Unreal build.</li><li>As in article 1, every result comes from <strong>one character</strong>.</li></ul>
+<h2 id="a05-s37">Next in this series</h2>
+<ol><li>Carrying a rig through FBX</li><li>IK/FK limbs in Control Rig</li><li>Spline spines on Unreal's own spline nodes</li><li>Measuring parity: the pose check</li><li>From slider to target: rebuilding driven maths (this article)</li><li>Animation: bringing an animator's keys into Unreal</li><li>Rigs built from many modules</li></ol>
+<p class="art-by">--- Jeff Kharrat, research student, School of Media Science, Tokyo University of Technology.</p></article>
