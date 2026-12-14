@@ -527,6 +527,40 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .pj-part h2{font-size:clamp(1.5rem,2.6vw,2.4rem);line-height:1.05}
 .pj-part p{max-width:62ch;color:var(--ink-2)}
 .shot{display:grid;gap:.5rem}
+/* research notes */
+.art-list{display:grid;gap:.6rem}
+.art-card{display:grid;gap:.45rem;padding:1rem 1.1rem;background:var(--panel);border:1px solid var(--line);transition:border-color .15s}
+.art-card:hover,.art-card:focus-visible,.art-card[aria-expanded="true"]{border-color:var(--accent)}
+.art-card-n{display:flex;gap:1rem;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
+.art-card-t{font-size:clamp(1.15rem,1.9vw,1.6rem);line-height:1.05}
+.art-card-s{color:var(--ink-2);max-width:62ch}
+.art-card-go{font-size:.8rem;color:var(--accent)}
+.art-card[aria-expanded="true"] .art-card-go{visibility:hidden}
+.art-slot{display:grid;gap:1.6rem;justify-items:start;padding-top:1.6rem;border-top:1px solid var(--line);scroll-margin-top:5rem}
+.art-slot[aria-busy="true"]{min-height:40vh}
+.art{width:100%;max-width:72ch;line-height:1.8}
+.art-head{display:grid;gap:.7rem;padding-bottom:1.4rem;margin-bottom:.4rem;border-bottom:1px solid var(--line)}
+.art-series{display:flex;flex-wrap:wrap;gap:1rem;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
+.art h1{font-size:clamp(1.9rem,3.6vw,3rem);line-height:1}
+.art-sub{color:var(--ink-2);line-height:1.6}
+.art h2{display:flex;gap:.8rem;align-items:baseline;font-size:1.05rem;font-weight:700;line-height:1.4;margin:2.4rem 0 .7rem}
+.art-h-n{color:var(--accent);font-size:.8rem;letter-spacing:.04em}
+.art p,.art ul,.art ol{margin:0 0 1rem}
+.art ul,.art ol{padding-left:1.3rem}
+.art li{margin:.35rem 0}
+.art li::marker{color:var(--ink-2)}
+.art strong{font-weight:700}
+.art code{font-size:.9em;padding:.05em .35em;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere}
+.art-fig{display:grid;gap:.7rem;margin:1.8rem 0 2rem}
+.art-fig svg{display:block;width:100%;height:auto}
+.art-fig figcaption{font-size:.8rem;line-height:1.65;color:var(--ink-2)}
+.art-fig-n{color:var(--ink);font-weight:700}
+.art-tbl{width:100%;overflow-x:auto;margin:.4rem 0 1.4rem}
+.art table{border-collapse:collapse;min-width:100%;font-size:.85rem;line-height:1.5;font-variant-numeric:tabular-nums}
+.art th,.art td{text-align:left;padding:.5rem .9rem .5rem 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.art thead th{font-weight:500;color:var(--ink-2);border-bottom-color:var(--ink)}
+.art tbody th{font-weight:700}
+.art-by{margin-top:2.2rem!important;padding-top:1rem;border-top:1px solid var(--line);font-size:.8rem;color:var(--ink-2)}
 .shot .fill{aspect-ratio:auto;object-fit:contain}
 .shot video.fill{aspect-ratio:16/9}   /* reserve the frame before the clip loads */
 .shot .fill--yt{aspect-ratio:16/9;height:auto}
@@ -1314,7 +1348,11 @@ const ALL_PROJECTS = [
       ja: '制作中。MayaのリグをUnreal Engine 5.6のControl Rigとして自動で再構築するツール。Mayaで各ジョイントチェーンをモジュール（FK、IK、IK/FK切替、スプラインIK）としてタグ付けし、その情報をマニフェストとしてFBXに埋め込んで書き出します。Unreal側ではPythonのビルダーがマニフェストを読み込み、モジュールを順番に組み立ててControl Rigをコンパイルします。東京工科大学での研究。' },
     media: [
       { label: { en: 'How it works', ja: '仕組み' }, src: 'media/kotsudo/pipeline-diagram.png', srcJa: 'media/kotsudo/pipeline-diagram-ja.png' },
-      { label: { en: 'Walkthrough: from Maya to Unreal', ja: '手順の紹介：MayaからUnrealへ' }, src: 'media/kotsudo/kotsudo-walkthrough.mp4' }] },
+      { label: { en: 'Walkthrough: from Maya to Unreal', ja: '手順の紹介：MayaからUnrealへ' }, src: 'media/kotsudo/kotsudo-walkthrough.mp4' }],
+    articles: [                                                             // research notes: media/kotsudo/articles/<id>.<lang>.html, opened in place; link: #p-kotsudo/<id>
+      { id: '01', date: '2026.12', src: 'media/kotsudo/articles/01',
+        title: { en: 'Carrying a rig through FBX', ja: 'リグをFBXで運ぶ' },
+        sub: { en: 'How Kotsudo describes a Maya rig so that Unreal can rebuild it', ja: 'MayaのリグをUnrealで再構築するために、骨道はリグをどう記述しているか' } }] },
   { id: 'proto', cat: 'rigs', year: '2026.10.30', time: { en: '1 week', ja: '1週間' }, thumb: 'media/proto/thumb.jpg',
     title: { en: 'Proto', ja: 'Proto' },
     kind: { en: 'Fast rig workflow test', ja: 'スピードリグのワークフローテスト' },
@@ -1453,7 +1491,7 @@ const T = {
     'rw.s3': 'Import', 'rw.s3d': 'The skeleton arrives in Unreal Engine 5.6', 'rw.s4': 'Build', 'rw.s4d': 'A Control Rig rebuilt automatically',
     'latest.title': 'Latest additions', 'latest.all': 'See all work', 'feat.title': 'Selected work', 'feat.cta': 'Browse all work', 'slot.todo': 'add file',
     'wk.all': 'All', 'wk.empty': 'Empty slot', 'cat.rigs': 'Rigs', 'cat.tools': 'Tools', 'cat.animation': 'Animation', 'cat.drawing': 'Drawing', 'cat.research': 'Research', 'cat.studio': 'Studio work', 'pj.visit': 'Official site',
-    'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph', 'pj.steps': '{n} steps',
+    'pj.back': 'All work', 'pj.prev': 'Previous', 'pj.next': 'Next', 'pj.nodes': 'Node graph', 'pj.steps': '{n} steps', 'art.part': 'Research notes', 'art.intro': 'Write-ups on how the tool works and how it is tested, published one at a time.', 'art.read': 'Read', 'art.close': 'Close', 'art.fail': 'This article could not be loaded. Please try again.',
     'st.live': 'Work in progress', 'st.last': 'Last milestone', 'st.next': 'Next', 'pj.type': 'Type', 'pj.year': 'Date', 'pj.time': 'Time spent', 'pj.role': 'Role', 'pj.rig': 'Rig by', 'pj.soft': 'Software',
     'ab.bio1': 'I am a rigging artist and technical animator. Through research on 3D animation and rigging, I work on improving the workflow between Maya and Unreal Engine.',
     'ab.bio2': 'Data compatibility and production efficiency between the two are where I kept running into problems, so I have been developing a rigging pipeline that is more intuitive and more flexible.',
@@ -1504,7 +1542,7 @@ const T = {
     'rw.s3': '読み込み', 'rw.s3d': 'スケルトンをUnreal Engine 5.6へ', 'rw.s4': '構築', 'rw.s4d': 'Control Rigを自動で再構築',
     'latest.title': '最新の追加', 'latest.all': 'すべての作品を見る', 'feat.title': '代表作', 'feat.cta': '作品一覧へ', 'slot.todo': 'ファイル未設定',
     'wk.all': 'すべて', 'wk.empty': '空き枠', 'cat.rigs': 'リグ', 'cat.tools': 'ツール', 'cat.animation': 'アニメーション', 'cat.drawing': 'ドローイング', 'cat.research': '研究', 'cat.studio': 'スタジオ作品', 'pj.visit': '公式サイト',
-    'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ', 'pj.steps': '{n}ステップ',
+    'pj.back': '作品一覧', 'pj.prev': '前へ', 'pj.next': '次へ', 'pj.nodes': 'ノードグラフ', 'pj.steps': '{n}ステップ', 'art.part': '研究ノート', 'art.intro': 'ツールの仕組みと検証方法を、1本ずつ記事にまとめています。', 'art.read': '読む', 'art.close': '閉じる', 'art.fail': '記事を読み込めませんでした。もう一度お試しください。',
     'st.live': '制作中', 'st.last': '直近の到達点', 'st.next': '次の目標', 'pj.type': '種別', 'pj.year': '制作日', 'pj.time': '制作期間', 'pj.role': '担当', 'pj.rig': 'リグ提供', 'pj.soft': '使用ソフト',
     'ab.bio1': '3Dアニメーションとリギングの研究を通して、MayaとUnreal Engineのワークフローを改善することを目指しています。',
     'ab.bio2': 'これまで、両ソフト間のデータ互換性や制作効率に課題があることを実感し、より直感的で柔軟なリギングパイプラインの開発に取り組んできました。',
@@ -1711,7 +1749,7 @@ const L = o => (o && (o[lang] ?? o.en)) ?? '';
 /* Only projects with a thumbnail or at least one clip are shown; the rest wait as drafts. */
 const PROJECTS = ALL_PROJECTS.filter(p => p.thumb || p.media.some(m => m.src));
 const inCat = (p, c) => [].concat(p.cat).includes(c);   // cat is one section or a list of them
-const projOf = name => (name.startsWith('p-') ? PROJECTS.find(p => p.id === name.slice(2)) : null);
+const projOf = name => (name.startsWith('p-') ? PROJECTS.find(p => p.id === name.slice(2).split('/')[0]) : null);   // p-<id>/<article> opens a research note on the project page
 const known = name => name === 'home' || name === 'work' || name === 'about' || !!projOf(name);   // Tools and Skill tree return when they have content
 let filter = 'all';
 
@@ -1881,8 +1919,52 @@ function renderProject(p) {
     } else f.append(fr);
     f.append(mk('figcaption', 'label', L(m.label))); box.append(f);
   });
+  if (p.articles && p.articles.length) renderArticles(p, box);
   const i = PROJECTS.indexOf(p), n = PROJECTS.length;
   link($('#pj-prev'), 'p-' + PROJECTS[(i + n - 1) % n].id); link($('#pj-next'), 'p-' + PROJECTS[(i + 1) % n].id);
+}
+/* ---------- research notes: cards under the project media; a card opens its article in place ---------- */
+const ART_CACHE = {};
+function renderArticles(p, box) {
+  const h = mk('div', 'pj-part'); h.append(mk('h2', 'disp', tr('art.part')), mk('p', '', tr('art.intro'))); box.append(h);
+  const list = mk('div', 'art-list'), slot = mk('div', 'art-slot');
+  p.articles.forEach(a => {
+    const b = mk('button', 'art-card'); b.type = 'button'; b.dataset.art = a.id; b.setAttribute('aria-expanded', 'false');
+    const meta = mk('span', 'art-card-n'); meta.append(mk('span', '', a.id), mk('span', '', a.date));
+    b.append(meta, mk('span', 'art-card-t disp', L(a.title)), mk('span', 'art-card-s', L(a.sub)), mk('span', 'art-card-go', tr('art.read')));
+    b.addEventListener('click', () => (b.getAttribute('aria-expanded') === 'true' ? closeArticle(p, true) : openArticle(p, a, true)));
+    list.append(b);
+  });
+  slot.hidden = true; box.append(list, slot);
+  const want = location.hash.slice(1).split('/')[1], a = want && p.articles.find(x => x.id === want);
+  if (a) openArticle(p, a, current !== location.hash.slice(1));            // arriving from a link: scroll to it; a language switch keeps the place
+}
+function artHash(h) {                                                       // the address follows the open article, without a page change
+  try { history.replaceState(null, '', '#' + h); } catch (e) { /* sandboxed */ }
+  current = h; dispatchEvent(new HashChangeEvent('hashchange'));
+}
+function openArticle(p, a, user) {
+  const slot = $('#pj-media .art-slot'); if (!slot) return;
+  const file = a.src + '.' + (lang === 'ja' ? 'ja' : 'en') + '.html';
+  $$('#pj-media .art-card').forEach(c => c.setAttribute('aria-expanded', String(c.dataset.art === a.id)));
+  slot.hidden = false; slot.textContent = ''; slot.setAttribute('aria-busy', 'true');
+  const put = t => {
+    if (!slot.isConnected) return;
+    slot.innerHTML = t; slot.removeAttribute('aria-busy');
+    const x = mk('button', 'btn btn--line art-x'); x.type = 'button'; x.append(mk('span', 't', tr('art.close')));
+    x.addEventListener('click', () => closeArticle(p, true)); slot.append(x);
+    if (user) setTimeout(() => slot.scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth', block: 'start' }), 0);
+  };
+  if (ART_CACHE[file]) put(ART_CACHE[file]);
+  else fetch(file).then(r => (r.ok ? r.text() : Promise.reject(r.status))).then(t => { ART_CACHE[file] = t; put(t); })
+    .catch(() => { slot.removeAttribute('aria-busy'); slot.textContent = tr('art.fail'); });
+  if (user && current !== 'p-' + p.id + '/' + a.id) artHash('p-' + p.id + '/' + a.id);
+}
+function closeArticle(p, user) {
+  const slot = $('#pj-media .art-slot'); if (!slot) return;
+  slot.hidden = true; slot.textContent = '';
+  $$('#pj-media .art-card').forEach(c => c.setAttribute('aria-expanded', 'false'));
+  if (user) { artHash('p-' + p.id); $('#pj-media .art-list').scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth', block: 'center' }); }
 }
 function renderView(name) {
   const p = projOf(name);
