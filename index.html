@@ -538,7 +538,21 @@ a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);te
 .art-card[aria-expanded="true"] .art-card-go{visibility:hidden}
 .art-slot{display:grid;gap:1.6rem;justify-items:start;padding-top:1.6rem;border-top:1px solid var(--line);scroll-margin-top:5rem}
 .art-slot[aria-busy="true"]{min-height:40vh}
-.art{width:100%;max-width:72ch;line-height:1.8}
+.art{width:100%;max-width:72ch;line-height:1.8;color:color-mix(in srgb,var(--ink) 80%,var(--ground))}
+.art h1,.art h2,.art th,.art strong,.art-fig-n{color:var(--ink)}
+.art-lede{display:grid;gap:1rem;padding:1.2rem 1.3rem;margin:.6rem 0 0;background:var(--panel);border-left:2px solid var(--accent)}
+.art-lede>p:first-child{font-size:1.04rem;color:var(--ink)}
+.art-lede>p:last-child{font-size:.85rem;color:var(--ink-2)}
+.art .art-points{display:grid;gap:.55rem;margin:0;padding:0;list-style:none}
+.art-points li{margin:0;padding-left:1rem;border-left:1px solid var(--line)}
+.art-toc{display:grid;gap:.5rem;margin:1.6rem 0 .4rem;font-size:.85rem}
+.art-toc>p{margin:0!important;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
+.art .art-toc ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.1rem 1.4rem;margin:0;padding:0;list-style:none}
+.art-toc li{margin:0}
+.art-toc a{display:flex;gap:.7rem;padding:.3rem 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.art-toc a:hover,.art-toc a:focus-visible{color:var(--ink);border-bottom-color:var(--accent)}
+.art-toc a span{color:var(--accent)}
+.art h2{scroll-margin-top:5rem}
 .art-head{display:grid;gap:.7rem;padding-bottom:1.4rem;margin-bottom:.4rem;border-bottom:1px solid var(--line)}
 .art-series{display:flex;flex-wrap:wrap;gap:1rem;font-size:.75rem;color:var(--ink-2);letter-spacing:.04em}
 .art h1{font-size:clamp(1.9rem,3.6vw,3rem);line-height:1}
@@ -1936,6 +1950,11 @@ function renderArticles(p, box) {
     list.append(b);
   });
   slot.hidden = true; box.append(list, slot);
+  slot.addEventListener('click', e => {                                    // contents list: scroll to the section, keep the address
+    const t = e.target.closest('a[data-art-to]'); if (!t) return;
+    e.preventDefault(); const h = document.getElementById(t.dataset.artTo);
+    if (h) h.scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth', block: 'start' });
+  });
   const want = location.hash.slice(1).split('/')[1], a = want && p.articles.find(x => x.id === want);
   if (a) openArticle(p, a, current !== location.hash.slice(1));            // arriving from a link: scroll to it; a language switch keeps the place
 }
