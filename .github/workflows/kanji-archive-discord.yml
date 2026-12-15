@@ -12,10 +12,10 @@ on:
       - kanji-archive/kanji-state.json
       - kanji-archive/errata-save.json
   schedule:
-    # the study post every 12 hours, at 10:07 and 22:07 Tokyo time. GitHub counts in UTC, Tokyo time minus 9 hours:
-    # '7 1,13 * * *' = 10:07 and 22:07, '7 0,12 * * *' = 09:07 and 21:07. Keep the minutes off :00: GitHub is busiest on the hour,
-    # and runs set for :00 are the ones it delays most or skips.
-    - cron: '7 1,13 * * *'
+    # GitHub runs scheduled jobs late and often skips them, so this one wakes every 30 minutes and posts the study post
+    # once per 12-hour window: the first wake after 10:00 Tokyo, and the first after 22:00. Wakes that find the window
+    # already posted stop after a few seconds. (GitHub counts in UTC; the windows are set in the "Report window" step.)
+    - cron: '7,37 * * * *'
   workflow_dispatch:          # Actions tab › Kanji Archive to Discord › Run workflow: a report right now
 
 permissions:
@@ -30,17 +30,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # scheduled wakes only: which 12-hour window this is (10:00–21:59 or 22:00–09:59 Tokyo), and whether it has been posted
+      - name: Report window
+        id: slot
+        if: github.event_name == 'schedule'
+        run: echo "id=$(( ( $(date +%s) + 9*3600 - 10*3600 ) / 43200 ))" >> "$GITHUB_OUTPUT"
+      - name: Already posted in this window?
+        id: done
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: .kanji-posted
+          key: kanji-study-posted-${{ steps.slot.outputs.id }}
+
       - uses: actions/checkout@v4
+        if: steps.done.outputs.cache-hit != 'true'
         with:
           fetch-depth: 300      # enough history to compare with the last push and with the days before
 
       - uses: actions/setup-node@v4
+        if: steps.done.outputs.cache-hit != 'true'
         with:
           node-version: 20
 
-      # the daily report carries a still frame from the archive's camera, taken in headless Chromium
+      # the study picture (and the camera frame of the text report) is taken in headless Chromium
       - name: Camera tools
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && steps.done.outputs.cache-hit != 'true'
         working-directory: .github/kanji-archive
         run: |
           npm install --no-save --no-package-lock playwright@1.49.1
@@ -49,9 +64,21 @@ jobs:
           command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
       - name: Post to Discord
+        if: steps.done.outputs.cache-hit != 'true'
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           MODE: ${{ github.event_name == 'push' && 'push' || 'daily' }}
           BEFORE: ${{ github.event.before }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         run: node .github/kanji-archive/report.js
+
+      # remember that this window is posted, so the next wakes in it stop early
+      - name: Mark the window as posted
+        if: github.event_name == 'schedule' && steps.done.outputs.cache-hit != 'true'
+        run: mkdir -p .kanji-posted && date -u > .kanji-posted/at
+      - name: Save the mark
+        if: github.event_name == 'schedule' && steps.done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .kanji-posted
+          key: kanji-study-posted-${{ steps.slot.outputs.id }}
