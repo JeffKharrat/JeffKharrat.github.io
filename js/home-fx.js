@@ -121,7 +121,7 @@
     // events: blinks, an ambient front now and then, the transition sweep, the cursor lift
     const blinks = [], BSTEP = [90, 170, 260, 1500, 1700, 1900, 2100, 2300];
     let lastKey = '', wake = 0;
-    let nextBlink = 0, nextFront = 0, front = null, tfront = null;
+    let nextBlink = 0, nextFront = 0, front = null, tfront = null, cfronts = [];
     let mx = -1e4, my = -1e4, ex = -1e4, ey = -1e4, liftAmp = 0, lastMove = -1e9;
     function envBlink(e) {             // stepped: flick, flick, hold, step down
       if (e < 0) return 0;
@@ -153,7 +153,7 @@
           ex += (mx - ex) * .25; ey += (my - ey) * .25;
           if (liftAmp > 0 || want > 0) anim = true;
         }
-        if (front || tfront) anim = true;
+        if (front || tfront || cfronts.length) anim = true;
       }
       // blinks only change at their steps: draw when one steps, then sleep on a timer until the next event
       let key = '';
@@ -182,6 +182,8 @@
       ctx.clearRect(0, 0, W, H);
       if (front && t - front.t0 > front.dur * 1.4) front = null;
       if (tfront && t - tfront.t0 > tfront.dur * 1.7) tfront = null;
+      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > cfronts[k].dur * 1.6) cfronts.splice(k, 1);
+      const busyF = front || tfront || cfronts.length;
       const i0 = Math.floor(-ox / cell) - 1, i1 = Math.ceil((W - ox) / cell);
       const j0 = Math.floor((sy - oy) / cell) - 1, j1 = Math.ceil((sy + H - oy) / cell);
       const LR = cell * 3, R2 = LR * LR, lift = !still && liftAmp > 0;
@@ -197,7 +199,7 @@
         const y = Math.round(oy + j * cell - sy + gap);
         if (y > H || y + s < 0) continue;
         const near = lift && Math.abs(y + s / 2 - ey) < LR;
-        if (!near && !front && !tfront) {       // quiet frame: only the sparse base cells
+        if (!near && !busyF) {       // quiet frame: only the sparse base cells
           for (let i = i0; i <= i1; i++) {
             const h = lut(i, j, 0); if (h >= .05) continue;
             const x = Math.round(ox + i * cell + gap);
@@ -221,6 +223,12 @@
             const v = (col * .12 + clamp(y / H, 0, 1) * .5 + lut(i, j, 4) * .22) / .84;
             const r = frontVal(tfront, t, v); if (r > 0) aa = Math.max(aa, r); else if (r < 0) a = Math.max(a, -r);
           }
+          for (const F of cfronts) {                  // a click on empty space: a ring of cells propagating out from the click
+            if (h >= F.k) continue;
+            const dx = x + s / 2 - F.x, dy = y + s / 2 - (F.y - sy), v = Math.sqrt(dx * dx + dy * dy) / F.R + lut(i, j, 3) * .06;
+            if (v > 1.05) continue;
+            const r = frontVal(F, t, v) * (1 - Math.min(1, v) * .55); if (r > 0) aa = Math.max(aa, r); else if (r < 0) a = Math.max(a, -r);
+          }
           if (aa > 0) put(C.s.acc, aa, x, y); else if (a > 0) put(C.s.line, Math.min(1, a), x, y);
         }
       }
@@ -239,7 +247,7 @@
     }
 
     function setActive() {
-      const on = homeOn();
+      const on = true;                  // every page: home and the routed pages share the field
       cv.style.display = on ? '' : 'none';
       if (on && !active) { active = true; layout(); run(frame); }
       else if (!on) active = false;
@@ -254,6 +262,15 @@
       mx = e.clientX; my = e.clientY; lastMove = performance.now(); run(frame);
     }, { passive: true });
     D.addEventListener('pointerleave', () => { lastMove = -1e9; });
+    // click on nothing: cells propagate out from the point, like the lab's cell front
+    const NOPE = 'a,button,input,textarea,select,label,summary,video,iframe,canvas,img,[role="button"],[contenteditable],[tabindex],dialog,.ne';
+    addEventListener('pointerdown', e => {
+      if (!active || still || e.button !== 0 || (e.target.closest && e.target.closest(NOPE))) return;
+      const sel = getSelection && getSelection(); if (sel && !sel.isCollapsed) return;
+      if (cfronts.length > 2) cfronts.shift();
+      cfronts.push({ x: e.clientX, y: e.clientY + scrollY, t0: performance.now(), dur: 900, w: .12, a: Math.min(1, P.front * 1.5), l: P.trail * .9, k: .62, R: Math.max(260, Math.min(520, innerWidth * .32)) });
+      run(frame);
+    }, { passive: true });
     new MutationObserver(setActive).observe(body, { attributes: true, attributeFilter: ['data-view'] });
     // the transition sweep: the site sets the new accent while its tile wipe is closed (HOLD 340 ms, then OUT 480 ms);
     // the field answers as the wipe opens, in the same column-then-down order
