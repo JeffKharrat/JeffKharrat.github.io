@@ -4557,6 +4557,7 @@ const lore = (() => {
    Off while a home intro plays, and off for reduced motion. Off entirely on phones and tablets (touch screens, or the narrow
    mobile layout): never created there, and hidden if a desktop window is narrowed to the mobile layout. */
 const grav = (() => {
+  return null;   // gravity grid retired: the cell field (js/home-fx.js) answers the cursor now
   if (still.matches || narrowMq.matches || matchMedia('(hover: none), (pointer: coarse)').matches) return null;
   const cb = mk('canvas', 'grav'), cf = mk('canvas', 'grav grav--ui'), b = cb.getContext('2d'), f = cf.getContext('2d');
   [cb, cf].forEach(c => { c.setAttribute('aria-hidden', 'true'); document.body.append(c); });
@@ -4927,5 +4928,6 @@ if (lore) lore.wake();
 })();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
+<script src="js/home-fx.js?v=20261215b" defer></script>
 </body>
 </html>
