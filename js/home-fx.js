@@ -506,74 +506,91 @@
     fontsReady().then(all);
     if (!io) { all(); targets.forEach(boot); }
 
-    /* ---- 3b. Footer readout: a small signal panel in the empty cell beside Status ----
-       Three lines in the same dot font: Tokyo time, the latest project, a slow ticker of tools.
-       Real text in the DOM for screen readers; rows power on when it scrolls in and when the accent changes. */
-    safe('readout', () => {
-      const host = $('#credits .c-stat'); if (!host) return;
-      let latest = 'FIFFY FLOWER';
-      try { if (typeof PROJECTS !== 'undefined' && PROJECTS.length) { const p = PROJECTS.slice().sort((a, b) => String(b.year || '').localeCompare(String(a.year || '')))[0]; latest = (p.title && (p.title.en || p.title.ja)) || latest; } } catch (e) {}
-      const TICK = 'MAYA · UNREAL ENGINE · CONTROL RIG · PYTHON · MATRIX RIGS · BASED IN TOKYO · ';
-      const box = D.createElement('div'); box.className = 'hfx-ro'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Signal readout');
-      box.innerHTML = '<p class="label hfx-ro-h"><span>Signal</span><span lang="ja">信号</span></p>' +
-        '<p class="hfx-ro-l" data-k="clock"><span class="sr"></span><canvas aria-hidden="true"></canvas></p>' +
-        '<p class="hfx-ro-l" data-k="latest"><span class="sr"></span><canvas aria-hidden="true"></canvas></p>' +
-        '<p class="hfx-ro-l" data-k="tick"><span class="sr"></span><canvas aria-hidden="true"></canvas></p>';
-      host.appendChild(box);
+    /* ---- 3b. Footer buttons as LED readouts ----
+       The footer's own links and buttons (Site, Find me, Résumé, Light / dark, Back to top) are drawn as dot-matrix
+       signal text in the accent. Any script, Japanese included: the label is rasterised at one pixel per dot.
+       The real text stays in place, transparent, so links, focus and screen readers are unchanged. */
+    safe('ledbtn', () => {
+      const SEL = '#credits .links a, #credits .c-stat .btn, #credits .foot .btn, #credits .foot .push';
+      if (!$$(SEL).length) return;
+      const R = D.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const st = D.createElement('style');
-      st.textContent = '.hfx-ro{display:grid;gap:.55rem;align-content:start;padding:.9rem 1rem 1rem;border:1px solid var(--line);background:color-mix(in srgb,var(--ground) 70%,transparent);max-width:26rem}' +
-        '.hfx-ro-h{display:flex;justify-content:space-between;margin:0 0 .2rem}.hfx-ro-l{margin:0;line-height:0}.hfx-ro-l canvas{display:block;width:100%}' +
-        '@media (min-width:64rem){#credits .c-stat{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--pad)}#credits .c-stat>*:not(.hfx-ro){grid-column:1}.hfx-ro{grid-column:2;grid-row:1/span 3;justify-self:start;width:100%}}';
+      st.textContent = '.hfx-t{position:relative;display:inline-block}.hfx-t>canvas{position:absolute;left:0;top:50%;transform:translateY(-50%);pointer-events:none}';
       D.head.appendChild(st);
-      const L = Array.from(box.querySelectorAll('.hfx-ro-l'), el => ({ el, k: el.dataset.k, sr: el.firstChild, cv: el.lastChild, g: el.lastChild.getContext('2d'), txt: '' }));
-      const clock = () => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); } catch (e) { return '--:--'; } };
-      const glyphs = txt => { const out = []; for (const ch of txt.toUpperCase()) out.push(F[ch] ? ch : ' '); return out; };
-      let P = 3, cols = 0, power = 1, pT0 = 0, off = 0, vis = false, colon = true;
-      function size() {
-        const w = box.querySelector('.hfx-ro-h').clientWidth || 300, S = Math.min(2, devicePixelRatio || 1);
-        P = Math.max(2, Math.round(Math.min(3, w / 92) * S)) / S; cols = Math.floor(w / P);
-        L.forEach(l => { l.cv.width = Math.round(cols * P * S); l.cv.height = Math.round(7 * P * S); l.cv.style.height = (7 * P) + 'px'; l.S = S; });
+      const T = [];
+      function wrap(el) {
+        let sp = el.querySelector(':scope > .hfx-t') || el.querySelector(':scope > .t');
+        if (!sp) {
+          const nodes = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim());
+          if (!nodes.length) { const s1 = el.querySelector(':scope > span'); if (s1 && !s1.querySelector('svg')) sp = s1; else return null; }
+          else { sp = D.createElement('span'); nodes[0].before(sp); nodes.forEach(n => sp.append(n)); }
+        }
+        sp.classList.add('hfx-t');
+        return sp;
       }
-      function text(l) {
-        if (l.k === 'clock') return 'TOKYO ' + clock().replace(':', colon ? ':' : ' ') + ' JST';
-        if (l.k === 'latest') return 'LATEST ' + latest;
-        return TICK + TICK;
+      function label(sp) { return Array.from(sp.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim(); }
+      function build(t) {
+        const sp = t.sp, txt = label(sp);
+        if (!txt || !sp.offsetWidth) { if (t.cv) t.cv.style.display = 'none'; sp.style.color = ''; sp.style.minWidth = ''; t.lit = null; return; }
+        const cs = getComputedStyle(sp), fs = parseFloat(cs.fontSize) || 15;
+        const lab = cs.textTransform === 'uppercase' ? txt.toUpperCase() : txt;
+        const cjk = /[　-鿿＀-￯]/.test(lab);
+        const rows = cjk ? 13 : Math.max(9, Math.min(12, Math.round(fs * .72)));
+        const S = (devicePixelRatio || 1) >= 1.5 ? 2 : 1, P = Math.max(1.5, Math.round(fs / rows * 1.15 * S) / S), p = Math.round(P * S);
+        const font = `${cjk ? 700 : 600} ${rows}px ${cs.fontFamily}`;
+        R.font = font;
+        const cols = Math.ceil(R.measureText(lab).width) + 1, H = rows + 2;
+        R.canvas.width = cols; R.canvas.height = H;
+        R.font = font; R.textBaseline = 'middle'; R.fillStyle = '#fff';
+        R.clearRect(0, 0, cols, H); R.fillText(lab, 0, H / 2 + .5);
+        const id = R.getImageData(0, 0, cols, H).data, lit = new Uint8Array(cols * H);
+        for (let i = 0; i < cols * H; i++) lit[i] = id[i * 4 + 3] > (cjk ? 120 : 105) ? 1 : 0;
+        if (!t.cv || !t.cv.isConnected) { t.cv = D.createElement('canvas'); t.cv.setAttribute('aria-hidden', 'true'); sp.appendChild(t.cv); t.g = t.cv.getContext('2d'); }
+        Object.assign(t, { cols, H, lit, p, P });
+        t.cv.width = cols * p; t.cv.height = H * p; t.cv.style.width = cols * P + 'px'; t.cv.style.height = H * P + 'px'; t.cv.style.display = '';
+        sp.style.color = 'transparent'; sp.style.minWidth = cols * P + 'px';
+        paint(t);
       }
-      function paint() {
-        L.forEach((l, li) => {
-          const g = l.g, S = l.S, p = P * S, txt = glyphs(text(l)), dot = Math.max(1, Math.round(p * .62)), od = (p - dot) / 2, core = Math.max(1, Math.round(p * .8)), oc = (p - core) / 2;
-          const lit = new Uint8Array(cols * 5);
-          let x = l.k === 'tick' ? -off : 0;
-          for (const ch of txt) { const gph = F[ch]; for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) { const c = x + b; if (c >= 0 && c < cols && (gph[r] >> (2 - b) & 1)) lit[r * cols + c] = 1; } x += ch === ' ' ? 2 : 4; if (x > cols + 4 && l.k !== 'tick') break; if (l.k === 'tick' && x > cols) break; }
-          g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, l.cv.width, l.cv.height);
-          const rowsOn = Math.floor(power * 15) - li * 5;              // rows power on line by line, top to bottom
-          for (let r = 0; r < 5; r++) for (let c = 0; c < cols; c++) {
-            const X = c * p, Y = (r + 1) * p, on = lit[r * cols + c] && r < rowsOn;
-            if (on) { g.globalAlpha = C.dark ? .28 : .2; g.fillStyle = C.s.led; g.fillRect(X, Y, p, p); g.globalAlpha = 1; g.fillStyle = (r === rowsOn - 1 && power < 1) ? C.s.hot : C.s.led; g.fillRect(X + oc, Y + oc, core, core); }
-            else { g.globalAlpha = C.dark ? .45 : .4; g.fillStyle = C.s.line; g.fillRect(X + od, Y + od, dot, dot); }
-          }
-          g.globalAlpha = 1;
-          const plain = text(l).replace(/(TOKYO \d\d) (\d\d)/, '$1:$2');
-          if (l.k !== 'tick' && l.sr.textContent !== plain) l.sr.textContent = plain;
-          if (l.k === 'tick' && !l.sr.textContent) l.sr.textContent = TICK.replace(/ · $/, '');
+      function paint(t) {
+        if (!t.lit) return;
+        const g = t.g, p = t.p, cols = t.cols, H = t.H, lit = t.lit;
+        const core = Math.max(1, p - (p > 2 ? 1 : 0)), dot = Math.max(1, Math.round(p * .5)), od = (p - dot) >> 1;
+        const rows = t.pw == null ? H : Math.floor(t.pw * H);
+        g.clearRect(0, 0, t.cv.width, t.cv.height);
+        g.globalAlpha = C.dark ? .35 : .3; g.fillStyle = C.s.line;                     // unlit lattice, only behind the label
+        for (let r = 0; r < H; r++) for (let c = 0; c < cols; c++) if (!lit[r * cols + c] || r >= rows) g.fillRect(c * p + od, r * p + od, dot, dot);
+        g.globalAlpha = 1; g.fillStyle = t.on ? C.s.hot : C.s.led;
+        for (let r = 0; r < Math.min(rows, H); r++) for (let c = 0; c < cols; c++) if (lit[r * cols + c]) g.fillRect(c * p, r * p, core, core);
+      }
+      // hover or focus: the label powers up again, row by row, in the hot colour
+      function power(t, on) {
+        t.on = on;
+        if (still || !on) { t.pw = null; paint(t); return; }
+        const t0 = performance.now();
+        run(now => { const e = Math.min(1, Math.floor((now - t0) / 30) / 8); t.pw = e >= 1 ? null : e; paint(t); return e < 1; });
+      }
+      let pend = 0;
+      const queue = () => { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; scan(); T.forEach(build); }); };
+      function scan() {
+        $$(SEL).forEach(el => {
+          let t = T.find(x => x.el === el);
+          if (!t) {
+            const sp = wrap(el); if (!sp) return;
+            t = { el, sp }; T.push(t);
+            el.addEventListener('pointerenter', () => power(t, true)); el.addEventListener('pointerleave', () => power(t, false));
+            el.addEventListener('focus', () => power(t, true)); el.addEventListener('blur', () => power(t, false));
+            new MutationObserver(ms => { if (ms.some(m => !(m.target === t.cv || [...m.addedNodes, ...m.removedNodes].every(n => n.nodeName === 'CANVAS')))) queue(); })
+              .observe(el, { childList: true, characterData: true, subtree: true });
+          } else if (!t.sp.isConnected || !el.contains(t.sp)) { const sp = wrap(el); if (sp) { t.sp = sp; t.cv = null; } }
         });
+        for (let i = T.length - 1; i >= 0; i--) if (!T[i].el.isConnected) T.splice(i, 1);
       }
-      const span = () => glyphs(TICK).reduce((a, ch) => a + (ch === ' ' ? 2 : 4), 0);
-      let lastStep = 0, lastSec = -1;
-      function loop(now) {
-        if (!vis) return false;
-        let dirty = false;
-        if (power < 1) { power = Math.min(1, Math.floor((now - pT0) / 45) / 15); dirty = true; }
-        const sec = Math.floor(Date.now() / 1000); if (sec !== lastSec) { lastSec = sec; colon = sec % 2 === 0; dirty = true; }
-        if (!still && now - lastStep > 110) { lastStep = now; off = (off + 1) % span(); dirty = true; }
-        if (dirty) paint();                                              // repaint only on a step: ~9 times a second
-        return true;
-      }
-      const start = () => { size(); pT0 = performance.now(); power = still ? 1 : 0; if (still) paint(); else run(loop); };
-      new IntersectionObserver(es => es.forEach(e => { const was = vis; vis = e.isIntersecting; if (vis && !was) start(); })).observe(box);
-      themeSubs.push(() => { if (!vis) return; if (still) { paint(); return; } pT0 = performance.now(); power = 0; });   // accent change: power-cycle the rows
-      addEventListener('resize', () => { if (vis) { size(); paint(); } }, { passive: true });
-      if (still) { size(); paint(); setInterval(() => { if (vis) paint(); }, 30000); }
+      themeSubs.push(() => T.forEach(t => paint(t)));
+      addEventListener('resize', queue, { passive: true });
+      new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['lang'] });
+      const fm = $('#credits [data-links]');
+      if (fm) new MutationObserver(queue).observe(fm, { childList: true });
+      fontsReady().then(queue); queue();
     });
   });
 
