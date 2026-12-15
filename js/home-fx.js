@@ -71,6 +71,7 @@
   const style = D.createElement('style');
   style.textContent =
     '.hfx-field{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;image-rendering:pixelated}' +
+    'html body .pg-head{background:none}' +                  // page headers (Work) let the cell field show through, like the home grid's empty cells
     '.hfx-led{position:absolute;pointer-events:none;z-index:1}' +
     '.hfx-mq{position:absolute;left:0;top:0;pointer-events:none;z-index:2}' +
     '.hfx-reg{position:absolute;pointer-events:none;--b:var(--accent);' +
