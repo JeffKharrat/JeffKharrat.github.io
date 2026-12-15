@@ -6,6 +6,7 @@
    3. LED readouts: the "Available" chips and the stage HUD line set in a 3x5 accent dot-matrix over the real (transparent) text.
    4. Press print: the intro paragraph prints in (accent plate, then ink plate slamming into registration),
       feeding down with scroll, then rests as plain text.
+   5. Credits LED panel: the closing block as one dot-matrix panel with bloom, odometers, an oscilloscope and a stepped ticker.
    Everything is additive: if this file fails or motion is reduced, the page stays as it is (the field is static). */
 (() => {
   'use strict';
@@ -395,7 +396,7 @@
       '·': [0, 0, 2, 0, 0], '&': [2, 5, 2, 5, 3], "'": [2, 2, 0, 0, 0], '(': [1, 2, 2, 2, 1], ')': [4, 2, 2, 2, 4], ' ': [0, 0, 0, 0, 0]
     };
     const targets = [];
-    $$('#home .led > span').forEach(el => targets.push({ el }));
+    $$('#home .led > span').forEach(el => { if (!el.closest('#credits')) targets.push({ el }); });
     const hn = $('#stage > .hud:not(.lore-cap) > .hud-n'); if (hn) targets.push({ el: hn });
     if (!targets.length) return;
     const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => {
@@ -506,92 +507,6 @@
     fontsReady().then(all);
     if (!io) { all(); targets.forEach(boot); }
 
-    /* ---- 3b. Footer buttons as LED readouts ----
-       The footer's own links and buttons (Site, Find me, Résumé, Light / dark, Back to top) are drawn as dot-matrix
-       signal text in the accent. Any script, Japanese included: the label is rasterised at one pixel per dot.
-       The real text stays in place, transparent, so links, focus and screen readers are unchanged. */
-    safe('ledbtn', () => {
-      const SEL = '#credits .links a, #credits .c-stat .btn, #credits .foot .btn, #credits .foot .push';
-      if (!$$(SEL).length) return;
-      const R = D.createElement('canvas').getContext('2d', { willReadFrequently: true });
-      const st = D.createElement('style');
-      st.textContent = '.hfx-t{position:relative;display:inline-block}.hfx-t>canvas{position:absolute;left:0;top:50%;transform:translateY(-50%);pointer-events:none}';
-      D.head.appendChild(st);
-      const T = [];
-      function wrap(el) {
-        let sp = el.querySelector(':scope > .hfx-t') || el.querySelector(':scope > .t');
-        if (!sp) {
-          const nodes = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim());
-          if (!nodes.length) { const s1 = el.querySelector(':scope > span'); if (s1 && !s1.querySelector('svg')) sp = s1; else return null; }
-          else { sp = D.createElement('span'); nodes[0].before(sp); nodes.forEach(n => sp.append(n)); }
-        }
-        sp.classList.add('hfx-t');
-        return sp;
-      }
-      function label(sp) { return Array.from(sp.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim(); }
-      function build(t) {
-        const sp = t.sp, txt = label(sp);
-        if (!txt || !sp.offsetWidth) { if (t.cv) t.cv.style.display = 'none'; sp.style.color = ''; sp.style.minWidth = ''; t.lit = null; return; }
-        const cs = getComputedStyle(sp), fs = parseFloat(cs.fontSize) || 15;
-        const lab = cs.textTransform === 'uppercase' ? txt.toUpperCase() : txt;
-        const cjk = /[　-鿿＀-￯]/.test(lab);
-        const rows = cjk ? 13 : Math.max(9, Math.min(12, Math.round(fs * .72)));
-        const S = (devicePixelRatio || 1) >= 1.5 ? 2 : 1, P = Math.max(1.5, Math.round(fs / rows * 1.15 * S) / S), p = Math.round(P * S);
-        const font = `${cjk ? 700 : 600} ${rows}px ${cs.fontFamily}`;
-        R.font = font;
-        const cols = Math.ceil(R.measureText(lab).width) + 1, H = rows + 2;
-        R.canvas.width = cols; R.canvas.height = H;
-        R.font = font; R.textBaseline = 'middle'; R.fillStyle = '#fff';
-        R.clearRect(0, 0, cols, H); R.fillText(lab, 0, H / 2 + .5);
-        const id = R.getImageData(0, 0, cols, H).data, lit = new Uint8Array(cols * H);
-        for (let i = 0; i < cols * H; i++) lit[i] = id[i * 4 + 3] > (cjk ? 120 : 105) ? 1 : 0;
-        if (!t.cv || !t.cv.isConnected) { t.cv = D.createElement('canvas'); t.cv.setAttribute('aria-hidden', 'true'); sp.appendChild(t.cv); t.g = t.cv.getContext('2d'); }
-        Object.assign(t, { cols, H, lit, p, P });
-        t.cv.width = cols * p; t.cv.height = H * p; t.cv.style.width = cols * P + 'px'; t.cv.style.height = H * P + 'px'; t.cv.style.display = '';
-        sp.style.color = 'transparent'; sp.style.minWidth = cols * P + 'px';
-        paint(t);
-      }
-      function paint(t) {
-        if (!t.lit) return;
-        const g = t.g, p = t.p, cols = t.cols, H = t.H, lit = t.lit;
-        const core = Math.max(1, p - (p > 2 ? 1 : 0)), dot = Math.max(1, Math.round(p * .5)), od = (p - dot) >> 1;
-        const rows = t.pw == null ? H : Math.floor(t.pw * H);
-        g.clearRect(0, 0, t.cv.width, t.cv.height);
-        g.globalAlpha = C.dark ? .35 : .3; g.fillStyle = C.s.line;                     // unlit lattice, only behind the label
-        for (let r = 0; r < H; r++) for (let c = 0; c < cols; c++) if (!lit[r * cols + c] || r >= rows) g.fillRect(c * p + od, r * p + od, dot, dot);
-        g.globalAlpha = 1; g.fillStyle = t.on ? C.s.hot : C.s.led;
-        for (let r = 0; r < Math.min(rows, H); r++) for (let c = 0; c < cols; c++) if (lit[r * cols + c]) g.fillRect(c * p, r * p, core, core);
-      }
-      // hover or focus: the label powers up again, row by row, in the hot colour
-      function power(t, on) {
-        t.on = on;
-        if (still || !on) { t.pw = null; paint(t); return; }
-        const t0 = performance.now();
-        run(now => { const e = Math.min(1, Math.floor((now - t0) / 30) / 8); t.pw = e >= 1 ? null : e; paint(t); return e < 1; });
-      }
-      let pend = 0;
-      const queue = () => { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; scan(); T.forEach(build); }); };
-      function scan() {
-        $$(SEL).forEach(el => {
-          let t = T.find(x => x.el === el);
-          if (!t) {
-            const sp = wrap(el); if (!sp) return;
-            t = { el, sp }; T.push(t);
-            el.addEventListener('pointerenter', () => power(t, true)); el.addEventListener('pointerleave', () => power(t, false));
-            el.addEventListener('focus', () => power(t, true)); el.addEventListener('blur', () => power(t, false));
-            new MutationObserver(ms => { if (ms.some(m => !(m.target === t.cv || [...m.addedNodes, ...m.removedNodes].every(n => n.nodeName === 'CANVAS')))) queue(); })
-              .observe(el, { childList: true, characterData: true, subtree: true });
-          } else if (!t.sp.isConnected || !el.contains(t.sp)) { const sp = wrap(el); if (sp) { t.sp = sp; t.cv = null; } }
-        });
-        for (let i = T.length - 1; i >= 0; i--) if (!T[i].el.isConnected) T.splice(i, 1);
-      }
-      themeSubs.push(() => T.forEach(t => paint(t)));
-      addEventListener('resize', queue, { passive: true });
-      new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['lang'] });
-      const fm = $('#credits [data-links]');
-      if (fm) new MutationObserver(queue).observe(fm, { childList: true });
-      fontsReady().then(queue); queue();
-    });
   });
 
   /* =====================================================================
@@ -657,5 +572,447 @@
         return false;
       });
     }
+  });
+  /* =====================================================================
+     5. Credits LED panel
+     The whole closing block is one dot-matrix panel: a dark housing, an unlit lattice of lamps, and every label,
+     link and button lit as dots in the accent, with a real bloom (the lit dots blurred down a 1/2, 1/4, 1/8, 1/16
+     chain and added back on top). Three instruments sit on the same lattice: odometer counters (Tokyo time and the
+     signal's Hz, digits rolling a dot at a time), an oscilloscope with phosphor persistence that answers the cursor
+     and each link, and a stepped ticker that moves one dot column at a time and holds on each message.
+     Text is rasterised at one pixel per dot, so Japanese works too. The real text stays in place, transparent,
+     so links, focus and screen readers are unchanged. The canvas only runs while the panel is on screen.
+     ===================================================================== */
+  safe('panel', () => {
+    const ft = $('#credits'); if (!ft) return;
+    const st = D.createElement('style');
+    st.textContent =
+      '#credits.hfx-panel{position:relative;isolation:isolate;--ground:#07080B;--panel:#0C0E12;--ink:#E9EBF0;--ink-2:#9AA1B0;--line:#1C2028;' +
+      '--accent:var(--acc-d);color:var(--ink);color-scheme:dark;background:#07080B;box-shadow:inset 0 0 0 1px #1C2028,inset 0 0 60px rgba(0,0,0,.7)}' +
+      '#credits.hfx-panel > *{background:none!important}' +
+      '#credits.hfx-panel > .hfx-cv{position:absolute;left:0;top:0;z-index:3;pointer-events:none;padding:0;border:0}' +
+      '.hfx-panel .hfx-x{color:transparent!important;-webkit-text-fill-color:transparent}' +
+      '.hfx-panel .label{font-size:calc(var(--hp) * 10)}html:lang(ja) .hfx-panel .label{font-size:calc(var(--hp) * 11)}' +
+      '.hfx-panel .links a{font-size:calc(var(--hp) * 12)}html:lang(ja) .hfx-panel .links a{font-size:calc(var(--hp) * 13)}' +
+      '.hfx-panel .led{font-size:calc(var(--hp) * 10);background:none;border-color:var(--line)}html:lang(ja) .hfx-panel .led{font-size:calc(var(--hp) * 12)}' +
+      '.hfx-panel .foot{font-size:calc(var(--hp) * 10)}html:lang(ja) .hfx-panel .foot{font-size:calc(var(--hp) * 12)}' +
+      '.hfx-panel .btn--line{font-size:calc(var(--hp) * 11);background:none;border-color:color-mix(in srgb,var(--hfx-led) 40%,transparent)}' +
+      'html:lang(ja) .hfx-panel .btn--line{font-size:calc(var(--hp) * 13)}' +
+      '.hfx-panel .btn--line:hover,.hfx-panel .btn--line:focus-visible{background:color-mix(in srgb,var(--hfx-led) 12%,transparent);border-color:var(--hfx-led)}' +
+      '.hfx-panel .links svg{color:var(--hfx-led)}' +
+      '.hfx-inst{display:flex;flex-wrap:wrap;gap:1.1rem 2.2rem;align-items:flex-end}' +
+      '.hfx-odos{display:flex;flex-wrap:wrap;gap:1.1rem 2.2rem}.hfx-odo{display:grid;gap:.45rem;justify-items:start}.hfx-odo .label{margin:0}' +
+      '.hfx-scope,.hfx-dg{display:block;flex:none}' +
+      '#credits > .hfx-tick{padding-block:.7rem!important;box-sizing:border-box}@media (min-width:64rem){#credits > .hfx-tick{grid-column:1/-1}}';
+    D.head.appendChild(st);
+
+    /* ---- DOM: the instruments' slots (sized in dots, drawn by the canvas) ---- */
+    const stat = $('.c-stat', ft), foot = $('.foot', ft);
+    const inst = D.createElement('div'); inst.className = 'hfx-inst'; inst.setAttribute('aria-hidden', 'true');
+    const scopeEl = D.createElement('div'); scopeEl.className = 'hfx-scope';
+    const odos = D.createElement('div'); odos.className = 'hfx-odos';
+    const mkOdo = () => { const w = D.createElement('div'); w.className = 'hfx-odo'; const l = D.createElement('span'); l.className = 'label'; const d = D.createElement('span'); d.className = 'hfx-dg'; w.append(l, d); odos.append(w); return { l, d }; };
+    const oTime = mkOdo(), oHz = mkOdo();
+    inst.append(scopeEl, odos);
+    if (stat) stat.append(inst);
+    const tickEl = D.createElement('div'); tickEl.className = 'hfx-tick'; tickEl.setAttribute('aria-hidden', 'true');
+    if (foot) foot.before(tickEl); else ft.append(tickEl);
+    const WORDS = { en: ['Tokyo', 'Signal / Hz'], ja: ['東京', '信号 / Hz'] };
+    const setWords = () => { const w = WORDS[(root.lang || 'en').slice(0, 2)] || WORDS.en; if (oTime.l.textContent !== w[0]) oTime.l.textContent = w[0]; if (oHz.l.textContent !== w[1]) oHz.l.textContent = w[1]; };
+    setWords();
+
+    const cv = D.createElement('canvas'); cv.className = 'hfx-cv'; cv.setAttribute('aria-hidden', 'true');
+    const ctx = cv.getContext('2d');
+    const G = D.createElement('canvas'), g = G.getContext('2d');                  // the lit dots, one pixel per dot
+    const BL = [0, 1, 2, 3].map(() => { const c = D.createElement('canvas'); return { c, x: c.getContext('2d') }; });
+    const R = D.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    ft.classList.add('hfx-panel');
+    ft.prepend(cv);
+
+    let p = 3, P = 1.5, W = 0, H = 0, ok = false, vis = false;
+    let col = {}, dotPat = null, offPat = null;
+    const items = [], holes = [];
+
+    /* ---- colours: the dark-theme accent, always on the dark housing ---- */
+    function colours() {
+      const a = rgb(getComputedStyle(root).getPropertyValue('--acc-d').trim() || '#4A5BFF');
+      const led = mix(a, [255, 255, 255], .14), hot = mix(a, [255, 255, 255], .62), off = mix(a, [7, 8, 11], .86);
+      col = { led: hex(led), hot: hex(hot), off: hex(off), lr: led, hr: hot };
+      ft.style.setProperty('--hfx-led', col.led);
+      if (ok) { patterns(); items.forEach(tint); tintDyn(); draw(); }
+    }
+
+    /* ---- rasteriser: text at one pixel per dot, thresholded ---- */
+    function raster(txt, font, ls, cjk) {
+      R.font = font; if ('letterSpacing' in R) R.letterSpacing = (ls || 0) + 'px';
+      const m = R.measureText(txt), fs = parseFloat(font.match(/([\d.]+)px/)[1]);
+      const w = Math.ceil(m.width) + 2, h = Math.ceil(fs * 1.35) + 2;
+      R.canvas.width = w; R.canvas.height = h;
+      R.font = font; if ('letterSpacing' in R) R.letterSpacing = (ls || 0) + 'px';
+      R.textBaseline = 'middle'; R.fillStyle = '#fff'; R.clearRect(0, 0, w, h); R.fillText(txt, 1, h / 2 + .5);
+      const id = R.getImageData(0, 0, w, h), d = id.data, th = cjk ? 118 : 100;
+      for (let i = 3; i < d.length; i += 4) { const on = d[i] > th; d[i - 3] = d[i - 2] = d[i - 1] = 255; d[i] = on ? 255 : 0; }
+      const c = D.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(id, 0, 0);
+      return c;
+    }
+    function tinted(mask, hexc) {
+      const c = D.createElement('canvas'); c.width = mask.width; c.height = mask.height;
+      const x = c.getContext('2d'); x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = hexc; x.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+    const isCJK = s => /[　-鿿＀-￯]/.test(s);
+
+    /* ---- text items ---- */
+    const TXT = '.sign p, .label, .led > span, .c-stat .btn, .links a, .foot > span, .foot .btn, .foot .push';
+    const TONES = [220, 262, 294, 330, 392, 440, 523, 587, 659, 784];
+    const hooked = new WeakSet();
+    function wrap(el) {
+      if (el.tagName !== 'A' && el.tagName !== 'BUTTON') return el;
+      let sp = el.querySelector(':scope > .hfx-t') || el.querySelector(':scope > .t');
+      if (!sp) {
+        const nodes = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim());
+        if (!nodes.length) { const s1 = el.querySelector(':scope > span'); if (s1 && !s1.querySelector('svg')) sp = s1; else return null; }
+        else { sp = D.createElement('span'); nodes[0].before(sp); nodes.forEach(n => sp.append(n)); }
+      }
+      sp.classList.add('hfx-t');
+      return sp;
+    }
+    const textOf = sp => Array.from(sp.childNodes).filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName === 'SPAN' && !n.querySelector('svg'))).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim();
+    function collect() {
+      const list = [];
+      $$(TXT, ft).forEach((el, i) => {
+        const sp = wrap(el); if (!sp) return;
+        let it = items.find(x => x.el === el);
+        if (!it) { it = { el, sp, tone: TONES[i % TONES.length] }; }
+        it.sp = sp; list.push(it);
+        if ((el.tagName === 'A' || el.tagName === 'BUTTON') && !hooked.has(el)) {
+          hooked.add(el);
+          const on = v => () => power(it, v);
+          el.addEventListener('pointerenter', on(true)); el.addEventListener('pointerleave', on(false));
+          el.addEventListener('focus', on(true)); el.addEventListener('blur', on(false));
+          it.link = true;
+        }
+      });
+      items.length = 0; items.push(...list);
+    }
+    function tint(it) { if (it.mask) { it.cl = tinted(it.mask, col.led); it.ch = tinted(it.mask, col.hot); } }
+    function measure(it, fr) {
+      const sp = it.sp;
+      sp.classList.add('hfx-x');
+      const r = sp.getBoundingClientRect();
+      if (!r.width || !sp.offsetParent) { it.mask = null; return; }
+      const cs = getComputedStyle(sp), fs = (parseFloat(cs.fontSize) || 14) / P;
+      let txt = textOf(sp); if (!txt) { it.mask = null; return; }
+      if (cs.textTransform === 'uppercase') txt = txt.toUpperCase();
+      const cjk = isCJK(txt), big = fs > 40;
+      const wt = big ? (parseInt(cs.fontWeight) || 600) : cjk ? 600 : fs < 11 ? 700 : 600;
+      const key = txt + '|' + wt + '|' + fs.toFixed(2) + '|' + cs.fontFamily;
+      if (it.key !== key) { it.key = key; it.mask = raster(txt, `${wt} ${fs}px ${cs.fontFamily}`, (parseFloat(cs.letterSpacing) || 0) / P, cjk); tint(it); }
+      const right = cs.textAlign === 'right' || cs.textAlign === 'end';
+      it.x = Math.round(((right ? r.right : r.left) - fr.left) / P) - (right ? it.mask.width - 2 : 1);
+      it.y = Math.round((r.top + r.height / 2 - fr.top) / P - it.mask.height / 2);
+      it.a = sp.classList.contains('label') ? .62 : big ? .9 : 1;
+    }
+    function power(it, on) {
+      it.on = on;
+      sig.hover = on ? it : (sig.hover === it ? null : sig.hover);
+      if (still || !on) { it.pw = null; draw(); return; }
+      it.p0 = performance.now(); it.pw = 0; wake();
+    }
+
+    /* ---- odometers ---- */
+    const odo = { strip: null, sl: null, cw: 0, chh: 0, seps: {}, time: [], hz: [] };
+    function buildOdo() {
+      const fam = getComputedStyle(root).getPropertyValue('--display').trim() || 'monospace', fs = 22, font = `700 ${fs}px ${fam}`;
+      R.font = font;
+      let cw = 0; for (let k = 0; k < 10; k++) cw = Math.max(cw, R.measureText(String(k)).width);
+      cw = Math.ceil(cw) + 2;
+      const cap = Math.ceil(R.measureText('0').actualBoundingBoxAscent || fs * .72), chh = cap + 4;
+      const c = D.createElement('canvas'); c.width = cw; c.height = chh * 11;
+      const x = c.getContext('2d'); x.font = font; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+      for (let k = 0; k <= 10; k++) x.fillText(String(k % 10), cw / 2, k * chh + 2 + cap);
+      const id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+      for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 110 ? 255 : 0;
+      x.putImageData(id, 0, 0);
+      odo.strip = c; odo.cw = cw; odo.chh = chh;
+      [':', '.'].forEach(s => {
+        const w = Math.ceil(R.measureText(s).width) + 1, sc = D.createElement('canvas'); sc.width = w; sc.height = chh;
+        const y = sc.getContext('2d'); y.font = font; y.textAlign = 'center'; y.fillStyle = '#fff'; y.fillText(s, w / 2, 2 + cap);
+        const q = y.getImageData(0, 0, w, chh); for (let i = 3; i < q.data.length; i += 4) q.data[i] = q.data[i] > 110 ? 255 : 0; y.putImageData(q, 0, 0);
+        odo.seps[s] = sc;
+      });
+      odo.time = mkDigits('00:00:00'); odo.hz = mkDigits('0000');
+      const wOf = a => a.reduce((s, c) => s + (c.s ? odo.seps[c.s].width : cw) + 1, 3);
+      oTime.d.style.width = wOf(odo.time) * P + 'px'; oTime.d.style.height = (chh + 4) * P + 'px';
+      oHz.d.style.width = wOf(odo.hz) * P + 'px'; oHz.d.style.height = (chh + 4) * P + 'px';
+    }
+    const mkDigits = s => Array.from(s, ch => /\d/.test(ch) ? { pos: 0, tgt: 0 } : { s: ch });
+    function setDigits(arr, str) {
+      let k = 0;
+      for (const c of arr) { const ch = str[k++]; if (c.s) continue; c.tgt = (+ch || 0) * odo.chh; if (still || c.pos == null) c.pos = c.tgt; }
+    }
+    function rollDigits(arr) {
+      let busy = false; const L = odo.chh * 10;
+      for (const c of arr) {
+        if (c.s || c.pos === c.tgt) continue;
+        let d = c.tgt - c.pos; if (d < 0) d += L;
+        c.pos += Math.max(1, Math.ceil(d * .28)); if (c.pos >= L) c.pos -= L;
+        if (Math.abs(c.pos - c.tgt) < 1) c.pos = c.tgt;
+        busy = true;
+      }
+      return busy;
+    }
+    function drawDigits(arr, box) {
+      if (!box || !odo.sl) return;
+      let x = box.x + 2; const y = box.y + 2, cw = odo.cw, chh = odo.chh;
+      g.globalAlpha = .5; g.fillStyle = col.off;                                   // the counter's window
+      g.fillRect(box.x, box.y, box.w, 1); g.fillRect(box.x, box.y + box.h - 1, box.w, 1);
+      g.globalAlpha = 1;
+      for (const c of arr) {
+        if (c.s) { const s = odo.sl[c.s]; g.drawImage(s, x, y); x += s.width + 1; continue; }
+        g.drawImage(odo.sl.strip, 0, Math.round(c.pos), cw, chh, x, y, cw, chh); x += cw + 1;
+      }
+    }
+
+    /* ---- ticker ---- */
+    const tk = { mask: null, cl: null, M: 0, off: 0, stops: [], hold: 0, last: 0 };
+    function buildTicker() {
+      const sign = $('.sign p', ft), av = $('.led > span', ft), lede = $('[data-i18n="mid.lede"]');
+      const segs = [sign, av, lede].map(e => e && e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (!segs.length) { tk.mask = null; return; }
+      const ja = isCJK(segs.join('')), fam = getComputedStyle(root).getPropertyValue(ja ? '--mono' : '--display').trim();
+      const fs = 13, font = `${ja ? 600 : 600} ${fs}px ${fam}`, gap = '   ◆   ';
+      R.font = font;
+      const parts = segs.map(s => ja ? s : s.toUpperCase());
+      let txt = '', stops = [];
+      const once = parts.map(s => s + gap).join('');
+      const wOnce = Math.ceil(R.measureText(once).width);
+      const reps = Math.max(1, Math.ceil(((tk.w || 400) + 40) / Math.max(1, wOnce)));
+      for (let r = 0; r < reps; r++) parts.forEach(s => { stops.push(Math.round(R.measureText(txt).width)); txt += s + gap; });
+      tk.mask = raster(txt, font, ja ? 0 : 1, ja);
+      tk.M = Math.round(R.measureText(txt).width); tk.stops = stops; tk.off = 0; tk.hold = 0;
+      tk.cl = tinted(tk.mask, col.led);
+    }
+    function stepTicker(now) {
+      if (!tk.mask) return;
+      if (!tk.last) tk.last = now;
+      let n = Math.floor((now - tk.last) / 42);
+      if (n <= 0) return; tk.last += n * 42;
+      while (n-- > 0) {
+        if (now < tk.hold) { tk.last = now; break; }
+        tk.off = (tk.off + 1) % tk.M;
+        if (tk.stops.includes(tk.off)) { tk.hold = now + 1500; tk.last = now; break; }
+      }
+    }
+    function drawTicker(box) {
+      if (!box || !tk.cl) return;
+      g.save(); g.beginPath(); g.rect(box.x, box.y, box.w, box.h); g.clip();
+      const y = Math.round(box.y + (box.h - tk.cl.height) / 2);
+      for (let x = box.x - tk.off; x < box.x + box.w; x += tk.M) g.drawImage(tk.cl, x, y);
+      g.restore();
+    }
+
+    /* ---- oscilloscope ---- */
+    const sig = { f: 50, ft: 50, amp: .45, at: .45, ph: 0, jit: 0, hover: null, buf: null, img: null, last: 0 };
+    function stepScope(now, box) {
+      if (!box) return;
+      const w = box.w, h = box.h;
+      if (!sig.buf || sig.buf.length !== w * h) { sig.buf = new Float32Array(w * h); sig.img = g.createImageData(w, h); }
+      const dt = Math.min(100, now - (sig.last || now)); sig.last = now;
+      const hv = sig.hover;
+      sig.ft = hv ? hv.tone : 48 + 6 * Math.sin(now / 3100);
+      sig.at = hv ? .9 : .42 + Math.min(.5, sig.jit * .5);
+      sig.f += (sig.ft - sig.f) * (still ? 1 : .12); sig.amp += (sig.at - sig.amp) * (still ? 1 : .15);
+      sig.jit *= .9;
+      sig.ph += dt * .006 * (1 + sig.f / 300);
+      const b = sig.buf, fade = still ? 0 : .58;
+      for (let i = 0; i < b.length; i++) b[i] *= fade;
+      const mid = (h - 1) / 2, A = (h / 2 - 2) * sig.amp, cyc = sig.f / 55, harm = hv ? .0 : .22 + sig.jit * .3;
+      let py = -1;
+      for (let x = 0; x < w; x++) {
+        const u = x / w * Math.PI * 2;
+        let v = Math.sin(u * cyc + sig.ph) + harm * Math.sin(u * cyc * 3 + sig.ph * 1.7);
+        v += sig.jit * (hash(x, Math.floor(now / 60), 3) - .5) * 1.4;
+        const y = Math.round(clamp(mid - A * v / (1 + harm), 1, h - 2));
+        const a = py < 0 ? y : Math.min(py, y), z = py < 0 ? y : Math.max(py, y);
+        for (let yy = a; yy <= z; yy++) b[yy * w + x] = 1;
+        py = y;
+      }
+      const d = sig.img.data, L = col.lr, Hh = col.hr;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, v = b[i];
+        const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+        const grat = edge ? .3 : (x % 12 === 0 && y % 2 === 0) || (y % 9 === 0 && x % 2 === 0) ? .13 : (Math.abs(y - mid) < .6 && x % 2 === 0) ? .2 : 0;
+        const al = Math.max(v, grat), c = v > .8 ? Hh : L, o = i * 4;
+        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = Math.round(al * 255);
+      }
+    }
+    function drawScope(box) { if (box && sig.img) g.putImageData(sig.img, box.x, box.y); }
+
+    /* ---- click ripples on the empty panel ---- */
+    const rips = [];
+    function drawRipples(now) {
+      g.fillStyle = col.led;
+      for (let k = rips.length - 1; k >= 0; k--) {
+        const r = rips[k], e = (now - r.t0) / 900;
+        if (e >= 1) { rips.splice(k, 1); continue; }
+        const rad = Math.floor(e * 70), n = Math.max(8, Math.round(rad * 6.3));
+        g.globalAlpha = (1 - e) * .8;
+        for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.fillRect(Math.round(r.x + Math.cos(a) * rad), Math.round(r.y + Math.sin(a) * rad), 1, 1); }
+      }
+      g.globalAlpha = 1;
+    }
+
+    /* ---- layout ---- */
+    const boxes = {};
+    function boxOf(el, fr) {
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
+      const x = Math.round((r.left - fr.left) / P), y = Math.round((r.top - fr.top) / P);
+      return { x, y, w: Math.max(1, Math.round(r.width / P)), h: Math.max(1, Math.round(r.height / P)) };
+    }
+    function contentBox(el, fr) {
+      const b = boxOf(el, fr); if (!b) return null;
+      const cs = getComputedStyle(el), pl = parseFloat(cs.paddingLeft) / P, pr = parseFloat(cs.paddingRight) / P, pt = parseFloat(cs.paddingTop) / P, pb = parseFloat(cs.paddingBottom) / P;
+      return { x: Math.round(b.x + pl), y: Math.round(b.y + pt), w: Math.round(b.w - pl - pr), h: Math.round(b.h - pt - pb) };
+    }
+    function patterns() {
+      const mk = (fill, a) => {
+        const c = D.createElement('canvas'); c.width = c.height = p; const x = c.getContext('2d'), id = x.createImageData(p, p), m = (p - 1) / 2, r = p * .36;
+        const rr = rgb(fill);
+        for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) {
+          let v;
+          if (p === 2) v = i === 0 && j === 0 ? 1 : i + j === 1 ? .6 : .3;
+          else v = clamp(r + .5 - Math.hypot(i - m, j - m), 0, 1);
+          const o = (j * p + i) * 4; id.data[o] = rr[0]; id.data[o + 1] = rr[1]; id.data[o + 2] = rr[2]; id.data[o + 3] = Math.round(v * a * 255);
+        }
+        x.putImageData(id, 0, 0); return ctx.createPattern(c, 'repeat');
+      };
+      dotPat = mk('#fff', 1); offPat = mk(col.off, 1);
+    }
+    function tintDyn() {
+      if (tk.mask) tk.cl = tinted(tk.mask, col.led);
+      if (odo.strip) odo.sl = { strip: tinted(odo.strip, col.led), ':': tinted(odo.seps[':'], col.led), '.': tinted(odo.seps['.'], col.led) };
+    }
+    function layout() {
+      lpend = 0;
+      if (!homeOn() || !ft.offsetWidth) { ok = false; return; }
+      const r = Math.min(3, devicePixelRatio || 1);
+      p = Math.max(2, Math.round(r * 1.5)); P = p / r;
+      ft.style.setProperty('--hp', P + 'px');
+      setWords();
+      buildOdo();
+      scopeEl.style.width = 150 * P + 'px'; scopeEl.style.height = 42 * P + 'px';
+      collect();
+      const fr = ft.getBoundingClientRect();
+      W = Math.ceil(fr.width / P); H = Math.ceil(fr.height / P);
+      cv.width = W * p; cv.height = H * p; cv.style.width = W * P + 'px'; cv.style.height = H * P + 'px';
+      G.width = W; G.height = H;
+      BL.forEach((b, k) => { b.c.width = Math.max(1, Math.ceil(W / (2 << k))); b.c.height = Math.max(1, Math.ceil(H / (2 << k))); });
+      items.forEach(it => measure(it, fr));
+      boxes.scope = boxOf(scopeEl, fr); boxes.time = boxOf(oTime.d, fr); boxes.hz = boxOf(oHz.d, fr);
+      boxes.tick = contentBox(tickEl, fr);
+      tk.w = boxes.tick ? boxes.tick.w : 0;
+      if (boxes.tick) tickEl.style.height = '';
+      holes.length = 0;
+      $$('.led i', ft).forEach(el => { const b = el.getBoundingClientRect(); if (b.width) holes.push([(b.left - fr.left) * r - 2, (b.top - fr.top) * r - 2, b.width * r + 4, b.height * r + 4]); });
+      patterns(); buildTicker(); tintDyn();
+      ok = true; draw(); wake();
+    }
+    // the ticker strip gets a fixed height in dots
+    tickEl.style.minHeight = 'calc(var(--hp, 1.5px) * 24 + 1.4rem)';
+
+    /* ---- one frame ---- */
+    function clock(now) {
+      const t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+      setDigits(odo.time, t.replace(/[^\d:]/g, '').padStart(8, '0'));
+      setDigits(odo.hz, String(Math.round(sig.f)).padStart(4, '0').slice(-4));
+    }
+    function draw(now) {
+      if (!ok) return;
+      now = now || performance.now();
+      g.clearRect(0, 0, W, H);
+      for (const it of items) {
+        if (!it.mask) continue;
+        if (it.pw != null) {
+          const rows = Math.floor(it.pw * it.mask.height);
+          if (rows > 0) g.drawImage(it.ch, 0, 0, it.mask.width, rows, it.x, it.y, it.mask.width, rows);
+          continue;
+        }
+        g.globalAlpha = it.a; g.drawImage(it.on ? it.ch : it.cl, it.x, it.y); g.globalAlpha = 1;
+      }
+      clock(now);
+      drawDigits(odo.time, boxes.time); drawDigits(odo.hz, boxes.hz);
+      stepScope(now, boxes.scope); drawScope(boxes.scope);
+      drawTicker(boxes.tick);
+      drawRipples(now);
+      compose();
+    }
+    function compose() {
+      const cw = cv.width, ch = cv.height;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(G, 0, 0, cw, ch);           // lit dots as blocks
+      ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = dotPat; ctx.fillRect(0, 0, cw, ch);   // cut to lamps
+      ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = offPat; ctx.fillRect(0, 0, cw, ch); // unlit lattice beneath
+      ctx.globalCompositeOperation = 'source-over';
+      for (const h of holes) ctx.clearRect(h[0], h[1], h[2], h[3]);
+      // bloom: the lit dots blurred down a chain of halvings, then added back
+      let src = G, sw = W, sh = H;
+      for (const b of BL) { b.x.imageSmoothingEnabled = true; b.x.clearRect(0, 0, b.c.width, b.c.height); b.x.drawImage(src, 0, 0, sw, sh, 0, 0, b.c.width, b.c.height); src = b.c; sw = b.c.width; sh = b.c.height; }
+      ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = .3; ctx.drawImage(G, 0, 0, cw, ch);
+      const A = [.42, .36, .3, .24];
+      BL.forEach((b, k) => { ctx.globalAlpha = A[k]; ctx.drawImage(b.c, 0, 0, b.c.width, b.c.height, 0, 0, b.c.width * (2 << k) * p, b.c.height * (2 << k) * p); });
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+
+    /* ---- the loop: ~30 fps while the panel is on screen ---- */
+    let looping = false, lastF = 0, lastSec = -1;
+    function frame(now) {
+      if (!ok || !vis || !homeOn()) { looping = false; return false; }
+      for (const it of items) if (it.pw != null) { const e = Math.floor((now - it.p0) / 30) / 8; it.pw = e >= 1 ? null : e; }
+      rollDigits(odo.time); rollDigits(odo.hz);
+      stepTicker(now);
+      if (now - lastF < 32) return true;
+      lastF = now; draw(now);
+      return true;
+    }
+    function wake() {
+      if (!ok) return;
+      if (still) { draw(); return; }
+      if (!looping && vis) { looping = true; run(frame); }
+    }
+    if (still) setInterval(() => { if (ok && vis && homeOn()) draw(); }, 1000);
+
+    /* ---- input ---- */
+    let lx = 0, ly = 0, lt = 0;
+    ft.addEventListener('pointermove', e => {
+      const t = performance.now(), dt = Math.max(8, t - lt);
+      if (lt) sig.jit = Math.min(1.2, sig.jit + Math.hypot(e.clientX - lx, e.clientY - ly) / dt * .12);
+      lx = e.clientX; ly = e.clientY; lt = t;
+    }, { passive: true });
+    ft.addEventListener('pointerleave', () => { lt = 0; });
+    ft.addEventListener('click', e => {
+      if (still || !ok || (e.target.closest && e.target.closest('a,button,flower-wave,input,label'))) return;
+      const fr = ft.getBoundingClientRect();
+      rips.push({ x: Math.round((e.clientX - fr.left) / P), y: Math.round((e.clientY - fr.top) / P), t0: performance.now() });
+      if (rips.length > 4) rips.shift();
+      sig.jit = 1.2; wake();
+    });
+
+    /* ---- triggers ---- */
+    let lpend = 0;
+    const relayout = () => { if (!lpend) { lpend = 1; requestAnimationFrame(layout); } };
+    if (window.IntersectionObserver) new IntersectionObserver(es => { vis = es[es.length - 1].isIntersecting; if (vis) { if (!ok) relayout(); wake(); } }, { rootMargin: '80px' }).observe(ft);
+    else vis = true;
+    if (window.ResizeObserver) { let lw = 0, lh = 0; new ResizeObserver(() => { const w = ft.offsetWidth, h = ft.offsetHeight; if (w !== lw || h !== lh) { lw = w; lh = h; relayout(); } }).observe(ft); }
+    addEventListener('resize', relayout, { passive: true });
+    new MutationObserver(relayout).observe(root, { attributes: true, attributeFilter: ['lang'] });
+    new MutationObserver(relayout).observe(body, { attributes: true, attributeFilter: ['data-view'] });
+    new MutationObserver(ms => { if (ms.some(m => !m.target.closest || !m.target.closest('.hfx-cv'))) relayout(); })
+      .observe(ft, { childList: true, characterData: true, subtree: true });
+    themeSubs.push(colours);
+    colours();
+    fontsReady().then(relayout); relayout();
   });
 })();
