@@ -951,26 +951,71 @@ body[data-view="page"] .lore--bg{display:none}
 .strip .strip-t li,.strip .strip-t li:nth-of-type(n),.strip .strip-t li:nth-of-type(n):last-child{flex:none;width:clamp(12rem,25vw,27rem);min-height:6.5rem;border-bottom:0;border-right:1px solid var(--line)}
 @media (min-width:1000px){.strip .strip-t li:nth-of-type(n){min-height:8.5rem}}
 
-/* ---------- home polish (Dec 2026): one clear intro line, one heading row, one type scale for every card ---------- */
+
+/* =====================================================================
+   Home polish (Dec 2026, preview): a hero that reads whole, one heading row, one type scale for the cards,
+   a layer control on the rig stage, clearer focus and press states. Effects live in js/home-polish.js.
+   ===================================================================== */
 .feat-sub{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.2rem var(--pad);border-bottom:1px solid var(--line);background:var(--ground)}
-.feat-lede{display:none}
 .card h3,.feat-g li:not(.feat-big) .ft-c b{font-family:var(--display);font-weight:600;font-size:1.0625rem;line-height:1.25;letter-spacing:.01em}
 .ft-c .label,.card .label{font-size:.75rem;line-height:1.5}
-@media (max-width:63.99rem){.feat-h{display:none}}
+.hero-side{display:none}
+/* press and focus: every key answers the same way */
+.btn,.btn--line,.sq,.chip{transition:transform .08s steps(2),filter .12s,background-color .12s,color .12s}
+.btn:active,.btn--line:active,.sq:active{transform:translateY(1px)}
+:is(.btn,.ft,.card,.rwin,.kwin,.feat-all,.lang button,.sq):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.ft:focus-visible,.card:focus-visible{outline-offset:-2px}
+/* more work cards: same hover language as the selected work tiles */
+.card .fill{transition:border-color .15s,filter .3s}
+.card:hover .fill,.card:focus-visible .fill{border-color:var(--accent);filter:brightness(1.08) contrast(1.04)}
+.card:hover h3,.card:focus-visible h3{color:var(--accent-ink)}
+.card h3{transition:color .12s}
+/* reading progress: a thin accent line along the header's bottom edge */
+.pz-prog{position:absolute;left:var(--rail);right:var(--rail);bottom:0;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);pointer-events:none;z-index:1}
+.pz-cov{position:absolute;z-index:6;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
+
 @media (min-width:64rem){
-  .feat-h{padding-block:1.1rem;gap:.75rem 1.5rem}
-  .feat-lede{display:block;margin:0 auto 0 0;font-size:1.0625rem;line-height:1.4;color:var(--ink);max-width:46ch}
-  .feat-led{margin:0}
+  /* hero: the role in two whole lines on three columns, who/what/actions in the fourth */
+  .band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;padding:0;overflow:visible}
+  .band > .dot{display:none}
+  .band .mq{grid-column:1/4;display:grid;align-content:end;width:auto;animation:none;padding:clamp(5rem,7.2vw,7rem) var(--pad) clamp(1.4rem,2.2vw,2.2rem)}
+  .band .mq span{font-size:clamp(2.6rem,5.1vw,6rem);line-height:.94;padding-right:0}
+  .band .mq span:nth-child(n+3){display:none}
+  .band .mq span:first-child::after{display:none}
+  html:lang(ja) .band .mq span{font-size:clamp(2.2rem,4.35vw,5.2rem);line-height:1.08}
+  .hero-side{grid-column:4;display:grid;grid-template-columns:minmax(0,1fr);align-content:end;gap:1rem;min-width:0;padding:var(--pad) clamp(1rem,1.6vw,var(--pad));border-left:1px solid var(--line);background:var(--ground)}
+  .hero-led{position:absolute;left:var(--pad);top:clamp(1.25rem,2.2vw,2rem);font-size:.75rem;margin:0}   /* sits over the headline's columns, where the old corner dot was */
+  .hero-lede{font-size:1.0625rem;line-height:1.5;color:var(--ink);text-wrap:pretty}
+  html:lang(ja) .hero-lede{word-break:auto-phrase}
+  .hero-act{display:flex;flex-wrap:wrap;gap:.5rem}
+  .hero-act .btn{flex:1 1 auto;min-height:2.9rem;padding:.5rem 1rem;gap:.5rem}
+  .hero-act .btn svg{width:.85rem;height:.85rem;flex:none}
+  .hero-act .btn[hidden]{display:none}
   .feat-g li:not(.feat-big) .ft-c b{font-size:clamp(1rem,1.15vw,1.125rem)}
   .feat-g li:not(.feat-big) .ft{gap:.85rem}
   /* text columns sit on the ground colour, so the cell field never runs under words; the empty middle cells keep it */
   .intro,.side,.inside,.latest{background:var(--ground)}
   .intro p{font-size:1.0625rem;line-height:1.65;max-width:34ch;color:var(--ink)}
   .latest .cards{gap:1.75rem}
-  .card{display:grid;gap:.5rem}
+  .card{gap:.5rem}
   .card h3{margin:.35rem 0 0}
+  /* rig stage: the four layers as a control pinned to the bottom of the stage, filled by the scroll; a click jumps there */
+  .modes{grid-column:2/4;grid-row:1/4;align-self:end;justify-self:center;position:sticky;bottom:1.5rem;z-index:6;margin-bottom:1.5rem;
+    display:flex;border:1px solid var(--line);background:color-mix(in srgb,var(--ground) 86%,transparent);backdrop-filter:blur(6px)}
+  .modes button{position:relative;display:flex;align-items:baseline;gap:.55rem;min-height:2.9rem;padding:.7rem 1.15rem;border-right:1px solid var(--line);
+    font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2);transition:color .12s,background-color .12s}
+  .modes button:last-of-type{border-right:0}
+  .modes .modes-auto{display:none}
+  .modes .n{font-size:.6875rem;font-variant-numeric:tabular-nums}
+  .modes button:hover{color:var(--ink);background:var(--panel)}
+  .modes button[aria-pressed="true"]{color:var(--ink);background:var(--panel)}
+  .modes [data-step][aria-pressed="true"] .n{color:var(--accent-ink)}
+  .modes [data-step] i{position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0))}
+  .modes button:focus-visible{outline-offset:-3px}
+  html:lang(ja) .modes button{letter-spacing:.02em}
 }
-html:lang(ja) .feat-lede{word-break:auto-phrase}
+@media (min-width:64rem) and (max-width:79.99rem){.modes button{padding-inline:.8rem}}
+@media (prefers-reduced-motion:reduce){.btn,.btn--line,.sq{transition:none}.btn:active,.btn--line:active,.sq:active{transform:none}}
 </style>
 
 <header class="hdr" id="hdr">
@@ -1034,18 +1079,18 @@ html:lang(ja) .feat-lede{word-break:auto-phrase}
         <div class="mq disp" aria-hidden="true">
           <span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span><span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span>
         </div>
+        <div class="hero-side">
+          <p class="led hero-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
+          <p class="hero-lede" data-i18n="mid.lede">Production rigs in Maya and Unreal Engine, based in Tokyo.</p>
+          <p class="hero-act">
+            <button class="btn" type="button" data-open="dlg-reel" data-glitch><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span class="t" data-i18n="hero.cta">Play the reel</span></button>
+            <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" data-glitch hidden><span class="t" data-i18n="ab.cvs">Résumé (PDF)</span></a>
+          </p>
+        </div>
       </section>
 
       <!-- the essentials first: the best projects, straight to their pages and to Work -->
       <section class="row feat" aria-labelledby="feat-h">
-        <div class="feat-h">
-          <p class="feat-lede" data-i18n="mid.lede">Production rigs in Maya and Unreal Engine, based in Tokyo.</p>
-          <p class="led feat-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
-          <span class="feat-act">
-            <button class="btn" type="button" data-open="dlg-reel" data-glitch><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span class="t" data-i18n="hero.cta">Play the reel</span></button>
-            <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" data-glitch hidden><span class="t" data-i18n="ab.cvs">Résumé (PDF)</span></a>
-          </span>
-        </div>
         <div class="feat-sub">
           <h2 class="label" id="feat-h" data-i18n="feat.title">Selected work</h2>
           <a class="feat-all" href="#work" data-route="work"><span data-i18n="latest.all">See all work</span><span aria-hidden="true">&rarr;</span></a>
@@ -2417,7 +2462,7 @@ function gimbal(sec, n) {
 }
 
 /* ---------- scroll progress, sizes, loop ---------- */
-let W = 0, H = 0, dpr = 1, mode = -1, lastF = '';
+let W = 0, H = 0, dpr = 1, mode = -1, lastF = '', lastP = '';
 const range = { s0: 0, s1: 1 };
 function measure() {
   const top = parseFloat(getComputedStyle(stage).top) || 0, r = reveal.getBoundingClientRect();
@@ -2485,6 +2530,7 @@ function draw(now) {
   const f = Math.min(3.999, Math.max(0, (scrollY - range.s0) / (range.s1 - range.s0)) * 4);
   let i0 = Math.floor(f), i1 = i0 + 1, t = i0 < 3 ? Math.max(0, (f - i0 - .66) / .34) : 0;
   if (nar) [i0, i1, t] = tourStep(now);
+  else { const pk = i0 + ':' + (f - i0).toFixed(2); if (pk !== lastP) { lastP = pk; $$('#steps [data-step] i').forEach((el, k) => el.style.setProperty('--p', k < i0 ? '1' : k === i0 ? (f - i0).toFixed(3) : '0')); } }
   view.th = fr / 240 * 6.2832 - .55; view.S = Math.min(H * .41, W * .62); view.ox = W * (W < 560 ? .58 : .5); view.oy = H * .5 + view.S * .93;
   const bones = useVideo ? null : BN.map(([a, b, r, s]) => ({ A: JN[a], B: JN[b], a: P(JN[a]), b: P(JN[b]), r, s }))
     .sort((p, q) => (p.a[2] + p.b[2]) - (q.a[2] + q.b[2]));
@@ -5037,5 +5083,6 @@ if (lore) lore.wake();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
 <script src="js/home-fx.js?v=20261215c" defer></script>
+<script src="js/home-polish.js?v=1" defer></script>
 </body>
 </html>
