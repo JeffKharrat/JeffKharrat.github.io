@@ -956,10 +956,8 @@ body[data-view="page"] .lore--bg{display:none}
    Home polish (Dec 2026, preview): a hero that reads whole, one heading row, one type scale for the cards,
    a layer control on the rig stage, clearer focus and press states. Effects live in js/home-polish.js.
    ===================================================================== */
-.feat-sub{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.2rem var(--pad);border-bottom:1px solid var(--line);background:var(--ground)}
 .card h3,.feat-g li:not(.feat-big) .ft-c b{font-family:var(--display);font-weight:600;font-size:1.0625rem;line-height:1.25;letter-spacing:.01em}
 .ft-c .label,.card .label{font-size:.75rem;line-height:1.5}
-.hero-side{display:none}
 /* press and focus: every key answers the same way */
 .btn,.btn--line,.sq,.chip{transition:transform .08s steps(2),filter .12s,background-color .12s,color .12s}
 .btn:active,.btn--line:active,.sq:active{transform:translateY(1px)}
@@ -972,25 +970,14 @@ body[data-view="page"] .lore--bg{display:none}
 .card h3{transition:color .12s}
 /* reading progress: a thin accent line along the header's bottom edge */
 .pz-prog{position:absolute;left:var(--rail);right:var(--rail);bottom:0;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);pointer-events:none;z-index:1}
-.pz-cov{position:absolute;z-index:6;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
+.pz-cov{position:absolute;z-index:6;pointer-events:none}
 
+
+/* art-style details: every chamfer carries its edge line, section labels carry the accent square */
+.ft-m::after{background:linear-gradient(to top right,transparent calc(50% - .6px),var(--line) calc(50% - .6px) calc(50% + .6px),transparent calc(50% + .6px)) right top/1rem 1rem no-repeat}
+.ft:hover .ft-m::after,.ft:focus-visible .ft-m::after{background-image:linear-gradient(to top right,transparent calc(50% - .9px),var(--accent) calc(50% - .9px) calc(50% + .9px),transparent calc(50% + .9px))}
+:is(.feat-h,.latest,.credits) h2.label::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
 @media (min-width:64rem){
-  /* hero: the role in two whole lines on three columns, who/what/actions in the fourth */
-  .band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;padding:0;overflow:visible}
-  .band > .dot{display:none}
-  .band .mq{grid-column:1/4;display:grid;align-content:end;width:auto;animation:none;padding:clamp(5rem,7.2vw,7rem) var(--pad) clamp(1.4rem,2.2vw,2.2rem)}
-  .band .mq span{font-size:clamp(2.6rem,5.1vw,6rem);line-height:.94;padding-right:0}
-  .band .mq span:nth-child(n+3){display:none}
-  .band .mq span:first-child::after{display:none}
-  html:lang(ja) .band .mq span{font-size:clamp(2.2rem,4.35vw,5.2rem);line-height:1.08}
-  .hero-side{grid-column:4;display:grid;grid-template-columns:minmax(0,1fr);align-content:end;gap:1rem;min-width:0;padding:var(--pad) clamp(1rem,1.6vw,var(--pad));border-left:1px solid var(--line);background:var(--ground)}
-  .hero-led{position:absolute;left:var(--pad);top:clamp(1.25rem,2.2vw,2rem);font-size:.75rem;margin:0}   /* sits over the headline's columns, where the old corner dot was */
-  .hero-lede{font-size:1.0625rem;line-height:1.5;color:var(--ink);text-wrap:pretty}
-  html:lang(ja) .hero-lede{word-break:auto-phrase}
-  .hero-act{display:flex;flex-wrap:wrap;gap:.5rem}
-  .hero-act .btn{flex:1 1 auto;min-height:2.9rem;padding:.5rem 1rem;gap:.5rem}
-  .hero-act .btn svg{width:.85rem;height:.85rem;flex:none}
-  .hero-act .btn[hidden]{display:none}
   .feat-g li:not(.feat-big) .ft-c b{font-size:clamp(1rem,1.15vw,1.125rem)}
   .feat-g li:not(.feat-big) .ft{gap:.85rem}
   /* text columns sit on the ground colour, so the cell field never runs under words; the empty middle cells keep it */
@@ -1013,6 +1000,8 @@ body[data-view="page"] .lore--bg{display:none}
   .modes [data-step] i{position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0))}
   .modes button:focus-visible{outline-offset:-3px}
   html:lang(ja) .modes button{letter-spacing:.02em}
+  html.pz-steps .modes{opacity:0;visibility:hidden;transition:opacity .24s steps(4),visibility 0s .24s}
+  html.pz-steps-on .modes{opacity:1;visibility:visible;transition:opacity .24s steps(4)}
 }
 @media (min-width:64rem) and (max-width:79.99rem){.modes button{padding-inline:.8rem}}
 @media (prefers-reduced-motion:reduce){.btn,.btn--line,.sq{transition:none}.btn:active,.btn--line:active,.sq:active{transform:none}}
@@ -1079,20 +1068,17 @@ body[data-view="page"] .lore--bg{display:none}
         <div class="mq disp" aria-hidden="true">
           <span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span><span data-i18n="hero.role1">Character rigging</span><span data-i18n="hero.role2">Technical animation</span>
         </div>
-        <div class="hero-side">
-          <p class="led hero-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
-          <p class="hero-lede" data-i18n="mid.lede">Production rigs in Maya and Unreal Engine, based in Tokyo.</p>
-          <p class="hero-act">
-            <button class="btn" type="button" data-open="dlg-reel" data-glitch><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span class="t" data-i18n="hero.cta">Play the reel</span></button>
-            <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" data-glitch hidden><span class="t" data-i18n="ab.cvs">Résumé (PDF)</span></a>
-          </p>
-        </div>
       </section>
 
       <!-- the essentials first: the best projects, straight to their pages and to Work -->
       <section class="row feat" aria-labelledby="feat-h">
-        <div class="feat-sub">
+        <div class="feat-h">
           <h2 class="label" id="feat-h" data-i18n="feat.title">Selected work</h2>
+          <p class="led feat-led"><i aria-hidden="true"></i><span data-i18n="ft.avail">Available for work and interviews</span></p>
+          <span class="feat-act">
+            <button class="btn" type="button" data-open="dlg-reel" data-glitch><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><span class="t" data-i18n="hero.cta">Play the reel</span></button>
+            <a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" data-glitch hidden><span class="t" data-i18n="ab.cvs">Résumé (PDF)</span></a>
+          </span>
           <a class="feat-all" href="#work" data-route="work"><span data-i18n="latest.all">See all work</span><span aria-hidden="true">&rarr;</span></a>
         </div>
         <ul class="feat-g" id="feat" role="list"></ul>
@@ -1978,25 +1964,36 @@ function peek(a, m, tag, src) {
     raf = 0;
     const t = (now - F.t0) / F.dur, p = t * (1 + F.w * 2 + .14) - .07, gap = Math.max(1, Math.round(cell * .14));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    const ring = [], trail = []; let busy = false, any = false;
+    const st = new Float32Array(nx * ny).fill(-1); let busy = false, any = false;   // per cell: -1 idle, 0..1 ring, 1..2 trail
     ctx.beginPath();
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, x = i * cell, y = j * cell;
       const d = Math.hypot(x + cell / 2 - F.x, y + cell / 2 - F.y) / F.R * .86 + jit[k] * .14, e = (p - d) / F.w;
       if (e >= 1 && open[k] !== F.dir) open[k] = F.dir;
       if (e < 2) busy = true;
-      if (e >= 0 && e < 1) ring.push(x, y, e); else if (e >= 1 && e < 2) trail.push(x, y, e - 1);
+      if (e >= 0 && e < 2) st[k] = e;
       if (open[k]) { any = true; ctx.rect(x, y, cell + .6, cell + .6); }
     }
     if (any && v && v.readyState >= 2) { ctx.save(); ctx.clip(); cover(v); ctx.restore(); }
-    ctx.fillStyle = acc;
-    for (let n = 0; n < trail.length; n += 3) {           // just behind the ring: a fading accent wash, stepped
-      ctx.globalAlpha = .32 * (1 - Math.floor(trail[n + 2] * 3) / 3); if (ctx.globalAlpha < .05) continue;
-      ctx.fillRect(trail[n], trail[n + 1], cell + .6, cell + .6);
+    ctx.fillStyle = acc; ctx.strokeStyle = acc; ctx.lineWidth = 1;
+    const ringAt = k => st[k] >= 0 && st[k] < 1, big = 2 * cell - 2 * gap, used = new Uint8Array(nx * ny);
+    for (let j = 0; j + 1 < ny; j += 2) for (let i = 0; i + 1 < nx; i += 2) {   // a full 2x2 of the ring reads as one big cell
+      const k = j * nx + i, q = [k, k + 1, k + nx, k + nx + 1];
+      if (!q.every(ringAt)) continue;
+      const e = (st[q[0]] + st[q[1]] + st[q[2]] + st[q[3]]) / 4;
+      ctx.globalAlpha = 1 - Math.floor(e * 3) / 3 * .55; ctx.fillRect(i * cell + gap, j * cell + gap, big, big);
+      q.forEach(n => { used[n] = 1; });
     }
-    for (let n = 0; n < ring.length; n += 3) {            // the leading edge: accent squares with a gap, like the field's cells
-      ctx.globalAlpha = 1 - Math.floor(ring[n + 2] * 3) / 3 * .55;
-      ctx.fillRect(ring[n] + gap, ring[n + 1] + gap, cell - 2 * gap, cell - 2 * gap);
+    for (let k = 0; k < st.length; k++) {
+      const e = st[k]; if (e < 0 || used[k]) continue;
+      const i = k % nx, j = (k / nx) | 0, x = i * cell, y = j * cell;
+      if (e < 1) {                                        // the leading edge: accent squares with a gap, like the field's cells
+        ctx.globalAlpha = 1 - Math.floor(e * 3) / 3 * .55; ctx.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
+      } else {                                            // just behind it: a checker of stepped wash and outline cells
+        const f = 1 - Math.floor((e - 1) * 3) / 3; if (f < .1) continue;
+        if ((i + j) & 1) { ctx.globalAlpha = .34 * f; ctx.fillRect(x, y, cell + .6, cell + .6); }
+        else { ctx.globalAlpha = .7 * f; ctx.strokeRect(x + gap + .5, y + gap + .5, cell - 2 * gap - 1, cell - 2 * gap - 1); }
+      }
     }
     ctx.globalAlpha = 1;
     if (busy && t < 3) { raf = requestAnimationFrame(draw); return; }
@@ -5082,7 +5079,7 @@ if (lore) lore.wake();
 })();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
-<script src="js/home-fx.js?v=20261215c" defer></script>
+<script src="js/home-fx-next.js?v=1" defer></script>
 <script src="js/home-polish.js?v=1" defer></script>
 </body>
 </html>
