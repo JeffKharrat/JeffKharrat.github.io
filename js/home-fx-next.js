@@ -357,10 +357,10 @@
         .forEach(p => { ms[p] = ''; });
       ms.animationPlayState = ''; cv.remove();
     };
-    const guard = setTimeout(restore, 4000);
+    const guard = setTimeout(restore, 20000);
     const go = () => safe('marquee build', () => {
       if (over) return;
-      const DUR = 820, t0 = performance.now();
+      const DUR = 9000, t0 = performance.now();
       run(function tick(now) {
         if (over) return false;
         const t = Math.min(1 + DG.EDGE, (now - t0) / DUR * (1 + DG.EDGE));
