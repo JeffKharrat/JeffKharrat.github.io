@@ -4,7 +4,7 @@
    1. Cell field: a sparse, fixed layer of square cells behind the content grid, aligned to its column lines.
       A few cells blink in the accent, a slow cell front crosses now and then, cells lift near the cursor,
       and on each page transition (data-accent change) a front sweeps the field in the incoming accent.
-   2. Marquee build-in: on first load the role band builds in with a cell front, then hands over to the DOM marquee.
+   2. Marquee build-in: on first load the role band comes through in the page wipe's big flat cells (js/cell-dg.js), then the marquee runs.
    3. LED readouts: the "Available" chips and the stage HUD line set in a 3x5 accent dot-matrix over the real (transparent) text.
    4. Press print: the intro paragraph prints in (accent plate, then ink plate slamming into registration),
       feeding down with scroll, then rests as plain text.
@@ -313,86 +313,71 @@
      2. Marquee build-in (first load only, wide screens where the band shows)
      ===================================================================== */
   safe('marquee', () => {
-    const band = $('.band'), mq = band && $('.mq', band);
-    if (!band || !mq || still || !homeOn() || !band.offsetParent) return;
+    const band = $('.band'), mq = band && $('.mq', band), DG = window.CellDG;
+    if (!band || !mq || !DG || still || !homeOn() || !band.offsetParent) return;
     const br0 = band.getBoundingClientRect();
     if (br0.bottom < 0 || br0.top > innerHeight) return;
-    mq.style.visibility = 'hidden'; mq.style.animationPlayState = 'paused';
-    const restore = () => { mq.style.visibility = ''; mq.style.animationPlayState = ''; $$('.hfx-mq', band).forEach(c => c.remove()); };
+    /* The page wipe's cell language (js/cell-dg.js), at the wipe's own big cell size: the real title comes through in big
+       flat cells, each switching once, ordered by the distance from the left edge plus a large share of per-cell randomness;
+       a flat accent cell marks each switch. Linear time, no gaps, no falling. At the end the mask goes and the marquee runs. */
+    const W = Math.ceil(br0.width), H = Math.ceil(br0.height);
+    const cols = innerWidth < 900 ? 2 : 4, cell = Math.ceil(innerWidth / (cols * 7));
+    const nx = Math.ceil(W / cell), ny = Math.max(1, Math.ceil(H / cell));
+    const v = DG.order(nx, ny, { x: -1.5, y: ny / 2, noise: .42 });
+    const at = (k, t) => DG.at(v[k], t);
+    const mr = mq.getBoundingClientRect(), mx = br0.left - mr.left, my = br0.top - mr.top;
+    const keep = t => {                                   // the cells that have switched, as one SVG path of row runs
+      let d = '';
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (!at(j * nx + i, t)) continue;
+        let e = i; while (e + 1 < nx && at(j * nx + e + 1, t)) e++;
+        d += 'M' + i + ' ' + j + 'h' + (e + 1 - i) + 'v1h' + (i - e - 1) + 'z'; i = e;
+      }
+      return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + nx + ' ' + ny +
+        '" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="' + (d || 'M0 0h0') + '"/></svg>') + '")';
+    };
+    const ms = mq.style;
+    const mask = t => {
+      const u = keep(t);
+      ms.webkitMaskImage = ms.maskImage = u;
+      ms.webkitMaskRepeat = ms.maskRepeat = 'no-repeat';
+      ms.webkitMaskPosition = ms.maskPosition = mx + 'px ' + my + 'px';
+      ms.webkitMaskSize = ms.maskSize = nx * cell + 'px ' + ny * cell + 'px';
+    };
+    ms.animationPlayState = 'paused'; mask(0);
+    const cv = D.createElement('canvas'); cv.className = 'hfx-mq'; cv.setAttribute('aria-hidden', 'true');
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    band.appendChild(cv);
+    const g = cv.getContext('2d'), X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    let over = false;
+    const restore = () => {
+      if (over) return; over = true;
+      ['webkitMaskImage', 'maskImage', 'webkitMaskRepeat', 'maskRepeat', 'webkitMaskPosition', 'maskPosition', 'webkitMaskSize', 'maskSize']
+        .forEach(p => { ms[p] = ''; });
+      ms.animationPlayState = ''; cv.remove();
+    };
     const guard = setTimeout(restore, 4000);
-    const sp0 = $('span', mq), cs0 = getComputedStyle(sp0);
+    const go = () => safe('marquee build', () => {
+      if (over) return;
+      const DUR = 820, t0 = performance.now();
+      run(function tick(now) {
+        if (over) return false;
+        const t = Math.min(1 + DG.EDGE, (now - t0) / DUR * (1 + DG.EDGE));
+        mask(t);
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+        g.fillStyle = C.s.acc; g.beginPath();
+        for (let k = 0; k < v.length; k++) if (at(k, t) === 1) { const i = k % nx, j = (k / nx) | 0; g.rect(X(i), Y(j), X(i + 1) - X(i), Y(j + 1) - Y(j)); }
+        g.fill();
+        if (t < 1 + DG.EDGE) return true;
+        clearTimeout(guard); restore(); return false;
+      });
+    });
+    // wait for the display face so the cells open onto the real letters, not a fallback font
+    const cs0 = getComputedStyle($('span', mq));
     const font0 = cs0.fontStyle + ' ' + cs0.fontWeight + ' ' + cs0.fontSize + ' ' + cs0.fontFamily;
     const fontOk = D.fonts && D.fonts.load ? D.fonts.load(font0, mq.textContent).catch(() => 0) : Promise.resolve();
-    Promise.race([fontOk, new Promise(r => setTimeout(r, 1500))]).then(() => safe('marquee build', () => {
-      const br = band.getBoundingClientRect(), W = Math.ceil(br.width), H = Math.ceil(br.height);
-      const off = D.createElement('canvas'); off.width = W; off.height = H;
-      const o = off.getContext('2d');
-      o.fillStyle = '#000';
-      const marks = [];
-      for (const sp of $$('span', mq)) {
-        const r = sp.getBoundingClientRect();
-        if (r.right < br.left || r.left > br.right) continue;
-        const cs = getComputedStyle(sp);
-        o.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-        try { o.letterSpacing = cs.letterSpacing; } catch (e) { /* older canvas */ }
-        const txt = cs.textTransform === 'uppercase' ? sp.textContent.toUpperCase() : sp.textContent;
-        const m = o.measureText(txt), fsz = parseFloat(cs.fontSize);
-        const asc = m.fontBoundingBoxAscent || fsz * .9, dsc = m.fontBoundingBoxDescent || fsz * .25;
-        const x = r.left - br.left, base = r.top - br.top + (r.height - asc - dsc) / 2 + asc;   // the line box's own baseline
-        o.textBaseline = 'alphabetic'; o.fillText(txt, x, base);
-        const fs = parseFloat(cs.fontSize), sq = fs * .16;              // the accent square after each phrase (::after)
-        marks.push([x + m.width + fs * .32, base - fs * .28 - sq, sq]);
-      }
-      const big = parseFloat(cs0.fontSize) || 100;
-      const c = Math.max(4, Math.round(big / 13));
-      const nx = Math.ceil(W / c), ny = Math.ceil(H / c);
-      const data = o.getImageData(0, 0, W, H).data;
-      const cells = [];
-      const cov = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? data[(y * W + x) * 4 + 3] / 255 : 0;
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        const x0 = i * c, y0 = j * c, q = c / 4;
-        let s = 0;
-        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s += cov(Math.floor(x0 + q * (a + 1)), Math.floor(y0 + q * (b + 1)));
-        if (s / 9 > .42) cells.push(i, j, 0);
-      }
-      for (const [x, y, sq] of marks) {
-        const i0 = Math.round(x / c), j0 = Math.round(y / c), n = Math.max(1, Math.round(sq / c));
-        for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) cells.push(i0 + a, j0 + b, 1);
-      }
-      const N = cells.length / 3, v = new Float32Array(N);
-      for (let n = 0; n < N; n++) v[n] = (cells[n * 3] * c / W) * .8 + hash(cells[n * 3], cells[n * 3 + 1], 9) * .2;
-      const cv = D.createElement('canvas'); cv.className = 'hfx-mq'; cv.setAttribute('aria-hidden', 'true');
-      const dpr = Math.min(1.5, devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
-      band.appendChild(cv);
-      const g = cv.getContext('2d');
-      const BUILD = 820, W8 = .1, HAND = 300, t0 = performance.now();
-      let handed = false;
-      run(function tick(now) {
-        const t = Math.floor((now - t0) / 33) * 33;                  // 30 Hz steps: frames that click into place
-        const p = t / BUILD * (1 + W8) ;
-        const hp = clamp((t - BUILD - 120) / HAND, 0, 1);             // hand-over front, left to right
-        g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-        if (hp > 0 && !handed) { handed = true; mq.style.visibility = ''; }
-        const hx = hp * W * 1.15 - W * .075;
-        let fc = '';
-        for (let n = 0; n < N; n++) {
-          const i = cells[n * 3], j = cells[n * 3 + 1], acc = cells[n * 3 + 2];
-          const e = (p - v[n]) / W8;
-          if (e < 0) continue;
-          const x = i * c;
-          if (hp > 0 && x + c < hx - hash(i, j, 3) * c * 6) continue;   // handed over: the DOM glyphs show here
-          let y = j * c, col;
-          if (e < 1) { y -= Math.ceil((1 - e) * 3) * c; col = C.s.acc; }  // falling in, in the accent, three cell steps
-          else col = acc ? C.s.acc : C.s.ink;
-          if (hp > 0 && x < hx + c * 3) col = C.s.acc;                   // the hand-over edge glows
-          if (col !== fc) { g.fillStyle = col; fc = col; }
-          g.fillRect(x, y, c - 1, c - 1);
-        }
-        if (hp >= 1) { cv.remove(); clearTimeout(guard); restore(); return false; }
-        return true;
-      });
-    }));
+    Promise.race([fontOk, new Promise(r => setTimeout(r, 1500))]).then(go);
   });
 
   /* =====================================================================
