@@ -2121,7 +2121,7 @@ function buildReel(d) {
   const acc = getComputedStyle(d).getPropertyValue('--accent').trim() || '#12C8F0';
   let over = false;
   const done = d._unbuild = () => { if (over) return; over = true; PROPS.forEach(k => { ds[k] = ''; }); ds.overflow = ''; cv.remove(); d._unbuild = null; };
-  const DUR = 760, t0 = performance.now();
+  const DUR = 9000, t0 = performance.now();
   requestAnimationFrame(function tick(now) {
     if (over) return;
     const t = Math.min(1 + DG.EDGE, Math.max(0, now - t0) / DUR * (1 + DG.EDGE));
@@ -2131,7 +2131,7 @@ function buildReel(d) {
     g.fill();
     if (t < 1 + DG.EDGE) requestAnimationFrame(tick); else done();
   });
-  setTimeout(done, 3000);                               // never leave the window masked
+  setTimeout(done, 30000);                               // never leave the window masked
 }
 function openDlg(id) {
   const d = $('#' + id);
