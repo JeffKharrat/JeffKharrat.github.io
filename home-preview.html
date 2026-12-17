@@ -2113,13 +2113,15 @@ function buildReel(d) {
   mask(0);
   const cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
   cv.setAttribute('aria-hidden', 'true');
-  cv.style.cssText = 'position:absolute;left:0;top:0;z-index:5;pointer-events:none;width:' + W + 'px;height:' + H + 'px';
+  const bs = getComputedStyle(d);                       // the canvas lines up with the border box, like the mask
+  cv.style.cssText = 'position:absolute;z-index:5;pointer-events:none;left:-' + bs.borderLeftWidth + ';top:-' + bs.borderTopWidth + ';width:' + W + 'px;height:' + H + 'px';
+  ds.overflow = 'hidden';                               // no scrollbars from the canvas while it builds
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   d.appendChild(cv);
   const g = cv.getContext('2d'), X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
   const acc = getComputedStyle(d).getPropertyValue('--accent').trim() || '#12C8F0';
   let over = false;
-  const done = d._unbuild = () => { if (over) return; over = true; PROPS.forEach(k => { ds[k] = ''; }); cv.remove(); d._unbuild = null; };
+  const done = d._unbuild = () => { if (over) return; over = true; PROPS.forEach(k => { ds[k] = ''; }); ds.overflow = ''; cv.remove(); d._unbuild = null; };
   const DUR = 760, t0 = performance.now();
   requestAnimationFrame(function tick(now) {
     if (over) return;
