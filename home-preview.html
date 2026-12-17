@@ -713,94 +713,67 @@ html.run-snap-on{scroll-snap-type:y proximity;scroll-padding-top:var(--hdr)}
   .run[data-planets] .run-tl::-webkit-scrollbar{display:none}
   .run[data-planets] .run-tl button{flex:none}}
 
-/* ---------- about: the path as a cell board (js/about-cells.js) ----------
-   A timeline of the CV on a ruler of years, two lanes; the stage under it shows one stop: a kanji plate in the page wipe's
-   type, and the text. The stage changes by the page wipe's big cells (no cover), like the theme switch. */
-.cvx{display:grid;border-top:1px solid var(--line);background:var(--ground)}
-.cvx-h{display:flex;align-items:center;gap:1rem 1.5rem;flex-wrap:wrap;padding:1.1rem var(--pad);border-bottom:1px solid var(--line)}
-.cvx-h h2.label::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
-.cvx-hint{color:var(--ink-2)}
-.cvx-nav{margin-left:auto;display:flex;align-items:center;gap:.4rem}
-.cvx-n{font-family:var(--display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums;letter-spacing:.04em;margin-right:.6rem}
-.cvx-nav .sq{color:var(--ink);transition:border-color .15s}
-.cvx-nav .sq:hover{border-color:var(--ink)}
-.cvx-nav svg{width:1.1rem;height:1.1rem}
-/* the timeline */
-.cvx-tl{overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
-.cvx-tl::-webkit-scrollbar{display:none}
-.cvx-track{position:relative;min-width:60rem;margin:0 var(--pad);padding:2.1rem 0 1.1rem;display:grid;gap:.5rem}
-.cvx-yr{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--line);pointer-events:none}
-.cvx-yr::before{content:"";position:absolute;left:-1px;top:0;width:1px;height:.55rem;background:var(--ink)}
-.cvx-yr{font-size:.6875rem;letter-spacing:.06em;color:var(--ink-2);padding:.55rem 0 0 .4rem;line-height:1;white-space:nowrap}
-.cvx-yr--end{border-left-style:solid}
-.cvx-lane{position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:2.75rem}
-.cvx-ln{position:absolute;right:calc(100% + .5rem);white-space:nowrap;top:50%;transform:translateY(-50%);display:none}
-.cvx-row{position:relative}
-.cvx-bar{position:absolute;top:0;bottom:0;display:flex;align-items:center;gap:.45rem;min-width:2.75rem;padding:0 .6rem;overflow:hidden;white-space:nowrap;
-  font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);background:var(--panel);border:1px solid var(--line);
-  transition:color .12s,border-color .12s}
-.cvx-bar:hover{color:var(--ink);border-color:var(--ink)}
-.cvx-bn{font-variant-numeric:tabular-nums;color:var(--accent-ink)}
-.cvx-bar[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
-.cvx-bar[aria-selected="true"] .cvx-bn{color:var(--accent)}
-.cvx-bar[aria-selected="true"]::before{content:"";position:absolute;left:-1px;top:-1px;width:.5rem;height:.5rem;background:var(--accent)}
-.cvx-bar.flash{animation:cvx-flash .5s steps(1) both}
-@keyframes cvx-flash{0%{background:var(--accent);border-color:var(--accent)}14%{background:var(--ink);border-color:var(--ink)}}
-.cvx-bar:focus-visible{outline-offset:2px}
-.cvx-now{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--accent);pointer-events:none}
-.cvx-now b{position:absolute;right:.4rem;top:.55rem;white-space:nowrap;line-height:1;color:var(--accent-ink);font-weight:500}
-.cvx-ph{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--ink);pointer-events:none;opacity:0}
-.cvx-ph.on{opacity:.55}
-.cvx-ph b{position:absolute;left:-1.6rem;bottom:-.1rem;transform:translateY(100%);font-size:.625rem;font-weight:500;letter-spacing:.06em;background:var(--ground);padding:0 .25rem;font-variant-numeric:tabular-nums}
-/* the stage: layers on top of each other, the newest comes through in cells */
-.cvx-stage{position:relative;display:grid;overflow:hidden;touch-action:pan-y}
-.cvx-l{grid-area:1/1;display:grid;background:var(--ground)}
-.cvx-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.cvx-plate{position:relative;min-height:15rem;aspect-ratio:7/5;border-bottom:1px solid var(--line)}
-.cvx-kj{position:absolute;left:calc(var(--pad) - .04em);top:50%;transform:translateY(-50%);font-family:'Dela Gothic One',var(--display);font-size:clamp(10rem,24vw,22rem);line-height:1;color:var(--ink);pointer-events:none;user-select:none}
-.cvx-k{position:absolute;left:var(--pad);top:1rem;display:flex;align-items:baseline;gap:.6rem;color:var(--ink-2);z-index:1}
-.cvx-cal{position:absolute;right:var(--pad);top:1rem;display:grid;gap:3px;z-index:1}
-.cvx-cy{display:grid;grid-template-columns:repeat(12,.6rem);gap:3px;align-items:center;position:relative}
-.cvx-cy::before{content:attr(data-y);position:absolute;right:calc(100% + .45rem);font-size:.5625rem;line-height:1;letter-spacing:.06em;color:var(--ink-2)}
-.cvx-cy i{display:block;height:.6rem;border:1px solid var(--line)}
-.cvx-cy i.on{background:var(--ink);border-color:var(--ink)}
-.cvx-cy i.fu{border-style:dashed;opacity:.5}
-.cvx-big{position:absolute;right:var(--pad);bottom:.6rem;font-family:var(--display);font-weight:800;font-size:clamp(4rem,9vw,9rem);line-height:.8;letter-spacing:-.02em;color:var(--ink)}
-.cvx-big::after{content:"";display:block;width:.12em;height:.12em;margin-left:auto;margin-top:.1em;background:var(--accent)}
-.cvx-txt{position:relative;display:grid;gap:.75rem;align-content:start;padding:1.4rem var(--pad) 1.6rem}
-.cvx-txt h3{font-size:clamp(1.6rem,2.4vw,2.4rem);line-height:.95}
-.cvx-txt h3 a{text-decoration:none}
-.cvx-txt h3 a:hover,.cvx-txt h3 a:focus-visible{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.12em}
-.cvx-txt h3 a::after{content:"";display:inline-block;width:.45em;height:.45em;margin-left:.35em;vertical-align:.1em;background:currentColor;opacity:.75;
+/* ---------- about: the path as a scroll film (js/about-scroll.js) ----------
+   One pinned screen; scrolling rewinds the CV to Frame 0. Each stop is a 16-dot kanji in big flat cells beside its text;
+   between stops the whole stage changes by cells, scrubbed by the scroll, in the page wipe's order. */
+.cvs{position:relative;height:calc((100vh - var(--hdr)) * 6.6);height:calc((100svh - var(--hdr)) * 6.6);border-top:1px solid var(--line)}
+.cvs-st{position:sticky;top:var(--hdr);height:calc(100vh - var(--hdr));height:calc(100svh - var(--hdr));overflow:hidden;background:var(--ground)}
+.cvs-cv{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:3}
+.cvs-hud{position:absolute;z-index:4;display:flex;align-items:baseline;gap:.5rem 1.2rem;flex-wrap:wrap;pointer-events:none}
+.cvs-hud h2.label::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
+.cvs-hint{color:var(--ink-2);margin-left:.6rem}
+.cvs-date{font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,2.6vw,2.6rem);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.cvs-n{margin-left:auto;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.cvs-pw{position:absolute;z-index:2}
+.cvs-p{position:absolute;inset:0;display:grid;gap:.6rem;align-content:center;padding:0 var(--pad);background:var(--ground);visibility:hidden}
+.cvs-p.on{visibility:visible}
+.cvs-big{font-family:var(--display);font-weight:800;font-size:clamp(3.2rem,6vw,6.4rem);line-height:.8;letter-spacing:-.02em;color:var(--ink)}
+.cvs-big::after{content:"";display:inline-block;width:.12em;height:.12em;margin-left:.06em;background:var(--accent)}
+.cvs-kw{color:var(--ink-2);margin-bottom:.4rem}
+.cvs-d{color:var(--ink-2)}
+.cvs-p h3{font-size:clamp(1.5rem,2.3vw,2.3rem);line-height:.95}
+.cvs-p h3 a{text-decoration:none;pointer-events:auto}
+.cvs-p h3 a:hover,.cvs-p h3 a:focus-visible{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.12em}
+.cvs-p h3 a::after{content:"";display:inline-block;width:.45em;height:.45em;margin-left:.35em;vertical-align:.1em;background:currentColor;opacity:.75;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M2 8l6-6M3 2h5v5'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M2 8l6-6M3 2h5v5'/%3E%3C/svg%3E") center/contain no-repeat}
-.cvx-d{color:var(--ink-2)}
-.cvx-r{color:var(--accent-ink)}
-.cvx-b{max-width:62ch;font-size:.9375rem;line-height:1.65}
-.cvx-tools{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.2rem}
-.cvx-tools li{padding:.3rem .55rem;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);color:var(--ink-2)}
-.cvx-logo{display:block;width:9rem;height:2.6rem;margin-top:.6rem;background:var(--ink);opacity:.8;
-  -webkit-mask:var(--logo) left center/contain no-repeat;mask:var(--logo) left center/contain no-repeat}
+.cvs-r{color:var(--accent-ink)}
+.cvs-b{max-width:60ch;font-size:.9375rem;line-height:1.62}
+.cvs-tools{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.2rem}
+.cvs-tools li{padding:.3rem .55rem;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);color:var(--ink-2)}
+.cvs-logo{display:block;width:8rem;height:2.4rem;margin-top:.4rem;background:var(--ink);opacity:.8;-webkit-mask:var(--logo) left center/contain no-repeat;mask:var(--logo) left center/contain no-repeat}
+.cvs-p--sp{align-content:center}
+.cvs-p--sp .cvs-big{color:var(--accent-ink)}
+.cvs-p--sp .cvs-big::after{display:none}
+/* the timeline: thin lanes, the playhead rewinds with the scroll */
+.cvs-tl{position:absolute;z-index:4}
+.cvs-track{position:relative;display:grid;gap:4px;padding-top:1.1rem}
+.cvs-yr{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--line);font-size:.625rem;line-height:1;letter-spacing:.06em;color:var(--ink-2);padding-left:.3rem;white-space:nowrap}
+.cvs-row{position:relative;height:1.5rem}
+.cvs-bar{position:absolute;top:0;bottom:0;min-width:1.6rem;padding:0 .35rem;font-size:.625rem;letter-spacing:.06em;color:var(--ink-2);background:var(--panel);border:1px solid var(--line);overflow:hidden;white-space:nowrap;transition:color .12s,border-color .12s}
+.cvs-bar:hover{color:var(--ink);border-color:var(--ink)}
+.cvs-bar.on{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.cvs-ph{position:absolute;top:0;bottom:-.3rem;width:0;border-left:2px solid var(--accent);pointer-events:none}
+.cvs-ph::before{content:"";position:absolute;left:-5px;top:-1px;width:8px;height:8px;background:var(--accent)}
 @media (min-width:64rem){
-  .cvx-h{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0}
-  .cvx-h > *{padding:1.1rem var(--pad)}
-  .cvx-h .cvx-hint{grid-column:2/4}
-  .cvx-h .cvx-nav{grid-column:4;justify-content:flex-end;padding-block:.75rem}
-  .cvx-track{margin-left:calc(var(--pad) + 6.5rem)}
-  .cvx-ln{display:block}
-  .cvx-l{grid-template-columns:repeat(4,minmax(0,1fr));min-height:34rem}
-  .cvx-plate{grid-column:1/3;aspect-ratio:auto;border-bottom:0;border-right:1px solid var(--line)}
-  .cvx-txt{grid-column:3/5;padding:1.6rem var(--pad) 2rem}
-  .cvx-logo{position:absolute;right:var(--pad);top:1.4rem;width:7.5rem;height:2.4rem;margin:0;-webkit-mask-position:right top;mask-position:right top}
-  .cvx-d{padding-right:8.5rem}
+  .cvs-st::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid var(--line);z-index:1}
+  .cvs-hud{left:calc(50% + var(--pad));right:var(--pad);top:1.1rem}
+  .cvs-pw{left:calc(50% + 1px);right:0;top:4.6rem;bottom:6.4rem}
+  .cvs-tl{left:calc(50% + var(--pad));right:var(--pad);bottom:1.2rem}
 }
 @media (max-width:63.99rem){
-  .cvx-hint{display:none}
-  .cvx-bar{padding:0 .45rem}
-  .cvx-bn{display:none}
-  .cvx-nav .sq{width:44px;height:44px}
+  .cvs-hud{left:var(--pad);right:var(--pad);top:.75rem}
+  .cvs-hint{display:none}
+  .cvs-date{font-size:1.5rem}
+  .cvs-pw{left:0;right:0;top:calc(var(--gb) + .6rem);bottom:0}
+  .cvs-p{align-content:start;gap:.45rem;padding-bottom:1rem}
+  .cvs-big{display:none}
+  .cvs-p--sp .cvs-big{display:block}
+  .cvs-p h3{font-size:1.35rem}
+  .cvs-b{font-size:.8125rem;line-height:1.5}
+  .cvs-tools,.cvs-logo{display:none}
+  .cvs-tl{display:none}
 }
-@media (prefers-reduced-motion:reduce){.cvx-bar.flash{animation:none}}
 
 /* Japanese headings fall back to the mono face, which sits taller: give them more line height. */
 /* Japanese for the two giant lines (role marquee, name at the foot): a heavy blocky face next to Tektur */
@@ -1364,18 +1337,17 @@ body[data-view="page"] .lore--bg{display:none}
           <div class="grp"><h2 class="label" data-i18n="ab.also">Outside work</h2><p data-i18n="ab.kendo">Kendo, bonsai, nature walks, Japanese history</p></div>
         </section>
       </div>
-      <section class="cvx" id="cvx" aria-labelledby="cvx-h">
-        <div class="cvx-h">
-          <h2 class="label" id="cvx-h" data-i18n="run.k">The path</h2>
-          <p class="cvx-hint label" data-i18n="cvx.hint">Pick a stop on the timeline</p>
-          <div class="cvx-nav">
-            <span class="cvx-n" id="cvx-n" aria-live="polite">01 / 05</span>
-            <button type="button" class="sq" id="cvx-prev" aria-label="Previous stop" data-i18n-aria="run.prev"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
-            <button type="button" class="sq" id="cvx-next" aria-label="Next stop" data-i18n-aria="run.next"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7.5 4 6 6-6 6"/></svg></button>
+      <section class="cvs" id="cvs" aria-labelledby="cvs-h">
+        <div class="cvs-st">
+          <div class="cvs-hud">
+            <h2 class="label" id="cvs-h"><span data-i18n="run.k">The path</span> <span class="cvs-hint" data-i18n="cvs.hint">Scroll to rewind</span></h2>
+            <b class="cvs-date" id="cvs-date" aria-hidden="true">2026.12</b>
+            <span class="cvs-n label" id="cvs-n">— / 05</span>
           </div>
+          <div class="cvs-pw"></div>
+          <nav class="cvs-tl" aria-label="Path stops"></nav>
+          <canvas class="cvs-cv" aria-hidden="true"></canvas>
         </div>
-        <div class="cvx-tl" id="cvx-tl" aria-label="Path stops"></div>
-        <div class="cvx-stage" id="cvx-stage"><canvas class="cvx-fx" id="cvx-fx" aria-hidden="true"></canvas></div>
       </section>
     </main>
 
@@ -1697,7 +1669,7 @@ const T = {
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
     'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Kanji Archive', 'cam.live': 'Live', 'cam.d': 'Unit 01 on its rounds. The capsules change with my Anki reviews.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
-    'run.k': 'The path', 'cvx.hint': 'Pick a stop on the timeline, or use the arrow keys', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
+    'run.k': 'The path', 'cvs.hint': 'Scroll to rewind', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
     'run.b2': 'Internship in Paris, at the studio that became Miraculous Corp while I was there. Modelling, rigging, layout and lookdev in Maya, Unreal Engine and Photoshop. My first look at how a real-time engine fits into a professional animation pipeline, and the start of the two-year work-study that followed.',
@@ -1748,7 +1720,7 @@ const T = {
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
     'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '漢字アーカイブ', 'cam.live': 'ライブ', 'cam.d': '巡回中のユニット01。カプセルはAnkiの復習に合わせて変わります。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
-    'run.k': '軌跡', 'cvx.hint': 'タイムラインから選ぶか、矢印キーで移動', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
+    'run.k': '軌跡', 'cvs.hint': 'スクロールで巻き戻す', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
     'run.b2': 'パリでのインターンシップ。在籍中にこのスタジオがMiraculous Corpへと移行しました。Maya、Unreal Engine、Photoshopでモデリング、リギング、レイアウト、ルックデヴを担当。リアルタイムエンジンがプロのアニメーションパイプラインにどう組み込まれるのかを初めて学んだ場であり、その後2年間のアルタナンスにつながりました。',
@@ -5195,7 +5167,7 @@ if (lore) lore.wake();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
 <script src="js/cell-dg.js?v=2" defer></script>
-<script src="js/about-cells.js?v=1" defer></script>
+<script src="js/about-scroll.js?v=1" defer></script>
 <script src="js/home-fx-next.js?v=5" defer></script>
 <script src="js/home-polish.js?v=3" defer></script>
 </body>
