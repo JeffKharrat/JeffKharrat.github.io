@@ -1929,9 +1929,10 @@ function renderFeatured() {
 /* A selected-work tile, hovered with a mouse (or focused from the keyboard), plays a few seconds from inside
    the project: the first video in its media list, from a little way in, muted and looping. Loaded only when asked for. */
 const HOVER = matchMedia('(hover:hover) and (pointer:fine)'), STILL = matchMedia('(prefers-reduced-motion: reduce)');
-/* The reveal is a cell front, like the home field's click propagation: square cells spread out from where the pointer came in,
-   an accent ring on the leading edge, and behind it each cell opens onto the clip. Leaving closes the cells the same way,
-   from the point where the pointer left. Drawn on a canvas only while the front moves; at rest the real video shows. */
+/* The reveal is the field's click propagation (js/cell-dg.js): the pointer coming in is an input that changed. A tree grows
+   over the tile's cells from where it came in; a dirty wave runs down it (accent outlines, wires, joints at the branches),
+   then the evaluation wave fills each cell solid and opens it onto the clip. Leaving closes the cells the same way, down a new
+   tree from the point where the pointer left. Drawn on a canvas only while the waves move; at rest the real video shows. */
 function peek(a, m, tag, src) {
   let v = null, on = false, raf = 0, cnt = 0, base = tag.textContent, cv = null, ctx = null;
   let W = 0, H = 0, dpr = 1, cell = 20, nx = 0, ny = 0, open = null, jit = null, F = null, acc = '#fff', since = 0;
@@ -1950,8 +1951,8 @@ function peek(a, m, tag, src) {
   // a front from point p: dir 1 opens cells onto the clip, dir 0 closes them; the ring leads, cells flip one band behind it
   function go(p, dir) {
     setup();
-    const R = Math.max(Math.hypot(p[0], p[1]), Math.hypot(W - p[0], p[1]), Math.hypot(p[0], H - p[1]), Math.hypot(W - p[0], H - p[1]));
-    F = { x: p[0], y: p[1], R, dir, t0: performance.now(), dur: Math.min(820, 380 + R * .9), w: .16 };
+    const G = window.CellDG.grow(nx, ny, [[Math.floor(p[0] / cell), Math.floor(p[1] / cell)]], {});
+    F = { G, dir, t0: performance.now(), ms: Math.max(7, Math.min(30, (dir ? 640 : 520) / G.top)) };
     acc = getComputedStyle(m).getPropertyValue('--accent').trim() || '#fff';
     m.classList.remove('live'); m.classList.add('cells');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
@@ -1962,40 +1963,16 @@ function peek(a, m, tag, src) {
   }
   function draw(now) {
     raf = 0;
-    const t = (now - F.t0) / F.dur, p = t * (1 + F.w * 2 + .14) - .07, gap = Math.max(1, Math.round(cell * .14));
+    const G = F.G, q = (now - F.t0) / F.ms, gap = Math.max(1, Math.round(cell * .14)), open1 = window.CellDG.HOLD * .34;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    const st = new Float32Array(nx * ny).fill(-1); let busy = false, any = false;   // per cell: -1 idle, 0..1 ring, 1..2 trail
+    let any = false;
     ctx.beginPath();
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, x = i * cell, y = j * cell;
-      const d = Math.hypot(x + cell / 2 - F.x, y + cell / 2 - F.y) / F.R * .86 + jit[k] * .14, e = (p - d) / F.w;
-      if (e >= 1 && open[k] !== F.dir) open[k] = F.dir;
-      if (e < 2) busy = true;
-      if (e >= 0 && e < 2) st[k] = e;
-      if (open[k]) { any = true; ctx.rect(x, y, cell + .6, cell + .6); }
+    for (let k = 0; k < open.length; k++) {               // a cell opens (or shuts) one step into its evaluation beat
+      if (open[k] !== F.dir && window.CellDG.ev(G, k, q) >= open1) open[k] = F.dir;
+      if (open[k]) { any = true; ctx.rect((k % nx) * cell, ((k / nx) | 0) * cell, cell + .6, cell + .6); }
     }
     if (any && v && v.readyState >= 2) { ctx.save(); ctx.clip(); cover(v); ctx.restore(); }
-    ctx.fillStyle = acc; ctx.strokeStyle = acc; ctx.lineWidth = 1;
-    const ringAt = k => st[k] >= 0 && st[k] < 1, big = 2 * cell - 2 * gap, used = new Uint8Array(nx * ny);
-    for (let j = 0; j + 1 < ny; j += 2) for (let i = 0; i + 1 < nx; i += 2) {   // a full 2x2 of the ring reads as one big cell
-      const k = j * nx + i, q = [k, k + 1, k + nx, k + nx + 1];
-      if (!q.every(ringAt)) continue;
-      const e = (st[q[0]] + st[q[1]] + st[q[2]] + st[q[3]]) / 4;
-      ctx.globalAlpha = 1 - Math.floor(e * 3) / 3 * .55; ctx.fillRect(i * cell + gap, j * cell + gap, big, big);
-      q.forEach(n => { used[n] = 1; });
-    }
-    for (let k = 0; k < st.length; k++) {
-      const e = st[k]; if (e < 0 || used[k]) continue;
-      const i = k % nx, j = (k / nx) | 0, x = i * cell, y = j * cell;
-      if (e < 1) {                                        // the leading edge: accent squares with a gap, like the field's cells
-        ctx.globalAlpha = 1 - Math.floor(e * 3) / 3 * .55; ctx.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
-      } else {                                            // just behind it: a checker of stepped wash and outline cells
-        const f = 1 - Math.floor((e - 1) * 3) / 3; if (f < .1) continue;
-        if ((i + j) & 1) { ctx.globalAlpha = .34 * f; ctx.fillRect(x, y, cell + .6, cell + .6); }
-        else { ctx.globalAlpha = .7 * f; ctx.strokeRect(x + gap + .5, y + gap + .5, cell - 2 * gap - 1, cell - 2 * gap - 1); }
-      }
-    }
-    ctx.globalAlpha = 1;
+    const busy = window.CellDG.paint(ctx, G, q, { x: 0, y: 0, cell, gap, acc, wire: .9 }), t = q / G.end;
     if (busy && t < 3) { raf = requestAnimationFrame(draw); return; }
     m.classList.remove('cells');                          // at rest: the real video (open) or the thumbnail (closed)
     if (F.dir) m.classList.add('live'); else { ctx.clearRect(0, 0, W, H); if (v && !on) v.pause(); }
@@ -2031,7 +2008,7 @@ function peek(a, m, tag, src) {
       if (!on) return;
       v.play().then(() => {
         if (!on) return; count();
-        if (STILL.matches) { m.classList.add('live'); return; }
+        if (STILL.matches || !window.CellDG) { m.classList.add('live'); return; }
         setTimeout(() => { if (on && !F) go(p, 1); }, closing ? 0 : Math.max(0, 180 - (performance.now() - since)));   // a short hold, so a pass across the grid stays quiet
       }).catch(() => {});
     };
@@ -2041,7 +2018,7 @@ function peek(a, m, tag, src) {
   const stop = e => {
     if (!on) return;
     on = false; cancelAnimationFrame(cnt); tag.textContent = base;
-    if (STILL.matches || !cv || !(m.classList.contains('live') || (F && F.dir === 1))) {
+    if (STILL.matches || !cv || !window.CellDG || !(m.classList.contains('live') || (F && F.dir === 1))) {
       cancelAnimationFrame(raf); raf = 0; F = null; m.classList.remove('live', 'cells');
       if (open) open.fill(0); if (v) v.pause(); return;
     }
@@ -5079,7 +5056,8 @@ if (lore) lore.wake();
 })();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
-<script src="js/home-fx-next.js?v=1" defer></script>
-<script src="js/home-polish.js?v=1" defer></script>
+<script src="js/cell-dg.js?v=1" defer></script>
+<script src="js/home-fx-next.js?v=2" defer></script>
+<script src="js/home-polish.js?v=2" defer></script>
 </body>
 </html>

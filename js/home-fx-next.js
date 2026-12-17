@@ -185,8 +185,8 @@
       ctx.clearRect(0, 0, W, H);
       if (front && t - front.t0 > front.dur * 1.4) front = null;
       if (tfront && t - tfront.t0 > tfront.dur * 1.7) tfront = null;
-      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > cfronts[k].dur * 1.6) cfronts.splice(k, 1);
-      const busyF = front || tfront || cfronts.length;
+      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > cfronts[k].G.end * cfronts[k].ms) cfronts.splice(k, 1);
+      const busyF = front || tfront;
       const i0 = Math.floor(-ox / cell) - 1, i1 = Math.ceil((W - ox) / cell);
       const j0 = Math.floor((sy - oy) / cell) - 1, j1 = Math.ceil((sy + H - oy) / cell);
       const LR = cell * 3, R2 = LR * LR, lift = !still && liftAmp > 0;
@@ -237,15 +237,11 @@
             const v = (col * .12 + clamp(y / H, 0, 1) * .5 + lut(i, j, 4) * .22) / .84;
             const r = frontVal(tfront, t, v); if (r > 0) aa = Math.max(aa, r); else if (r < 0) a = Math.max(a, -r * chk);
           }
-          for (const F of cfronts) {                  // a click on empty space: a ring of cells propagating out from the click
-            if (h >= F.k) continue;
-            const dx = x + s / 2 - F.x, dy = y + s / 2 - (F.y - sy), v = Math.sqrt(dx * dx + dy * dy) / F.R + lut(i, j, 3) * .06;
-            if (v > 1.05) continue;
-            const r = frontVal(F, t, v) * (1 - Math.min(1, v) * .55); if (r > 0) aa = Math.max(aa, r); else if (r < 0) a = Math.max(a, -r * chk);
-          }
           if (aa > 0) put(C.s.acc, aa, x, y); else if (a > 0) put(C.s.line, Math.min(1, a), x, y);
         }
       }
+      // a click on empty space: the dependency-graph propagation (js/cell-dg.js), dirty wave then evaluation, down a tree
+      for (const F of cfronts) window.CellDG.paint(ctx, F.G, (t - F.t0) / F.ms, { x: ox + F.i0 * cell, y: oy + F.j0 * cell - sy, cell, gap, acc: C.s.acc, a: Math.min(1, P.front * 1.7), wire: .8 });
       for (let b = blinks.length - 1; b >= 0; b--) {        // document-anchored, so they scroll with the page
         const B = blinks[b], e = envBlink(t - B.t0);
         if (e < 0) { blinks.splice(b, 1); continue; }
@@ -280,13 +276,16 @@
       mx = e.clientX; my = e.clientY; lastMove = performance.now(); run(frame);
     }, { passive: true });
     D.addEventListener('pointerleave', () => { lastMove = -1e9; });
-    // click on nothing: cells propagate out from the point, like the lab's cell front
+    // click on nothing: the click is an input that changed. A tree grows over the cells from the clicked one (js/cell-dg.js),
+    // a dirty wave runs down it (outlines, wires, joints), then the evaluation wave (solid, stepping back to the field)
     const NOPE = 'a,button,input,textarea,select,label,summary,video,iframe,canvas,img,[role="button"],[contenteditable],[tabindex],dialog,.ne';
     addEventListener('pointerdown', e => {
-      if (!active || still || e.button !== 0 || (e.target.closest && e.target.closest(NOPE))) return;
+      if (!active || still || !window.CellDG || e.button !== 0 || (e.target.closest && e.target.closest(NOPE))) return;
       const sel = getSelection && getSelection(); if (sel && !sel.isCollapsed) return;
       if (cfronts.length > 2) cfronts.shift();
-      cfronts.push({ x: e.clientX, y: e.clientY + scrollY, t0: performance.now(), dur: 900, w: .12, a: Math.min(1, P.front * 1.5), l: P.trail * .9, k: .62, R: Math.max(260, Math.min(520, innerWidth * .32)) });
+      const r = Math.ceil(Math.max(240, Math.min(480, innerWidth * .3)) / cell), ci = Math.floor((e.clientX - ox) / cell), cj = Math.floor((e.clientY + scrollY - oy) / cell);
+      const G = window.CellDG.grow(2 * r + 1, 2 * r + 1, [[r, r]], { max: r * 1.3 });
+      cfronts.push({ G, i0: ci - r, j0: cj - r, t0: performance.now(), ms: 34 });
       run(frame);
     }, { passive: true });
     new MutationObserver(setActive).observe(body, { attributes: true, attributeFilter: ['data-view'] });

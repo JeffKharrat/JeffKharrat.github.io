@@ -1,6 +1,7 @@
 /* home-polish.js — small finishing effects for the home page (no libraries). Preview only for now.
-   1. Cell build-in: work tiles, cards and panels arrive behind a cell front (ground cells clear along a diagonal,
-      an accent edge leads), the same language as the tile hover reveal. Once per element, then the overlay is removed.
+   1. Cell build-in: work tiles, cards and panels arrive through the site's cell propagation (js/cell-dg.js): ground cells hold
+      the frame shut, a tree grows from the frame's edge nearest the cursor, a dirty wave runs down it and the evaluation wave
+      clears each cell. The same language as the tile hover and the field click. Once per element, then the overlay is removed.
    2. Reading progress: a thin accent line on the header's bottom edge.
    Everything is additive: if this file fails or motion is reduced, the page is exactly as without it. */
 (() => {
@@ -9,7 +10,6 @@
   if (!window.requestAnimationFrame) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, el) => (el || D).querySelector(s), $$ = (s, el) => Array.from((el || D).querySelectorAll(s));
-  const hash = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
   const safe = (n, fn) => { try { fn(); } catch (e) { console.warn('home-polish ' + n, e); } };
 
   /* ---------- 2. reading progress ---------- */
@@ -43,11 +43,13 @@
 
   /* ---------- 1. cell build-in ---------- */
   if (still || !window.IntersectionObserver) return;
+  let px = innerWidth / 2, py = innerHeight * .45;      // the last pointer position: the build-in roots on the edge facing it
+  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; }, { passive: true });
   const colours = () => {
     const cs = getComputedStyle(root), g = n => cs.getPropertyValue(n).trim();
     return { ground: g('--ground') || '#0E1014', acc: g('--accent') || '#4A5BFF' };
   };
-  const CELL = 14, DUR = 720;
+  const CELL = 14, DUR = 560;
 
   function cover(el) {
     const media = /^(IMG|VIDEO|CANVAS|IFRAME)$/.test(el.tagName);
@@ -64,39 +66,23 @@
     const ctx = cv.getContext('2d');
     const c = colours();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = c.ground; ctx.fillRect(0, 0, w, h);
-    // each cell's arrival: a diagonal from the top left, roughened so the edge reads as cells, not a line
-    const d = new Float32Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) d[j * nx + i] = (i / nx) * .62 + (j / ny) * .38 + hash(i, j) * .2;
-    return { cv, ctx, nx, ny, d, c, w, h, dpr, t0: 0 };
+    return { cv, ctx, nx, ny, c, w, h, dpr, t0: 0, G: null, ms: 20 };
   }
-  /* the same cell language as the tile hover and the field: ground cells hold the frame shut; the front's leading edge is
-     accent squares with grout (a full 2x2 of it merges into one big square); behind it a checker of wash and outline cells */
-  const EDGE = .07, TRAIL = .12;
+  // the root: the cell on the frame's edge nearest the pointer, so the cursor reads as the input that set the frame off
+  function rootOf(C) {
+    const r = C.cv.getBoundingClientRect();
+    const i = Math.max(0, Math.min(C.nx - 1, Math.floor((px - r.left) / CELL))), j = Math.max(0, Math.min(C.ny - 1, Math.floor((py - r.top) / CELL)));
+    const dl = i, dr = C.nx - 1 - i, dt = j, db = C.ny - 1 - j, m = Math.min(dl, dr, dt, db);
+    return m === dt ? [i, 0] : m === db ? [i, C.ny - 1] : m === dl ? [0, j] : [C.nx - 1, j];
+  }
   function frame(C, now) {
-    const t = Math.min(1, (now - C.t0) / DUR), F = t * (1.2 + EDGE + TRAIL) - .1;
-    const { ctx, nx, ny, d, c, w, h, dpr } = C, g = 2, s = CELL - 2 * g, big = 2 * CELL - 2 * g;
+    const DG = window.CellDG;
+    if (!C.G) { C.G = DG.grow(C.nx, C.ny, [rootOf(C)], {}); C.ms = Math.max(6, Math.min(24, DUR / C.G.top)); }
+    const { ctx, nx, c, w, h, dpr, G } = C, q = (now - C.t0) / C.ms, shut = DG.HOLD * .34;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    const st = new Int8Array(nx * ny);                 // 0 open, 1 trail, 2 edge, 3 shut
-    for (let k = 0; k < d.length; k++) { const v = d[k]; st[k] = v > F ? 3 : v > F - EDGE ? 2 : v > F - EDGE - TRAIL ? 1 : 0; }
-    ctx.fillStyle = c.ground; ctx.globalAlpha = 1;
-    for (let k = 0; k < st.length; k++) if (st[k] === 3) ctx.fillRect((k % nx) * CELL, ((k / nx) | 0) * CELL, CELL + .5, CELL + .5);
-    ctx.fillStyle = c.acc; ctx.strokeStyle = c.acc; ctx.lineWidth = 1;
-    const used = new Uint8Array(st.length);
-    for (let j = 0; j + 1 < ny; j += 2) for (let i = 0; i + 1 < nx; i += 2) {
-      const k = j * nx + i;
-      if (st[k] === 2 && st[k + 1] === 2 && st[k + nx] === 2 && st[k + nx + 1] === 2) {
-        ctx.globalAlpha = 1; ctx.fillRect(i * CELL + g, j * CELL + g, big, big); used[k] = used[k + 1] = used[k + nx] = used[k + nx + 1] = 1;
-      }
-    }
-    for (let k = 0; k < st.length; k++) {
-      if (used[k] || st[k] === 0 || st[k] === 3) continue;
-      const i = k % nx, j = (k / nx) | 0, x = i * CELL, y = j * CELL;
-      if (st[k] === 2) { ctx.globalAlpha = 1; ctx.fillRect(x + g, y + g, s, s); }
-      else if ((i + j) & 1) { ctx.globalAlpha = .3; ctx.fillRect(x, y, CELL, CELL); }
-      else { ctx.globalAlpha = .65; ctx.strokeRect(x + g + .5, y + g + .5, s - 1, s - 1); }
-    }
-    ctx.globalAlpha = 1;
-    return t < 1;
+    ctx.fillStyle = c.ground; ctx.globalAlpha = 1;      // ground cells hold the frame shut until their evaluation beat
+    for (let k = 0; k < G.cost.length; k++) if (DG.ev(G, k, q) < shut) ctx.fillRect((k % nx) * CELL, ((k / nx) | 0) * CELL, CELL + .5, CELL + .5);
+    return DG.paint(ctx, G, q, { x: 0, y: 0, cell: CELL, gap: 2, acc: c.acc, wire: .9 });
   }
   const live = new Set(); let raf = 0;
   function loop(now) {
@@ -121,6 +107,7 @@
 
   const SEL = ['#feat .ft-m', '#latest-cards .card > .fill', '.kwin .tile', '.cam-v', '.rwin', '.hire', '.c-stat', '.c-find'];
   function arm() {
+    if (!window.CellDG) return;
     const home = $('#home'); if (!home || home.hidden) return;
     for (const el of $$(SEL.join(','))) {
       if (el.dataset.pz || !el.offsetParent) continue;
