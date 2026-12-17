@@ -115,14 +115,14 @@
       cv.width = W; cv.height = H;
       const r = grid.getBoundingClientRect();
       cols = /^25%/.test(getComputedStyle(grid).backgroundSize) ? 4 : 2;
-      colW = r.width / cols; cell = colW / Math.max(4, Math.round(colW / 24));
-      gap = Math.max(2, Math.round(cell * .2)); s = Math.max(2, Math.round(cell - 2 * gap));
+      colW = r.width / cols; cell = colW / Math.max(3, Math.round(colW / 44));   // big cells, about 7 per column, like the page wipe
+      gap = Math.max(2, Math.round(cell * .12)); s = Math.max(2, Math.round(cell - 2 * gap));
       ox = r.left; oy = r.top + scrollY; gl = r.left; gr = r.right;
       dirty = true;
     }
 
     // events: blinks, an ambient front now and then, the transition sweep, the cursor lift
-    const CIN = 360, CHOLD = 180, COUT = 360;
+    const CIN = 520, CWIN = .16;   // the click: one pass, each cell lit in the accent for a short window, then gone
     const blinks = [], BSTEP = [90, 170, 260, 1500, 1700, 1900, 2100, 2300];
     let lastKey = '', wake = 0;
     let nextBlink = 0, nextFront = 0, front = null, tfront = null, cfronts = [];
@@ -186,7 +186,7 @@
       ctx.clearRect(0, 0, W, H);
       if (front && t - front.t0 > front.dur * 1.4) front = null;
       if (tfront && t - tfront.t0 > tfront.dur * 1.7) tfront = null;
-      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > CIN + CHOLD + COUT * (1 + window.CellDG.EDGE)) cfronts.splice(k, 1);
+      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > CIN * (1 + CWIN)) cfronts.splice(k, 1);
       const busyF = front || tfront;
       const i0 = Math.floor(-ox / cell) - 1, i1 = Math.ceil((W - ox) / cell);
       const j0 = Math.floor((sy - oy) / cell) - 1, j1 = Math.ceil((sy + H - oy) / cell);
@@ -211,15 +211,15 @@
           for (let i = i0; i <= i1; i++) {
             const x = Math.round(ox + i * cell + gap);
             const h = lut(i, j, 0);
-            if (h < .05) put(C.s.line, baseA(i, j, x), x, y);
-            else if (lut(i, j, 4) < .012) putOut(baseA(i, j, x) * 1.3, x, y);
+            if (h < .08) put(C.s.line, baseA(i, j, x), x, y);
+            else if (lut(i, j, 4) < .02) putOut(baseA(i, j, x) * 1.3, x, y);
           }
           continue;
         }
         for (let i = i0; i <= i1; i++) {
           const x = Math.round(ox + i * cell + gap), h = lut(i, j, 0), chk = (i + j) & 1 ? 1 : .45;
-          let a = h < .05 ? baseA(i, j, x) : 0, aa = 0;
-          if (h >= .05 && lut(i, j, 4) < .012) putOut(baseA(i, j, x) * 1.3, x, y);
+          let a = h < .08 ? baseA(i, j, x) : 0, aa = 0;
+          if (h >= .08 && lut(i, j, 4) < .02) putOut(baseA(i, j, x) * 1.3, x, y);
           if (near && h < .5) {
             const dx = x + s / 2 - ex, dy = y + s / 2 - ey, d2 = dx * dx + dy * dy;
             if (d2 < R2) a = Math.max(a, P.lift * Math.ceil((1 - Math.sqrt(d2 / R2)) * 3) / 3 * liftAmp * (.4 + .6 * lut(i, j, 2)));
@@ -236,16 +236,13 @@
           if (aa > 0) put(C.s.acc, aa, x, y); else if (a > 0) put(C.s.line, Math.min(1, a), x, y);
         }
       }
-      // a click on empty space: the page wipe's rules at field scale (js/cell-dg.js). Cells switch on in a scattered order
-      // out from the click (flat accent as each switches, then held in line colour), hold, and switch off in the same order
+      // a click on empty space: one pass in the page wipe's scattered order out from the click (js/cell-dg.js);
+      // each cell flashes in the accent once, as it is reached, and goes back to the field. No second wave.
       for (const F of cfronts) {
-        const DG = window.CellDG, pin = (t - F.t0) / CIN, pout = (t - F.t0 - CIN - CHOLD) / COUT, aA = Math.min(1, P.front * 1.7);
+        const pin = (t - F.t0) / CIN, aA = Math.min(1, P.front * 1.8);
         for (let k = 0; k < F.v.length; k++) {
-          const v = F.v[k]; if (v === Infinity) continue;
-          const a = DG.at(v, pin); if (!a) continue;
-          const b = DG.at(v, pout); if (b === 2) continue;
-          const x = Math.round(ox + (F.i0 + k % F.n) * cell + gap), y = Math.round(oy + (F.j0 + ((k / F.n) | 0)) * cell - sy + gap);
-          if (a === 1 || b === 1) put(C.s.acc, aA, x, y); else put(C.s.line, P.lift, x, y);
+          const v = F.v[k]; if (v === Infinity || pin < v || pin - v >= CWIN) continue;
+          put(C.s.acc, aA, Math.round(ox + (F.i0 + k % F.n) * cell + gap), Math.round(oy + (F.j0 + ((k / F.n) | 0)) * cell - sy + gap));
         }
       }
       for (let b = blinks.length - 1; b >= 0; b--) {        // document-anchored, so they scroll with the page
@@ -282,7 +279,7 @@
       mx = e.clientX; my = e.clientY; lastMove = performance.now(); run(frame);
     }, { passive: true });
     D.addEventListener('pointerleave', () => { lastMove = -1e9; });
-    // click on nothing: cells switch on around the click in the page wipe's scattered order, hold, and switch off
+    // click on nothing: cells flash once around the click, in the page wipe's scattered order
     const NOPE = 'a,button,input,textarea,select,label,summary,video,iframe,canvas,img,[role="button"],[contenteditable],[tabindex],dialog,.ne';
     addEventListener('pointerdown', e => {
       if (!active || still || !window.CellDG || e.button !== 0 || (e.target.closest && e.target.closest(NOPE))) return;
