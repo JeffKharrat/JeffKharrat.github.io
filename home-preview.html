@@ -2000,12 +2000,22 @@ function peek(a, m, tag, src) {
     const G = F.G, q = (now - F.t0) / F.ms, gap = Math.max(1, Math.round(cell * .14)), open1 = window.CellDG.HOLD * .34;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     let any = false;
-    ctx.beginPath();
     for (let k = 0; k < open.length; k++) {               // a cell opens (or shuts) one step into its evaluation beat
       if (open[k] !== F.dir && window.CellDG.ev(G, k, q) >= open1) open[k] = F.dir;
-      if (open[k]) { any = true; ctx.rect((k % nx) * cell, ((k / nx) | 0) * cell, cell + .6, cell + .6); }
+      if (open[k]) any = true;
     }
-    if (any && v && v.readyState >= 2) { ctx.save(); ctx.clip(); cover(v); ctx.restore(); }
+    if (any && v && v.readyState >= 2) {
+      // the clip mask in whole device pixels, one rect per run of open cells, so neighbours share their edges exactly
+      // (fractional cell edges left hairline seams where the dark thumbnail showed between the cells)
+      const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath();
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (!open[j * nx + i]) continue;
+        let e = i; while (e + 1 < nx && open[j * nx + e + 1]) e++;
+        ctx.rect(X(i), Y(j), X(e + 1) - X(i), Y(j + 1) - Y(j)); i = e;
+      }
+      ctx.clip(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cover(v); ctx.restore();
+    }
     const busy = window.CellDG.paint(ctx, G, q, { x: 0, y: 0, cell, gap, acc, wire: .9 }), t = q / G.end;
     if (busy && t < 3) { raf = requestAnimationFrame(draw); return; }
     m.classList.remove('cells');                          // at rest: the real video (open) or the thumbnail (closed)
