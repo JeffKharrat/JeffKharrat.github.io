@@ -111,7 +111,7 @@ class FlowerWave extends HTMLElement {
   }
   _colours() {
     const cs = getComputedStyle(this), g = (n, f) => cs.getPropertyValue(n).trim() || f;
-    this._C = { ink: g('--ink', '#E9EBF0'), acc: g('--accent', '#B4F000'), glA: g('--gl-a', '#FF2E4D'), glB: g('--gl-b', '#12C8F0') };
+    this._C = { ink: g('--ink', '#E9EBF0'), acc: g('--accent', '#B4F000'), glA: g('--gl-a', '#FF4FA3'), glB: g('--gl-b', '#12C8F0') };
     this._f = -1; this._paint();
   }
   _num(n, d) { const v = parseFloat(this.getAttribute(n)); return Number.isFinite(v) ? v : d; }

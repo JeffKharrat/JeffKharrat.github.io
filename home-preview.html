@@ -56,11 +56,11 @@
   --ground:#E3E5EA; --panel:#F0F1F4; --ink:#14161C; --ink-2:#555B69; --line:#A9AEBA;
   --tile:#0F1116; --on-tile:#EEF0F4; --ghost:#D2D5DD; --key:#E8EAEE;
   --fig-lit:#F8F9FB; --fig-shade:#B2B8C5;
-  --ctl-l:#2457FF; --ctl-r:#DC3A2B; --ctl-c:#B98A00; --ax-y:#1C9A55;
-  --gl-a:#FF2E4D; --gl-b:#12C8F0;
-  --acc-l:#2433FF; --on-acc-l:#FFFFFF; --acc-d:#4A5BFF; --on-acc-d:#FFFFFF;
+  --ctl-l:#0098BE; --ctl-r:#D81B7A; --ctl-c:#B98A00; --ax-y:#1C9A55;
+  --gl-a:#FF4FA3; --gl-b:#12C8F0;
+  --acc-l:#12C8F0; --on-acc-l:#14161C; --acc-d:#12C8F0; --on-acc-d:#14161C;
   --accent:var(--acc-l); --on-accent:var(--on-acc-l);
-  --ink-acc-l:#2433FF; --ink-acc-d:#7381FF; --accent-ink:var(--ink-acc-l);   /* accent used as text: kept at 4.5:1 or more on the page ground */
+  --ink-acc-l:#006F86; --ink-acc-d:#12C8F0; --accent-ink:var(--ink-acc-l);   /* accent used as text: kept at 4.5:1 or more on the page ground */
   --display:'Tektur','M PLUS 1 Code',ui-monospace,Menlo,Consolas,monospace;
   --mono:'M PLUS 1 Code',ui-monospace,'SFMono-Regular',Menlo,Consolas,'Noto Sans JP',monospace;
   --rail:clamp(16px,4vw,64px);
@@ -73,7 +73,7 @@
     --ground:#0E1014; --panel:#161920; --ink:#E9EBF0; --ink-2:#9AA1B0; --line:#343945;
     --tile:#050608; --on-tile:#EEF0F4; --ghost:#1D2029; --key:#121419;
     --fig-lit:#D6DAE4; --fig-shade:#5A6172;
-    --ctl-l:#5C84FF; --ctl-r:#FF5E4F; --ctl-c:#FFD23F; --ax-y:#3DD68C;
+    --ctl-l:#12C8F0; --ctl-r:#FF4FA3; --ctl-c:#FFD23F; --ax-y:#3DD68C;
     --accent:var(--acc-d); --on-accent:var(--on-acc-d); --accent-ink:var(--ink-acc-d); color-scheme:dark;
   }
 }
@@ -81,11 +81,11 @@
   --ground:#0E1014; --panel:#161920; --ink:#E9EBF0; --ink-2:#9AA1B0; --line:#343945;
   --tile:#050608; --on-tile:#EEF0F4; --ghost:#1D2029; --key:#121419;
   --fig-lit:#D6DAE4; --fig-shade:#5A6172;
-  --ctl-l:#5C84FF; --ctl-r:#FF5E4F; --ctl-c:#FFD23F; --ax-y:#3DD68C;
+  --ctl-l:#12C8F0; --ctl-r:#FF4FA3; --ctl-c:#FFD23F; --ax-y:#3DD68C;
   --accent:var(--acc-d); --on-accent:var(--on-acc-d); --accent-ink:var(--ink-acc-d); color-scheme:dark;
 }
 /* Accent variants, for trying colours. Each sets the light and dark pair. */
-:root[data-accent="red"]{--acc-l:#D52E16;--on-acc-l:#FFFFFF;--acc-d:#FF5A3D;--on-acc-d:#14161C;--ink-acc-l:#B8260F;--ink-acc-d:#FF5A3D}
+:root[data-accent="pink"]{--acc-l:#FF4FA3;--on-acc-l:#14161C;--acc-d:#FF4FA3;--on-acc-d:#14161C;--ink-acc-l:#B0125F;--ink-acc-d:#FF4FA3}
 :root[data-accent="lime"]{--acc-l:#B4F000;--on-acc-l:#14161C;--acc-d:#B4F000;--on-acc-d:#14161C;--ink-acc-l:#4A6600;--ink-acc-d:#B4F000}
 :root[data-accent="yellow"]{--acc-l:#FFC400;--on-acc-l:#14161C;--acc-d:#FFC400;--on-acc-d:#14161C;--ink-acc-l:#7E5900;--ink-acc-d:#FFC400}
 
@@ -178,7 +178,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .nav a:hover,.nav a:focus-visible{background:var(--ink);color:var(--ground);outline:0}
   .nav a:hover::after,.nav a:focus-visible::after{background:var(--ink)}
   .nav a:hover::before,.nav a:focus-visible::before,.nav a[aria-current="page"]::before{background:var(--accent);box-shadow:none}
-  .nav a[aria-current="page"]{background:var(--accent)}
+  .nav a[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
   .nav a:active{transform:translateY(1px)}
   .menu-btn{display:none}
   .hdr .btn{padding-inline:1.6rem}
@@ -2045,7 +2045,7 @@ function cellTheme(btn) {
   const done = () => { css.remove(); cv.remove(); themeBusy = false; };
   const vt = document.startViewTransition(() => { flipTheme(); document.body.appendChild(cv); });
   vt.ready.then(() => {
-    const ctx = cv.getContext('2d'), acc = getComputedStyle(root).getPropertyValue('--accent').trim() || '#4A5BFF', t0 = performance.now();
+    const ctx = cv.getContext('2d'), acc = getComputedStyle(root).getPropertyValue('--accent').trim() || '#12C8F0', t0 = performance.now();
     const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
     (function tick(now) {
       const t = Math.min(1 + DG.EDGE, (now - t0) / (DUR - 40) * (1 + DG.EDGE));
@@ -2062,8 +2062,8 @@ function cellTheme(btn) {
 $$('.js-theme').forEach(b => b.addEventListener('click', () => cellTheme(b)));
 /* The accent steps through four colours, one step per page transition.
    ACC repeats the light and dark values from the stylesheet so the wipe can show the incoming colour. */
-const ACCENTS = ['', 'red', 'lime', 'yellow'];
-const ACC = { '': ['#2433FF', '#4A5BFF'], red: ['#D52E16', '#FF5A3D'], lime: ['#B4F000', '#B4F000'], yellow: ['#FFC400', '#FFC400'] };
+const ACCENTS = ['', 'pink', 'lime', 'yellow'];
+const ACC = { '': ['#12C8F0', '#12C8F0'], pink: ['#FF4FA3', '#FF4FA3'], lime: ['#B4F000', '#B4F000'], yellow: ['#FFC400', '#FFC400'] };
 let accentI = 0;
 function setAccent(a) { if (a) root.dataset.accent = a; else delete root.dataset.accent; }
 

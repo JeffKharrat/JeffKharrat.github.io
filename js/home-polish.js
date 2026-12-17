@@ -47,7 +47,7 @@
   addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; }, { passive: true });
   const colours = () => {
     const cs = getComputedStyle(root), g = n => cs.getPropertyValue(n).trim();
-    return { ground: g('--ground') || '#0E1014', acc: g('--accent') || '#4A5BFF' };
+    return { ground: g('--ground') || '#0E1014', acc: g('--accent') || '#12C8F0' };
   };
   const DUR = 460;
 

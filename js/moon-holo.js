@@ -55,7 +55,7 @@
 
     function readColours(now) {
       if (now - accT < 500) return; accT = now;
-      acc = parse(typeof o.accent === 'function' ? o.accent() : o.accent || '#4A5BFF');
+      acc = parse(typeof o.accent === 'function' ? o.accent() : o.accent || '#12C8F0');
       const t = getComputedStyle(canvas).getPropertyValue('--on-tile'); if (t) ink = parse(t);
     }
     function size() {
