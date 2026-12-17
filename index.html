@@ -2076,6 +2076,61 @@ menuBtn.addEventListener('click', () => {
 });
 
 /* ---------- overlays ---------- */
+/* The reel window builds itself in the page wipe's big flat cells (js/cell-dg.js): the window comes through cell by cell,
+   ordered by the distance from where it was opened (the tab or button pressed) plus a large share of per-cell randomness,
+   with a flat accent cell at each switch. Linear time; when every cell has switched the mask goes. */
+let lastPt = null;
+addEventListener('pointerdown', e => { lastPt = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+function buildReel(d) {
+  const DG = window.CellDG;
+  if (d._unbuild) d._unbuild();
+  if (!DG || still.matches) return;
+  const r = d.getBoundingClientRect(), W = Math.ceil(r.width), H = Math.ceil(r.height);
+  if (!W || !H) return;
+  const cols = innerWidth < 900 ? 2 : 4, cell = Math.ceil(innerWidth / (cols * 7));
+  const nx = Math.ceil(W / cell), ny = Math.ceil(H / cell);
+  const p = lastPt && performance.now() - lastPt.t < 1500 ? lastPt : { x: r.left + W / 2, y: r.top + H / 2 };
+  const ox = Math.max(0, Math.min(nx, (p.x - r.left) / cell)), oy = Math.max(0, Math.min(ny, (p.y - r.top) / cell));
+  const v = DG.order(nx, ny, { x: ox, y: oy, noise: .42 });
+  const keep = t => {                                   // the cells that have switched, as one SVG path of row runs
+    let s = '';
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!DG.at(v[j * nx + i], t)) continue;
+      let e = i; while (e + 1 < nx && DG.at(v[j * nx + e + 1], t)) e++;
+      s += 'M' + i + ' ' + j + 'h' + (e + 1 - i) + 'v1h' + (i - e - 1) + 'z'; i = e;
+    }
+    return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + nx + ' ' + ny +
+      '" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="' + (s || 'M0 0h0') + '"/></svg>') + '")';
+  };
+  const ds = d.style, PROPS = ['webkitMaskImage', 'maskImage', 'webkitMaskRepeat', 'maskRepeat', 'webkitMaskPosition', 'maskPosition', 'webkitMaskSize', 'maskSize'];
+  const mask = t => {
+    ds.webkitMaskImage = ds.maskImage = keep(t);
+    ds.webkitMaskRepeat = ds.maskRepeat = 'no-repeat';
+    ds.webkitMaskPosition = ds.maskPosition = '0 0';
+    ds.webkitMaskSize = ds.maskSize = nx * cell + 'px ' + ny * cell + 'px';
+  };
+  mask(0);
+  const cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
+  cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:absolute;left:0;top:0;z-index:5;pointer-events:none;width:' + W + 'px;height:' + H + 'px';
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  d.appendChild(cv);
+  const g = cv.getContext('2d'), X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+  const acc = getComputedStyle(d).getPropertyValue('--accent').trim() || '#12C8F0';
+  let over = false;
+  const done = d._unbuild = () => { if (over) return; over = true; PROPS.forEach(k => { ds[k] = ''; }); cv.remove(); d._unbuild = null; };
+  const DUR = 760, t0 = performance.now();
+  requestAnimationFrame(function tick(now) {
+    if (over) return;
+    const t = Math.min(1 + DG.EDGE, Math.max(0, now - t0) / DUR * (1 + DG.EDGE));
+    mask(t);
+    g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = acc; g.beginPath();
+    for (let k = 0; k < v.length; k++) if (DG.at(v[k], t) === 1) { const i = k % nx, j = (k / nx) | 0; g.rect(X(i), Y(j), X(i + 1) - X(i), Y(j + 1) - Y(j)); }
+    g.fill();
+    if (t < 1 + DG.EDGE) requestAnimationFrame(tick); else done();
+  });
+  setTimeout(done, 3000);                               // never leave the window masked
+}
 function openDlg(id) {
   const d = $('#' + id);
   if (id === 'dlg-reel' && SITE.media.reel) {
@@ -2094,13 +2149,14 @@ function openDlg(id) {
       v.play().catch(() => { /* waits for a tap */ });
     }
   }
-  if (!d.open) d.showModal();
+  if (!d.open) { d.showModal(); if (id === 'dlg-reel') buildReel(d); }
   $$('.tabbar a').forEach(a => { if (a.dataset.open === id) a.setAttribute('aria-current', 'page'); else if (a.hasAttribute('aria-current')) { a.removeAttribute('aria-current'); a.dataset.was = '1'; } });
 }
 $$('dialog').forEach(d => {
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => {
     $$('.tabbar a').forEach(a => { if (a.dataset.open) a.removeAttribute('aria-current'); if (a.dataset.was) { a.setAttribute('aria-current', 'page'); delete a.dataset.was; } });
+    if (d._unbuild) d._unbuild();
     const v = $('video', d); if (v) v.pause();
     const f = $('iframe', d);
     if (f) { const n = document.createElement('video'); n.id = 'reel-video'; n.controls = true; n.playsInline = true; n.hidden = true; f.replaceWith(n); }
