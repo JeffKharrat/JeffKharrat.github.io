@@ -198,11 +198,8 @@
         if (a !== curA) { ctx.globalAlpha = a; curA = a; }
         ctx.fillRect(x, y, s, s);
       };
-      const S2 = 2 * cell - 2 * gap;                 // a merged 2x2 cell: one square across the grout of four
-      const putBig = (a, x, y) => { a = Math.round(a * 20) / 20; if (a < .05) return; if (C.s.line !== curC) { ctx.fillStyle = C.s.line; curC = C.s.line; } if (a !== curA) { ctx.globalAlpha = a; curA = a; } ctx.fillRect(x, y, S2, S2); };
       const putOut = (a, x, y) => { a = Math.round(a * 20) / 20; if (a < .05) return; ctx.strokeStyle = C.s.line; if (a !== curA) { ctx.globalAlpha = a; curA = a; } ctx.strokeRect(x + .5, y + .5, s - 1, s - 1); };
-      // the field's own structure: a few merged blocks, a few outline cells; small cells inside a merged block step aside
-      const blk = (i, j) => lut((i >> 1) + 19, (j >> 1) + 41, 2) < .016;
+      // the field's own structure: one cell size only, a few of them outline cells
       const baseA = (i, j, x) => P.base * (.55 + .45 * lut(i, j, 1)) * (x + s > gl && x < gr ? 1 : .5);
       ctx.lineWidth = 1;
       for (let j = j0; j <= j1; j++) {
@@ -212,7 +209,6 @@
         if (!near && !busyF) {       // quiet frame: only the sparse base cells
           for (let i = i0; i <= i1; i++) {
             const x = Math.round(ox + i * cell + gap);
-            if (blk(i, j)) { if (!(i & 1) && !(j & 1)) putBig(baseA(i, j, x) * .8, x, y); continue; }
             const h = lut(i, j, 0);
             if (h < .05) put(C.s.line, baseA(i, j, x), x, y);
             else if (lut(i, j, 4) < .012) putOut(baseA(i, j, x) * 1.3, x, y);
@@ -220,10 +216,9 @@
           continue;
         }
         for (let i = i0; i <= i1; i++) {
-          const x = Math.round(ox + i * cell + gap), h = lut(i, j, 0), B = blk(i, j), chk = (i + j) & 1 ? 1 : .45;
-          if (B && !(i & 1) && !(j & 1)) putBig(baseA(i, j, x) * .8, x, y);
-          let a = h < .05 && !B ? baseA(i, j, x) : 0, aa = 0;
-          if (!B && h >= .05 && lut(i, j, 4) < .012) putOut(baseA(i, j, x) * 1.3, x, y);
+          const x = Math.round(ox + i * cell + gap), h = lut(i, j, 0), chk = (i + j) & 1 ? 1 : .45;
+          let a = h < .05 ? baseA(i, j, x) : 0, aa = 0;
+          if (h >= .05 && lut(i, j, 4) < .012) putOut(baseA(i, j, x) * 1.3, x, y);
           if (near && h < .5) {
             const dx = x + s / 2 - ex, dy = y + s / 2 - ey, d2 = dx * dx + dy * dy;
             if (d2 < R2) a = Math.max(a, P.lift * Math.ceil((1 - Math.sqrt(d2 / R2)) * 3) / 3 * liftAmp * (.4 + .6 * lut(i, j, 2)));
