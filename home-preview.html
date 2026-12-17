@@ -754,10 +754,6 @@ a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M2 8l6-6M3 2h5v5'/%3E%3C/svg%3E") center/contain no-repeat}
 .cvh-r{color:var(--accent-ink)}
 .cvh-b{max-width:58ch;font-size:.9375rem;line-height:1.62}
-.cvh-stats{display:flex;flex-wrap:wrap;gap:1rem 2.2rem;padding:1rem 0 .2rem;border-top:1px solid var(--line)}
-.cvh-stats li{display:grid;gap:.25rem;max-width:13rem}
-.cvh-stats b{font-family:var(--display);font-weight:800;font-size:clamp(2rem,3vw,3rem);line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.cvh-stats span{font-size:.6875rem;line-height:1.35;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
 .cvh-tools{display:flex;flex-wrap:wrap;gap:.4rem}
 .cvh-tools li{padding:.3rem .55rem;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);color:var(--ink-2)}
 .cvh-cta{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.3rem}
@@ -766,10 +762,6 @@ a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .cvh-in h2.label::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
 .cvh-in-t{display:flex;align-items:center;gap:.25em;font-size:clamp(3.2rem,10vw,11rem);line-height:.85}
 .cvh-in-t i{flex:1;min-width:.6em;height:.09em;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--ln,1))}
-.cvh-sum{display:flex;flex-wrap:wrap;gap:1.2rem 3rem}
-.cvh-sum li{display:grid;gap:.3rem}
-.cvh-sum b{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,4vw,4.2rem);line-height:.9;font-variant-numeric:tabular-nums}
-.cvh-sum span{font-size:.75rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
 .cvh-go{display:flex;align-items:center;gap:.8rem;color:var(--ink-2)}
 .cvh-go i{position:relative;display:block;width:5rem;height:1px;background:var(--line);overflow:hidden}
 .cvh-go i::after{content:"";position:absolute;inset:0;background:var(--accent);animation:cvh-go 1.8s cubic-bezier(.6,0,.2,1) infinite}
@@ -1402,7 +1394,6 @@ body[data-view="page"] .lore--bg{display:none}
               <div class="cvh-in-c">
                 <h2 class="label" id="cvh-h"><span data-i18n="run.k">The path</span></h2>
                 <p class="cvh-in-t disp"><span>2020</span><i aria-hidden="true"></i><span data-i18n="now">now</span></p>
-                <ul class="cvh-sum"><li><b data-n="5">0</b><span data-i18n="cvh.sum1">chapters</span></li><li><b data-n="2">0</b><span data-i18n="cvh.sum2">countries, France and Japan</span></li><li><b data-n="auto-y">0</b><span data-i18n="cvh.sum3">years in 3D</span></li></ul>
                 <p class="cvh-go label"><span data-i18n="cvh.hint">Scroll to play the path</span><i aria-hidden="true"></i></p>
               </div>
             </article>
@@ -1418,7 +1409,6 @@ body[data-view="page"] .lore--bg{display:none}
                 <h3 class="disp" id="cvh-t0"><a href="https://www.isart.com/" target="_blank" rel="noopener" data-i18n="ab.isart">ISART Digital, Paris</a></h3>
                 <p class="label cvh-r" data-i18n="ab.ms2">Master's, 3D cinema</p>
                 <p class="cvh-b" data-i18n="run.b0"></p>
-                <ul class="cvh-stats"><li><b data-n="5">0</b><span data-i18n="cvh.s.i1"></span></li><li><b data-n="8">0</b><span data-i18n="cvh.s.i2"></span></li><li><b data-n="7">0</b><span data-i18n="cvh.s.i3"></span></li></ul>
                 <ul class="cvh-tools"><li>Maya</li><li>Creature rig</li><li>Joint-based muscles</li><li>Team pipeline</li></ul>
                 <p class="cvh-cta"><a class="btn btn--line" href="#creature-rig" data-route="creature-rig"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
@@ -1435,7 +1425,6 @@ body[data-view="page"] .lore--bg{display:none}
                 <h3 class="disp" id="cvh-t1"><a href="https://mathematic.tv/" target="_blank" rel="noopener">Mathematic Studio</a></h3>
                 <p class="label cvh-r" data-i18n="ab.gen">3D generalist</p>
                 <p class="cvh-b" data-i18n="run.b1"></p>
-                <ul class="cvh-stats"><li><b data-n="6">0</b><span data-i18n="cvh.s.mo"></span></li><li><b data-n="2">0</b><span data-i18n="cvh.s.m2"></span></li></ul>
                 <ul class="cvh-tools"><li>Maya</li><li>Unreal Engine</li></ul>
                 <p class="cvh-cta"><a class="btn btn--line" href="#mathematic" data-route="mathematic"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
@@ -1452,7 +1441,6 @@ body[data-view="page"] .lore--bg{display:none}
                 <h3 class="disp" id="cvh-t2"><a href="https://www.linkedin.com/company/zagstudios/home/" target="_blank" rel="noopener">Zag Studios</a></h3>
                 <p class="label cvh-r" data-i18n="ab.gen">3D generalist</p>
                 <p class="cvh-b" data-i18n="run.b2"></p>
-                <ul class="cvh-stats"><li><b data-n="6">0</b><span data-i18n="cvh.s.mo"></span></li><li><b data-n="4">0</b><span data-i18n="cvh.s.z2"></span></li></ul>
                 <ul class="cvh-tools"><li>Maya</li><li>Unreal Engine</li><li>Photoshop</li></ul>
               </div>
             </article>
@@ -1468,7 +1456,6 @@ body[data-view="page"] .lore--bg{display:none}
                 <h3 class="disp" id="cvh-t3"><a href="https://miraculous.com/" target="_blank" rel="noopener">Miraculous Corp</a></h3>
                 <p class="label cvh-r" data-i18n="ab.gen">3D generalist</p>
                 <p class="cvh-b" data-i18n="run.b3"></p>
-                <ul class="cvh-stats"><li><b data-n="12" data-pre="~">0</b><span data-i18n="cvh.s.c1"></span></li><li><b data-n="12" data-pre="~">0</b><span data-i18n="cvh.s.c2"></span></li><li><b data-n="5">0</b><span data-i18n="cvh.s.c3"></span></li></ul>
                 <ul class="cvh-tools"><li>Maya 2024</li><li>Unreal Engine 5.4</li><li>Matrix rigging</li></ul>
                 <p class="cvh-cta"><a class="btn btn--line" href="#miraculous" data-route="miraculous"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
@@ -1485,7 +1472,6 @@ body[data-view="page"] .lore--bg{display:none}
                 <h3 class="disp" id="cvh-t4"><a href="https://www.teu.ac.jp/" target="_blank" rel="noopener" data-i18n="ab.tut2">Tokyo University of Technology</a></h3>
                 <p class="label cvh-r" data-i18n="run.rs">Research student, Kawashima Lab</p>
                 <p class="cvh-b" data-i18n="run.b4"></p>
-                <ul class="cvh-stats"><li><b data-n="634">0</b><span data-i18n="cvh.s.t1"></span></li><li><b data-n="auto">0</b><span data-i18n="cvh.s.t2"></span></li></ul>
                 <ul class="cvh-tools"><li>Maya</li><li>Python</li><li>FBX</li><li>Unreal Engine 5.6</li><li>Control Rig</li></ul>
                 <p class="cvh-cta"><a class="btn btn--line" href="#kotsudo" data-route="kotsudo"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
@@ -1823,7 +1809,7 @@ const T = {
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
     'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Kanji Archive', 'cam.live': 'Live', 'cam.d': 'Unit 01 on its rounds. The capsules change with my Anki reviews.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
-    'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'cvh.sum1': 'chapters', 'cvh.sum2': 'countries, France and Japan', 'cvh.sum3': 'years in 3D', 'cvh.s.i1': 'years in Paris', 'cvh.s.i2': 'people on the graduation team', 'cvh.s.i3': 'RNCP level, the master\'s', 'cvh.s.mo': 'months', 'cvh.s.m2': 'productions: a game trailer and a commercial', 'cvh.s.z2': 'disciplines: modelling, rigging, layout, lookdev', 'cvh.s.c1': 'sets modelled', 'cvh.s.c2': 'props rigged', 'cvh.s.c3': 'riggers on the team', 'cvh.s.t1': 'poses scored in about 2 s', 'cvh.s.t2': 'months of research so far', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
+    'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
     'run.b2': 'Internship in Paris, at the studio that became Miraculous Corp while I was there. Modelling, rigging, layout and lookdev in Maya, Unreal Engine and Photoshop. My first look at how a real-time engine fits into a professional animation pipeline, and the start of the two-year work-study that followed.',
@@ -1874,7 +1860,7 @@ const T = {
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
     'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '漢字アーカイブ', 'cam.live': 'ライブ', 'cam.d': '巡回中のユニット01。カプセルはAnkiの復習に合わせて変わります。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
-    'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'cvh.sum1': '章', 'cvh.sum2': 'か国（フランスと日本）', 'cvh.sum3': '年の3D歴', 'cvh.s.i1': 'パリでの年数', 'cvh.s.i2': '卒業制作チームの人数', 'cvh.s.i3': 'RNCPレベル（修士）', 'cvh.s.mo': 'か月', 'cvh.s.m2': '参加作品（ゲームトレーラーとCM）', 'cvh.s.z2': '担当分野（モデリング・リギング・レイアウト・ルックデヴ）', 'cvh.s.c1': 'モデリングした背景セット', 'cvh.s.c2': 'リギングしたプロップ', 'cvh.s.c3': 'リギングチームの人数', 'cvh.s.t1': '約2秒で評価したポーズ数', 'cvh.s.t2': 'これまでの研究期間（か月）', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
+    'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
     'run.b2': 'パリでのインターンシップ。在籍中にこのスタジオがMiraculous Corpへと移行しました。Maya、Unreal Engine、Photoshopでモデリング、リギング、レイアウト、ルックデヴを担当。リアルタイムエンジンがプロのアニメーションパイプラインにどう組み込まれるのかを初めて学んだ場であり、その後2年間のアルタナンスにつながりました。',
