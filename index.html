@@ -949,6 +949,61 @@ body[data-view="page"] .lore--bg{display:none}
 @media (prefers-reduced-motion:reduce){.strip .strip-t{animation:none}}
 .strip .strip-t li,.strip .strip-t li:nth-of-type(n),.strip .strip-t li:nth-of-type(n):last-child{flex:none;width:clamp(12rem,25vw,27rem);min-height:6.5rem;border-bottom:0;border-right:1px solid var(--line)}
 @media (min-width:1000px){.strip .strip-t li:nth-of-type(n){min-height:8.5rem}}
+
+
+/* =====================================================================
+   Home polish (Dec 2026, preview): a hero that reads whole, one heading row, one type scale for the cards,
+   a layer control on the rig stage, clearer focus and press states. Effects live in js/home-polish.js.
+   ===================================================================== */
+.card h3,.feat-g li:not(.feat-big) .ft-c b{font-family:var(--display);font-weight:600;font-size:1.0625rem;line-height:1.25;letter-spacing:.01em}
+.ft-c .label,.card .label{font-size:.75rem;line-height:1.5}
+/* press and focus: every key answers the same way */
+.btn,.btn--line,.sq,.chip{transition:transform .08s steps(2),filter .12s,background-color .12s,color .12s}
+.btn:active,.btn--line:active,.sq:active{transform:translateY(1px)}
+:is(.btn,.ft,.card,.rwin,.kwin,.feat-all,.lang button,.sq):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.ft:focus-visible,.card:focus-visible{outline-offset:-2px}
+/* more work cards: same hover language as the selected work tiles */
+.card .fill{transition:border-color .15s,filter .3s}
+.card:hover .fill,.card:focus-visible .fill{border-color:var(--accent);filter:brightness(1.08) contrast(1.04)}
+.card:hover h3,.card:focus-visible h3{color:var(--accent-ink)}
+.card h3{transition:color .12s}
+/* reading progress: a thin accent line along the header's bottom edge */
+.pz-prog{position:absolute;left:var(--rail);right:var(--rail);bottom:0;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);pointer-events:none;z-index:1}
+.pz-cov{position:absolute;z-index:6;pointer-events:none}
+
+
+/* art-style details: every chamfer carries its edge line, section labels carry the accent square */
+.ft-m::after{background:linear-gradient(to top right,transparent calc(50% - .6px),var(--line) calc(50% - .6px) calc(50% + .6px),transparent calc(50% + .6px)) right top/1rem 1rem no-repeat}
+.ft:hover .ft-m::after,.ft:focus-visible .ft-m::after{background-image:linear-gradient(to top right,transparent calc(50% - .9px),var(--accent) calc(50% - .9px) calc(50% + .9px),transparent calc(50% + .9px))}
+:is(.feat-h,.latest,.credits) h2.label::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
+@media (min-width:64rem){
+  .feat-g li:not(.feat-big) .ft-c b{font-size:clamp(1rem,1.15vw,1.125rem)}
+  .feat-g li:not(.feat-big) .ft{gap:.85rem}
+  /* text columns sit on the ground colour, so the cell field never runs under words; the empty middle cells keep it */
+  .intro,.side,.inside,.latest{background:var(--ground)}
+  .intro p{font-size:1.0625rem;line-height:1.65;max-width:34ch;color:var(--ink)}
+  .latest .cards{gap:1.75rem}
+  .card{gap:.5rem}
+  .card h3{margin:.35rem 0 0}
+  /* rig stage: the four layers as a control pinned to the bottom of the stage, filled by the scroll; a click jumps there */
+  .modes{grid-column:2/4;grid-row:1/4;align-self:end;justify-self:center;position:sticky;bottom:1.5rem;z-index:6;margin-bottom:1.5rem;
+    display:flex;border:1px solid var(--line);background:color-mix(in srgb,var(--ground) 86%,transparent);backdrop-filter:blur(6px)}
+  .modes button{position:relative;display:flex;align-items:baseline;gap:.55rem;min-height:2.9rem;padding:.7rem 1.15rem;border-right:1px solid var(--line);
+    font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2);transition:color .12s,background-color .12s}
+  .modes button:last-of-type{border-right:0}
+  .modes .modes-auto{display:none}
+  .modes .n{font-size:.6875rem;font-variant-numeric:tabular-nums}
+  .modes button:hover{color:var(--ink);background:var(--panel)}
+  .modes button[aria-pressed="true"]{color:var(--ink);background:var(--panel)}
+  .modes [data-step][aria-pressed="true"] .n{color:var(--accent-ink)}
+  .modes [data-step] i{position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0))}
+  .modes button:focus-visible{outline-offset:-3px}
+  html:lang(ja) .modes button{letter-spacing:.02em}
+  html.pz-steps .modes{opacity:0;visibility:hidden;transition:opacity .24s steps(4),visibility 0s .24s}
+  html.pz-steps-on .modes{opacity:1;visibility:visible;transition:opacity .24s steps(4)}
+}
+@media (min-width:64rem) and (max-width:79.99rem){.modes button{padding-inline:.8rem}}
+@media (prefers-reduced-motion:reduce){.btn,.btn--line,.sq{transition:none}.btn:active,.btn--line:active,.sq:active{transform:none}}
 </style>
 
 <header class="hdr" id="hdr">
@@ -1755,10 +1810,57 @@ $$('#mailto,[data-mailto]').forEach(mt => mt.addEventListener('click', () => {
 
 /* ---------- theme and accent ---------- */
 const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : darkMq.matches);
-$$('.js-theme').forEach(b => b.addEventListener('click', () => {
-  root.dataset.theme = isDark() ? 'light' : 'dark';
-  store.set('theme', root.dataset.theme);
-}));
+const flipTheme = () => { root.dataset.theme = isDark() ? 'light' : 'dark'; store.set('theme', root.dataset.theme); };
+/* The theme switch changes the page itself, cell by cell (no cover colour): a view transition holds a still of the old
+   page under the live new one, and the new page comes through in big flat cells, in the page wipe's order rules (js/cell-dg.js):
+   distance from the button plus a large share of per-cell randomness, linear time, a flat accent cell where a cell has just
+   switched. Where view transitions are missing, or with reduced motion, the theme flips at once. */
+let themeBusy = false;
+function cellTheme(btn) {
+  if (themeBusy) return;
+  if (!document.startViewTransition || !window.CellDG || matchMedia('(prefers-reduced-motion: reduce)').matches) { flipTheme(); return; }
+  themeBusy = true;
+  const DG = window.CellDG, W = innerWidth, H = innerHeight, DUR = 760, dpr = Math.min(devicePixelRatio || 1, 2);
+  const cols = W < 900 ? 2 : 4, cell = Math.ceil(W / (cols * 7)), nx = Math.ceil(W / cell), ny = Math.ceil(H / cell);
+  const r = btn.getBoundingClientRect();
+  const v = DG.order(nx, ny, { x: (r.left + r.width / 2) / cell, y: (r.top + r.height / 2) / cell, noise: .42 });
+  const css = document.createElement('style'), cv = document.createElement('canvas');
+  cv.setAttribute('aria-hidden', 'true'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  Object.assign(cv.style, { position: 'fixed', left: '0', top: '0', width: W + 'px', height: H + 'px', pointerEvents: 'none', zIndex: '2147483000', viewTransitionName: 'cdg-edge' });
+  const rule = mask => '::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}' +
+    '::view-transition-group(cdg-edge),::view-transition-new(cdg-edge),::view-transition-old(cdg-edge){animation:none}' +
+    '::view-transition-group(root){animation:cdg-hold ' + DUR * 4 + 'ms linear}@keyframes cdg-hold{from{opacity:1}to{opacity:1}}' +
+    '::view-transition-new(root){-webkit-mask:' + mask + ' 0 0/' + nx * cell + 'px ' + ny * cell + 'px no-repeat;mask:' + mask + ' 0 0/' + nx * cell + 'px ' + ny * cell + 'px no-repeat}';
+  // the live new page shows only through the cells that have switched (the old still is under it): an SVG path of row runs
+  const keep = t => {
+    let d = '';
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!DG.at(v[j * nx + i], t)) continue;
+      let e = i; while (e + 1 < nx && DG.at(v[j * nx + e + 1], t)) e++;
+      d += 'M' + i + ' ' + j + 'h' + (e + 1 - i) + 'v1h' + (i - e - 1) + 'z'; i = e;
+    }
+    return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + nx + ' ' + ny +
+      '" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="' + (d || 'M0 0') + '"/></svg>') + '")';
+  };
+  css.textContent = rule(keep(0)); document.head.appendChild(css);
+  const done = () => { css.remove(); cv.remove(); themeBusy = false; };
+  const vt = document.startViewTransition(() => { flipTheme(); document.body.appendChild(cv); });
+  vt.ready.then(() => {
+    const ctx = cv.getContext('2d'), acc = getComputedStyle(root).getPropertyValue('--accent').trim() || '#4A5BFF', t0 = performance.now();
+    const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    (function tick(now) {
+      const t = Math.min(1 + DG.EDGE, (now - t0) / (DUR - 40) * (1 + DG.EDGE));
+      css.textContent = rule(keep(t));
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = acc; ctx.beginPath();
+      for (let k = 0; k < v.length; k++) if (DG.at(v[k], t) === 1) { const i = k % nx, j = (k / nx) | 0; ctx.rect(X(i), Y(j), X(i + 1) - X(i), Y(j + 1) - Y(j)); }
+      ctx.fill();
+      if (t < 1 + DG.EDGE) requestAnimationFrame(tick);
+      else vt.skipTransition();                           // the cells set the pace; the hold animation only keeps the transition open
+    })(t0);
+  }, done);
+  vt.finished.then(done, done);
+}
+$$('.js-theme').forEach(b => b.addEventListener('click', () => cellTheme(b)));
 /* The accent steps through four colours, one step per page transition.
    ACC repeats the light and dark values from the stylesheet so the wipe can show the incoming colour. */
 const ACCENTS = ['', 'red', 'lime', 'yellow'];
@@ -1817,7 +1919,8 @@ function fillPage(name) {
 }
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const L = o => (o && (o[lang] ?? o.en)) ?? '';
-const Y = y => typeof y === 'string' ? y : L(y);   // a project's year: plain text, or { en, ja } when it holds words
+const Y = y => typeof y === 'string' ? y : L(y);
+const YH = y => { const v = Y(y); return /^\d{4}\.\d{2}(\.\d{2})?$/.test(v || '') ? v.slice(0, 4) : v; };   // home cards: the year alone; the project page keeps the full date   // a project's year: plain text, or { en, ja } when it holds words
 /* Only projects with a thumbnail or at least one clip are shown; the rest wait as drafts. */
 const PROJECTS = ALL_PROJECTS.filter(p => p.thumb || p.media.some(m => m.src));
 const inCat = (p, c) => [].concat(p.cat).includes(c);   // cat is one section or a list of them
@@ -1859,7 +1962,7 @@ function renderFeatured() {
   ids.map(id => PROJECTS.find(p => p.id === id)).filter(Boolean).forEach((p, i) => {
     const li = mk('li', i ? '' : 'feat-big'), a = link(mk('a', 'ft'), 'p-' + p.id), cap = mk('span', 'ft-c');
     a.dataset.glitch = '';
-    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', 't', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year)].filter(Boolean).join(' · ')));
+    cap.append(mk('span', 'ft-n', String(i + 1).padStart(2, '0')), mk('b', 't', L(p.title)), mk('span', 'label', [L(p.kind), YH(p.year)].filter(Boolean).join(' · ')));
     const m = mk('span', 'ft-m'), hud = mk('span', 'ft-hud');
     hud.setAttribute('aria-hidden', 'true');
     const clip = (p.media || []).find(x => typeof x.src === 'string' && /\.(mp4|webm)$/i.test(x.src));
@@ -1872,9 +1975,10 @@ function renderFeatured() {
 /* A selected-work tile, hovered with a mouse (or focused from the keyboard), plays a few seconds from inside
    the project: the first video in its media list, from a little way in, muted and looping. Loaded only when asked for. */
 const HOVER = matchMedia('(hover:hover) and (pointer:fine)'), STILL = matchMedia('(prefers-reduced-motion: reduce)');
-/* The reveal is a cell front, like the home field's click propagation: square cells spread out from where the pointer came in,
-   an accent ring on the leading edge, and behind it each cell opens onto the clip. Leaving closes the cells the same way,
-   from the point where the pointer left. Drawn on a canvas only while the front moves; at rest the real video shows. */
+/* The reveal follows the page-change wipe (js/cell-dg.js): big flat cells, each switching once, in an order set by the
+   distance from where the pointer came in plus a large share of per-cell randomness; a flat accent cell marks each switch.
+   Leaving closes the cells the same way, from where the pointer left. Drawn on a canvas only while cells switch;
+   at rest the real video shows. */
 function peek(a, m, tag, src) {
   let v = null, on = false, raf = 0, cnt = 0, base = tag.textContent, cv = null, ctx = null;
   let W = 0, H = 0, dpr = 1, cell = 20, nx = 0, ny = 0, open = null, jit = null, F = null, acc = '#fff', since = 0;
@@ -1886,15 +1990,15 @@ function peek(a, m, tag, src) {
     W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
     if (!cv) { cv = mk('canvas', 'ft-cv'); cv.setAttribute('aria-hidden', 'true'); ctx = cv.getContext('2d'); m.insertBefore(cv, m.querySelector('.ft-hud')); }
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    nx = Math.max(8, Math.round(W / 22)); cell = W / nx; ny = Math.ceil(H / cell);
+    nx = Math.max(6, Math.round(W / 40)); cell = W / nx; ny = Math.ceil(H / cell);
     const was = open; open = new Uint8Array(nx * ny); jit = new Float32Array(nx * ny);
     for (let k = 0; k < jit.length; k++) { jit[k] = Math.random(); if (was && was.every(x => x)) open[k] = 1; }
   }
   // a front from point p: dir 1 opens cells onto the clip, dir 0 closes them; the ring leads, cells flip one band behind it
   function go(p, dir) {
     setup();
-    const R = Math.max(Math.hypot(p[0], p[1]), Math.hypot(W - p[0], p[1]), Math.hypot(p[0], H - p[1]), Math.hypot(W - p[0], H - p[1]));
-    F = { x: p[0], y: p[1], R, dir, t0: performance.now(), dur: Math.min(820, 380 + R * .9), w: .16 };
+    const ov = window.CellDG.order(nx, ny, { x: p[0] / cell, y: p[1] / cell, noise: .42 });
+    F = { v: ov, dir, t0: performance.now(), dur: dir ? 460 : 380 };
     acc = getComputedStyle(m).getPropertyValue('--accent').trim() || '#fff';
     m.classList.remove('live'); m.classList.add('cells');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
@@ -1905,32 +2009,24 @@ function peek(a, m, tag, src) {
   }
   function draw(now) {
     raf = 0;
-    const t = (now - F.t0) / F.dur, p = t * (1 + F.w * 2 + .14) - .07, gap = Math.max(1, Math.round(cell * .14));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    const ring = [], trail = []; let busy = false, any = false;
-    ctx.beginPath();
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, x = i * cell, y = j * cell;
-      const d = Math.hypot(x + cell / 2 - F.x, y + cell / 2 - F.y) / F.R * .86 + jit[k] * .14, e = (p - d) / F.w;
-      if (e >= 1 && open[k] !== F.dir) open[k] = F.dir;
-      if (e < 2) busy = true;
-      if (e >= 0 && e < 1) ring.push(x, y, e); else if (e >= 1 && e < 2) trail.push(x, y, e - 1);
-      if (open[k]) { any = true; ctx.rect(x, y, cell + .6, cell + .6); }
-    }
-    if (any && v && v.readyState >= 2) { ctx.save(); ctx.clip(); cover(v); ctx.restore(); }
-    ctx.fillStyle = acc;
-    for (let n = 0; n < trail.length; n += 3) {           // just behind the ring: a fading accent wash, stepped
-      ctx.globalAlpha = .32 * (1 - Math.floor(trail[n + 2] * 3) / 3); if (ctx.globalAlpha < .05) continue;
-      ctx.fillRect(trail[n], trail[n + 1], cell + .6, cell + .6);
-    }
-    for (let n = 0; n < ring.length; n += 3) {            // the leading edge: accent squares with a gap, like the field's cells
-      ctx.globalAlpha = 1 - Math.floor(ring[n + 2] * 3) / 3 * .55;
-      ctx.fillRect(ring[n] + gap, ring[n + 1] + gap, cell - 2 * gap, cell - 2 * gap);
-    }
-    ctx.globalAlpha = 1;
+    const DG = window.CellDG, t = (now - F.t0) / F.dur, X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    const st = new Uint8Array(open.length);
+    for (let k = 0; k < open.length; k++) { st[k] = DG.at(F.v[k], t); if (st[k] && open[k] !== F.dir) open[k] = F.dir; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    // the cells, like the page wipe: flat, full bleed, on whole device pixels (one rect per run, so no seams)
+    const runs = test => { ctx.beginPath(); let any = false;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (!test(j * nx + i)) continue;
+        let e = i; while (e + 1 < nx && test(j * nx + e + 1)) e++;
+        ctx.rect(X(i), Y(j), X(e + 1) - X(i), Y(j + 1) - Y(j)); i = e; any = true;
+      }
+      return any; };
+    if (runs(k => open[k]) && v && v.readyState >= 2) { ctx.save(); ctx.clip(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cover(v); ctx.restore(); }
+    ctx.fillStyle = acc; if (runs(k => st[k] === 1)) ctx.fill();
+    const busy = t < 1 + DG.EDGE;
     if (busy && t < 3) { raf = requestAnimationFrame(draw); return; }
     m.classList.remove('cells');                          // at rest: the real video (open) or the thumbnail (closed)
-    if (F.dir) m.classList.add('live'); else { ctx.clearRect(0, 0, W, H); if (v && !on) v.pause(); }
+    if (F.dir) m.classList.add('live'); else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); if (v && !on) v.pause(); }
   }
   // while the clip loads, a few accent cells flicker where the pointer came in
   function seed(p) {
@@ -1943,7 +2039,7 @@ function peek(a, m, tag, src) {
       const step = Math.floor(now / 90);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         const h = Math.sin((ci + a) * 12.9 + (cj + b) * 78.2 + step * 3.7) * 43758.5; if (h - Math.floor(h) > (a || b ? .35 : .8)) continue;
-        ctx.globalAlpha = a || b ? .55 : 1; ctx.fillRect((ci + a) * cell + gap, (cj + b) * cell + gap, cell - 2 * gap, cell - 2 * gap);
+        ctx.fillRect(Math.round((ci + a) * cell), Math.round((cj + b) * cell), Math.ceil(cell), Math.ceil(cell));
       }
       ctx.globalAlpha = 1; raf = requestAnimationFrame(tick);
     })(performance.now());
@@ -1963,7 +2059,7 @@ function peek(a, m, tag, src) {
       if (!on) return;
       v.play().then(() => {
         if (!on) return; count();
-        if (STILL.matches) { m.classList.add('live'); return; }
+        if (STILL.matches || !window.CellDG) { m.classList.add('live'); return; }
         setTimeout(() => { if (on && !F) go(p, 1); }, closing ? 0 : Math.max(0, 180 - (performance.now() - since)));   // a short hold, so a pass across the grid stays quiet
       }).catch(() => {});
     };
@@ -1973,7 +2069,7 @@ function peek(a, m, tag, src) {
   const stop = e => {
     if (!on) return;
     on = false; cancelAnimationFrame(cnt); tag.textContent = base;
-    if (STILL.matches || !cv || !(m.classList.contains('live') || (F && F.dir === 1))) {
+    if (STILL.matches || !cv || !window.CellDG || !(m.classList.contains('live') || (F && F.dir === 1))) {
       cancelAnimationFrame(raf); raf = 0; F = null; m.classList.remove('live', 'cells');
       if (open) open.fill(0); if (v) v.pause(); return;
     }
@@ -2391,7 +2487,7 @@ function gimbal(sec, n) {
 }
 
 /* ---------- scroll progress, sizes, loop ---------- */
-let W = 0, H = 0, dpr = 1, mode = -1, lastF = '';
+let W = 0, H = 0, dpr = 1, mode = -1, lastF = '', lastP = '';
 const range = { s0: 0, s1: 1 };
 function measure() {
   const top = parseFloat(getComputedStyle(stage).top) || 0, r = reveal.getBoundingClientRect();
@@ -2459,6 +2555,7 @@ function draw(now) {
   const f = Math.min(3.999, Math.max(0, (scrollY - range.s0) / (range.s1 - range.s0)) * 4);
   let i0 = Math.floor(f), i1 = i0 + 1, t = i0 < 3 ? Math.max(0, (f - i0 - .66) / .34) : 0;
   if (nar) [i0, i1, t] = tourStep(now);
+  else { const pk = i0 + ':' + (f - i0).toFixed(2); if (pk !== lastP) { lastP = pk; $$('#steps [data-step] i').forEach((el, k) => el.style.setProperty('--p', k < i0 ? '1' : k === i0 ? (f - i0).toFixed(3) : '0')); } }
   view.th = fr / 240 * 6.2832 - .55; view.S = Math.min(H * .41, W * .62); view.ox = W * (W < 560 ? .58 : .5); view.oy = H * .5 + view.S * .93;
   const bones = useVideo ? null : BN.map(([a, b, r, s]) => ({ A: JN[a], B: JN[b], a: P(JN[a]), b: P(JN[b]), r, s }))
     .sort((p, q) => (p.a[2] + p.b[2]) - (q.a[2] + q.b[2]));
@@ -5010,6 +5107,8 @@ if (lore) lore.wake();
 })();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
-<script src="js/home-fx.js?v=20261215c" defer></script>
+<script src="js/cell-dg.js?v=2" defer></script>
+<script src="js/home-fx-next.js?v=5" defer></script>
+<script src="js/home-polish.js?v=3" defer></script>
 </body>
 </html>
