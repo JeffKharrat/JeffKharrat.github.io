@@ -1,7 +1,7 @@
 /* home-polish.js — small finishing effects for the home page (no libraries). Preview only for now.
    1. Cell build-in: work tiles, cards and panels arrive through the site's cell propagation (js/cell-dg.js): ground cells hold
-      the frame shut, a tree grows from the frame's edge nearest the cursor, a dirty wave runs down it and the evaluation wave
-      clears each cell. The same language as the tile hover and the field click. Once per element, then the overlay is removed.
+      the frame shut and switch open one by one, in an order set from the frame's edge nearest the cursor plus per-cell
+      randomness, each switch marked by a flat accent cell. The same language as the tile hover and the field click. Once per element, then the overlay is removed.
    2. Reading progress: a thin accent line on the header's bottom edge.
    Everything is additive: if this file fails or motion is reduced, the page is exactly as without it. */
 (() => {
@@ -49,7 +49,7 @@
     const cs = getComputedStyle(root), g = n => cs.getPropertyValue(n).trim();
     return { ground: g('--ground') || '#0E1014', acc: g('--accent') || '#4A5BFF' };
   };
-  const CELL = 14, DUR = 560;
+  const DUR = 460;
 
   function cover(el) {
     const media = /^(IMG|VIDEO|CANVAS|IFRAME)$/.test(el.tagName);
@@ -58,31 +58,41 @@
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     const w = media ? el.offsetWidth : host.clientWidth, h = media ? el.offsetHeight : host.clientHeight;
     if (w < 20 || h < 20) return null;
-    const nx = Math.ceil(w / CELL), ny = Math.ceil(h / CELL), dpr = Math.min(2, devicePixelRatio || 1);
+    const cell = w / Math.max(3, Math.round(w / 36));    // big flat cells, like the page wipe and the tile hover
+    const nx = Math.ceil(w / cell), ny = Math.ceil(h / cell), dpr = Math.min(2, devicePixelRatio || 1);
     const cv = D.createElement('canvas'); cv.className = 'pz-cov'; cv.setAttribute('aria-hidden', 'true');
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     Object.assign(cv.style, { left: (media ? el.offsetLeft : 0) + 'px', top: (media ? el.offsetTop : 0) + 'px', width: w + 'px', height: h + 'px' });
     host.appendChild(cv);
     const ctx = cv.getContext('2d');
     const c = colours();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = c.ground; ctx.fillRect(0, 0, w, h);
-    return { cv, ctx, nx, ny, c, w, h, dpr, t0: 0, G: null, ms: 20 };
+    ctx.fillStyle = c.ground; ctx.fillRect(0, 0, cv.width, cv.height);
+    return { cv, ctx, nx, ny, cell, c, w, h, dpr, t0: 0, v: null };
   }
-  // the root: the cell on the frame's edge nearest the pointer, so the cursor reads as the input that set the frame off
+  // where the order starts: the point on the frame's edge nearest the pointer, so the cursor reads as the input
   function rootOf(C) {
     const r = C.cv.getBoundingClientRect();
-    const i = Math.max(0, Math.min(C.nx - 1, Math.floor((px - r.left) / CELL))), j = Math.max(0, Math.min(C.ny - 1, Math.floor((py - r.top) / CELL)));
-    const dl = i, dr = C.nx - 1 - i, dt = j, db = C.ny - 1 - j, m = Math.min(dl, dr, dt, db);
-    return m === dt ? [i, 0] : m === db ? [i, C.ny - 1] : m === dl ? [0, j] : [C.nx - 1, j];
+    const x = Math.max(0, Math.min(C.nx, (px - r.left) / C.cell)), y = Math.max(0, Math.min(C.ny, (py - r.top) / C.cell));
+    const m = Math.min(x, C.nx - x, y, C.ny - y);
+    return m === y ? [x, 0] : m === C.ny - y ? [x, C.ny] : m === x ? [0, y] : [C.nx, y];
   }
+  // binary cells, as in the page wipe: ground holds the frame shut, a flat accent cell marks the switch, then it is open
   function frame(C, now) {
     const DG = window.CellDG;
-    if (!C.G) { C.G = DG.grow(C.nx, C.ny, [rootOf(C)], {}); C.ms = Math.max(6, Math.min(24, DUR / C.G.top)); }
-    const { ctx, nx, c, w, h, dpr, G } = C, q = (now - C.t0) / C.ms, shut = DG.HOLD * .34;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = c.ground; ctx.globalAlpha = 1;      // ground cells hold the frame shut until their evaluation beat
-    for (let k = 0; k < G.cost.length; k++) if (DG.ev(G, k, q) < shut) ctx.fillRect((k % nx) * CELL, ((k / nx) | 0) * CELL, CELL + .5, CELL + .5);
-    return DG.paint(ctx, G, q, { x: 0, y: 0, cell: CELL, gap: 2, acc: c.acc, wire: .9 });
+    if (!C.v) { const o = rootOf(C); C.v = DG.order(C.nx, C.ny, { x: o[0], y: o[1], noise: .42 }); }
+    const { ctx, nx, ny, c, dpr, cell, v } = C, t = (now - C.t0) / DUR;
+    const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, C.cv.width, C.cv.height);
+    for (const [want, col] of [[0, c.ground], [1, c.acc]]) {
+      ctx.fillStyle = col; ctx.beginPath();
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (DG.at(v[j * nx + i], t) !== want) continue;
+        let e = i; while (e + 1 < nx && DG.at(v[j * nx + e + 1], t) === want) e++;
+        ctx.rect(X(i), Y(j), X(e + 1) - X(i), Y(j + 1) - Y(j)); i = e;
+      }
+      ctx.fill();
+    }
+    return t < 1 + DG.EDGE;
   }
   const live = new Set(); let raf = 0;
   function loop(now) {
@@ -122,6 +132,6 @@
     if ($('#feat .ft-m') || tries++ > 40) safe('arm', arm); else setTimeout(wait, 50);
   })();
   // a theme or accent switch mid-reveal: the cells take the new ground at once
-  new MutationObserver(() => { const c = colours(); live.forEach(C => { C.c = c; }); pending.forEach(C => { C.c = c; C.ctx.fillStyle = c.ground; C.ctx.fillRect(0, 0, C.w, C.h); }); })
+  new MutationObserver(() => { const c = colours(); live.forEach(C => { C.c = c; }); pending.forEach(C => { C.c = c; C.ctx.fillStyle = c.ground; C.ctx.fillRect(0, 0, C.cv.width, C.cv.height); }); })
     .observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
 })();

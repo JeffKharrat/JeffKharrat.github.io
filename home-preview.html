@@ -1812,41 +1812,54 @@ $$('#mailto,[data-mailto]').forEach(mt => mt.addEventListener('click', () => {
 /* ---------- theme and accent ---------- */
 const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : darkMq.matches);
 const flipTheme = () => { root.dataset.theme = isDark() ? 'light' : 'dark'; store.set('theme', root.dataset.theme); };
-/* The theme switch is a cell transition over the whole screen (js/cell-dg.js): from the button, a tree of cells grows over
-   the viewport, each cell evaluating into the incoming ground; once they all hold, the theme flips under them, and a second
-   tree from the button opens them onto the new page. Without the shared script, or with reduced motion, it flips at once. */
+/* The theme switch changes the page itself, cell by cell (no cover colour): a view transition holds a still of the old
+   page under the live new one, and the new page comes through in big flat cells, in the page wipe's order rules (js/cell-dg.js):
+   distance from the button plus a large share of per-cell randomness, linear time, a flat accent cell where a cell has just
+   switched. Where view transitions are missing, or with reduced motion, the theme flips at once. */
 let themeBusy = false;
 function cellTheme(btn) {
   if (themeBusy) return;
-  if (!window.CellDG || matchMedia('(prefers-reduced-motion: reduce)').matches) { flipTheme(); return; }
+  if (!document.startViewTransition || !window.CellDG || matchMedia('(prefers-reduced-motion: reduce)').matches) { flipTheme(); return; }
   themeBusy = true;
-  const DG = window.CellDG, W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-  const cell = Math.max(22, Math.round(Math.min(W, H) / 26)), nx = Math.ceil(W / cell), ny = Math.ceil(H / cell);
-  const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
-  Object.assign(cv.style, { position: 'fixed', inset: '0', width: W + 'px', height: H + 'px', zIndex: '2147483000', pointerEvents: 'none' });
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); document.body.appendChild(cv);
-  const ctx = cv.getContext('2d'), r = btn.getBoundingClientRect();
-  const rootCell = [Math.floor((r.left + r.width / 2) / cell), Math.floor((r.top + r.height / 2) / cell)];
-  const next = isDark() ? '#E3E5EA' : '#0E1014', gap = Math.max(2, Math.round(cell * .16)), shut = DG.HOLD * .34;
-  const acc = () => getComputedStyle(root).getPropertyValue('--accent').trim() || '#4A5BFF';
-  let G = DG.grow(nx, ny, [rootCell]), ms = 430 / G.top, t0 = performance.now(), phase = 0, a0 = acc();
-  (function tick(now) {
-    const q = (now - t0) / ms;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = next; ctx.globalAlpha = 1;
-    for (let k = 0; k < G.cost.length; k++) {           // phase 0: cells evaluate into the new ground; phase 1: they open
-      const held = DG.ev(G, k, q) >= shut;
-      if (phase ? !held : held) ctx.fillRect((k % nx) * cell, ((k / nx) | 0) * cell, cell + .5, cell + .5);
+  const DG = window.CellDG, W = innerWidth, H = innerHeight, DUR = 760, dpr = Math.min(devicePixelRatio || 1, 2);
+  const cols = W < 900 ? 2 : 4, cell = Math.ceil(W / (cols * 7)), nx = Math.ceil(W / cell), ny = Math.ceil(H / cell);
+  const r = btn.getBoundingClientRect();
+  const v = DG.order(nx, ny, { x: (r.left + r.width / 2) / cell, y: (r.top + r.height / 2) / cell, noise: .42 });
+  const css = document.createElement('style'), cv = document.createElement('canvas');
+  cv.setAttribute('aria-hidden', 'true'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  Object.assign(cv.style, { position: 'fixed', left: '0', top: '0', width: W + 'px', height: H + 'px', pointerEvents: 'none', zIndex: '2147483000', viewTransitionName: 'cdg-edge' });
+  const rule = mask => '::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}' +
+    '::view-transition-group(cdg-edge),::view-transition-new(cdg-edge),::view-transition-old(cdg-edge){animation:none}' +
+    '::view-transition-group(root){animation:cdg-hold ' + DUR * 4 + 'ms linear}@keyframes cdg-hold{from{opacity:1}to{opacity:1}}' +
+    '::view-transition-new(root){-webkit-mask:' + mask + ' 0 0/' + nx * cell + 'px ' + ny * cell + 'px no-repeat;mask:' + mask + ' 0 0/' + nx * cell + 'px ' + ny * cell + 'px no-repeat}';
+  // the live new page shows only through the cells that have switched (the old still is under it): an SVG path of row runs
+  const keep = t => {
+    let d = '';
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!DG.at(v[j * nx + i], t)) continue;
+      let e = i; while (e + 1 < nx && DG.at(v[j * nx + e + 1], t)) e++;
+      d += 'M' + i + ' ' + j + 'h' + (e + 1 - i) + 'v1h' + (i - e - 1) + 'z'; i = e;
     }
-    const moving = DG.paint(ctx, G, q, { x: 0, y: 0, cell, gap, acc: a0, wire: .9 });
-    if (moving) { requestAnimationFrame(tick); return; }
-    if (!phase) {
-      flipTheme(); phase = 1; a0 = acc();
-      G = DG.grow(nx, ny, [rootCell]); ms = 400 / G.top; t0 = performance.now() + 60;
-      requestAnimationFrame(tick); return;
-    }
-    cv.parentNode.removeChild(cv); themeBusy = false;
-  })(t0);
+    return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + nx + ' ' + ny +
+      '" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="' + (d || 'M0 0') + '"/></svg>') + '")';
+  };
+  css.textContent = rule(keep(0)); document.head.appendChild(css);
+  const done = () => { css.remove(); cv.remove(); themeBusy = false; };
+  const vt = document.startViewTransition(() => { flipTheme(); document.body.appendChild(cv); });
+  vt.ready.then(() => {
+    const ctx = cv.getContext('2d'), acc = getComputedStyle(root).getPropertyValue('--accent').trim() || '#4A5BFF', t0 = performance.now();
+    const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    (function tick(now) {
+      const t = Math.min(1 + DG.EDGE, (now - t0) / (DUR - 40) * (1 + DG.EDGE));
+      css.textContent = rule(keep(t));
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = acc; ctx.beginPath();
+      for (let k = 0; k < v.length; k++) if (DG.at(v[k], t) === 1) { const i = k % nx, j = (k / nx) | 0; ctx.rect(X(i), Y(j), X(i + 1) - X(i), Y(j + 1) - Y(j)); }
+      ctx.fill();
+      if (t < 1 + DG.EDGE) requestAnimationFrame(tick);
+      else vt.skipTransition();                           // the cells set the pace; the hold animation only keeps the transition open
+    })(t0);
+  }, done);
+  vt.finished.then(done, done);
 }
 $$('.js-theme').forEach(b => b.addEventListener('click', () => cellTheme(b)));
 /* The accent steps through four colours, one step per page transition.
@@ -1963,10 +1976,10 @@ function renderFeatured() {
 /* A selected-work tile, hovered with a mouse (or focused from the keyboard), plays a few seconds from inside
    the project: the first video in its media list, from a little way in, muted and looping. Loaded only when asked for. */
 const HOVER = matchMedia('(hover:hover) and (pointer:fine)'), STILL = matchMedia('(prefers-reduced-motion: reduce)');
-/* The reveal is the field's click propagation (js/cell-dg.js): the pointer coming in is an input that changed. A tree grows
-   over the tile's cells from where it came in; a dirty wave runs down it (accent outlines, wires, joints at the branches),
-   then the evaluation wave fills each cell solid and opens it onto the clip. Leaving closes the cells the same way, down a new
-   tree from the point where the pointer left. Drawn on a canvas only while the waves move; at rest the real video shows. */
+/* The reveal follows the page-change wipe (js/cell-dg.js): big flat cells, each switching once, in an order set by the
+   distance from where the pointer came in plus a large share of per-cell randomness; a flat accent cell marks each switch.
+   Leaving closes the cells the same way, from where the pointer left. Drawn on a canvas only while cells switch;
+   at rest the real video shows. */
 function peek(a, m, tag, src) {
   let v = null, on = false, raf = 0, cnt = 0, base = tag.textContent, cv = null, ctx = null;
   let W = 0, H = 0, dpr = 1, cell = 20, nx = 0, ny = 0, open = null, jit = null, F = null, acc = '#fff', since = 0;
@@ -1978,15 +1991,15 @@ function peek(a, m, tag, src) {
     W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
     if (!cv) { cv = mk('canvas', 'ft-cv'); cv.setAttribute('aria-hidden', 'true'); ctx = cv.getContext('2d'); m.insertBefore(cv, m.querySelector('.ft-hud')); }
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    nx = Math.max(8, Math.round(W / 22)); cell = W / nx; ny = Math.ceil(H / cell);
+    nx = Math.max(6, Math.round(W / 40)); cell = W / nx; ny = Math.ceil(H / cell);
     const was = open; open = new Uint8Array(nx * ny); jit = new Float32Array(nx * ny);
     for (let k = 0; k < jit.length; k++) { jit[k] = Math.random(); if (was && was.every(x => x)) open[k] = 1; }
   }
   // a front from point p: dir 1 opens cells onto the clip, dir 0 closes them; the ring leads, cells flip one band behind it
   function go(p, dir) {
     setup();
-    const G = window.CellDG.grow(nx, ny, [[Math.floor(p[0] / cell), Math.floor(p[1] / cell)]], {});
-    F = { G, dir, t0: performance.now(), ms: Math.max(7, Math.min(30, (dir ? 640 : 520) / G.top)) };
+    const ov = window.CellDG.order(nx, ny, { x: p[0] / cell, y: p[1] / cell, noise: .42 });
+    F = { v: ov, dir, t0: performance.now(), dur: dir ? 460 : 380 };
     acc = getComputedStyle(m).getPropertyValue('--accent').trim() || '#fff';
     m.classList.remove('live'); m.classList.add('cells');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
@@ -1997,29 +2010,24 @@ function peek(a, m, tag, src) {
   }
   function draw(now) {
     raf = 0;
-    const G = F.G, q = (now - F.t0) / F.ms, gap = Math.max(1, Math.round(cell * .14)), open1 = window.CellDG.HOLD * .34;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    let any = false;
-    for (let k = 0; k < open.length; k++) {               // a cell opens (or shuts) one step into its evaluation beat
-      if (open[k] !== F.dir && window.CellDG.ev(G, k, q) >= open1) open[k] = F.dir;
-      if (open[k]) any = true;
-    }
-    if (any && v && v.readyState >= 2) {
-      // the clip mask in whole device pixels, one rect per run of open cells, so neighbours share their edges exactly
-      // (fractional cell edges left hairline seams where the dark thumbnail showed between the cells)
-      const X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath();
+    const DG = window.CellDG, t = (now - F.t0) / F.dur, X = i => Math.round(i * cell * dpr), Y = j => Math.round(j * cell * dpr);
+    const st = new Uint8Array(open.length);
+    for (let k = 0; k < open.length; k++) { st[k] = DG.at(F.v[k], t); if (st[k] && open[k] !== F.dir) open[k] = F.dir; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    // the cells, like the page wipe: flat, full bleed, on whole device pixels (one rect per run, so no seams)
+    const runs = test => { ctx.beginPath(); let any = false;
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        if (!open[j * nx + i]) continue;
-        let e = i; while (e + 1 < nx && open[j * nx + e + 1]) e++;
-        ctx.rect(X(i), Y(j), X(e + 1) - X(i), Y(j + 1) - Y(j)); i = e;
+        if (!test(j * nx + i)) continue;
+        let e = i; while (e + 1 < nx && test(j * nx + e + 1)) e++;
+        ctx.rect(X(i), Y(j), X(e + 1) - X(i), Y(j + 1) - Y(j)); i = e; any = true;
       }
-      ctx.clip(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cover(v); ctx.restore();
-    }
-    const busy = window.CellDG.paint(ctx, G, q, { x: 0, y: 0, cell, gap, acc, wire: .9 }), t = q / G.end;
+      return any; };
+    if (runs(k => open[k]) && v && v.readyState >= 2) { ctx.save(); ctx.clip(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cover(v); ctx.restore(); }
+    ctx.fillStyle = acc; if (runs(k => st[k] === 1)) ctx.fill();
+    const busy = t < 1 + DG.EDGE;
     if (busy && t < 3) { raf = requestAnimationFrame(draw); return; }
     m.classList.remove('cells');                          // at rest: the real video (open) or the thumbnail (closed)
-    if (F.dir) m.classList.add('live'); else { ctx.clearRect(0, 0, W, H); if (v && !on) v.pause(); }
+    if (F.dir) m.classList.add('live'); else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); if (v && !on) v.pause(); }
   }
   // while the clip loads, a few accent cells flicker where the pointer came in
   function seed(p) {
@@ -2032,7 +2040,7 @@ function peek(a, m, tag, src) {
       const step = Math.floor(now / 90);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         const h = Math.sin((ci + a) * 12.9 + (cj + b) * 78.2 + step * 3.7) * 43758.5; if (h - Math.floor(h) > (a || b ? .35 : .8)) continue;
-        ctx.globalAlpha = a || b ? .55 : 1; ctx.fillRect((ci + a) * cell + gap, (cj + b) * cell + gap, cell - 2 * gap, cell - 2 * gap);
+        ctx.fillRect(Math.round((ci + a) * cell), Math.round((cj + b) * cell), Math.ceil(cell), Math.ceil(cell));
       }
       ctx.globalAlpha = 1; raf = requestAnimationFrame(tick);
     })(performance.now());
@@ -5100,8 +5108,8 @@ if (lore) lore.wake();
 })();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
-<script src="js/cell-dg.js?v=1" defer></script>
-<script src="js/home-fx-next.js?v=3" defer></script>
-<script src="js/home-polish.js?v=2" defer></script>
+<script src="js/cell-dg.js?v=2" defer></script>
+<script src="js/home-fx-next.js?v=4" defer></script>
+<script src="js/home-polish.js?v=3" defer></script>
 </body>
 </html>

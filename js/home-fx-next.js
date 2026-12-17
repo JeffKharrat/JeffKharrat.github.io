@@ -122,6 +122,7 @@
     }
 
     // events: blinks, an ambient front now and then, the transition sweep, the cursor lift
+    const CIN = 360, CHOLD = 180, COUT = 360;
     const blinks = [], BSTEP = [90, 170, 260, 1500, 1700, 1900, 2100, 2300];
     let lastKey = '', wake = 0;
     let nextBlink = 0, nextFront = 0, front = null, tfront = null, cfronts = [];
@@ -185,7 +186,7 @@
       ctx.clearRect(0, 0, W, H);
       if (front && t - front.t0 > front.dur * 1.4) front = null;
       if (tfront && t - tfront.t0 > tfront.dur * 1.7) tfront = null;
-      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > cfronts[k].G.end * cfronts[k].ms) cfronts.splice(k, 1);
+      for (let k = cfronts.length - 1; k >= 0; k--) if (t - cfronts[k].t0 > CIN + CHOLD + COUT * (1 + window.CellDG.EDGE)) cfronts.splice(k, 1);
       const busyF = front || tfront;
       const i0 = Math.floor(-ox / cell) - 1, i1 = Math.ceil((W - ox) / cell);
       const j0 = Math.floor((sy - oy) / cell) - 1, j1 = Math.ceil((sy + H - oy) / cell);
@@ -235,8 +236,18 @@
           if (aa > 0) put(C.s.acc, aa, x, y); else if (a > 0) put(C.s.line, Math.min(1, a), x, y);
         }
       }
-      // a click on empty space: the dependency-graph propagation (js/cell-dg.js), dirty wave then evaluation, down a tree
-      for (const F of cfronts) window.CellDG.paint(ctx, F.G, (t - F.t0) / F.ms, { x: ox + F.i0 * cell, y: oy + F.j0 * cell - sy, cell, gap, acc: C.s.acc, a: Math.min(1, P.front * 1.7), wire: .8 });
+      // a click on empty space: the page wipe's rules at field scale (js/cell-dg.js). Cells switch on in a scattered order
+      // out from the click (flat accent as each switches, then held in line colour), hold, and switch off in the same order
+      for (const F of cfronts) {
+        const DG = window.CellDG, pin = (t - F.t0) / CIN, pout = (t - F.t0 - CIN - CHOLD) / COUT, aA = Math.min(1, P.front * 1.7);
+        for (let k = 0; k < F.v.length; k++) {
+          const v = F.v[k]; if (v === Infinity) continue;
+          const a = DG.at(v, pin); if (!a) continue;
+          const b = DG.at(v, pout); if (b === 2) continue;
+          const x = Math.round(ox + (F.i0 + k % F.n) * cell + gap), y = Math.round(oy + (F.j0 + ((k / F.n) | 0)) * cell - sy + gap);
+          if (a === 1 || b === 1) put(C.s.acc, aA, x, y); else put(C.s.line, P.lift, x, y);
+        }
+      }
       for (let b = blinks.length - 1; b >= 0; b--) {        // document-anchored, so they scroll with the page
         const B = blinks[b], e = envBlink(t - B.t0);
         if (e < 0) { blinks.splice(b, 1); continue; }
@@ -271,16 +282,15 @@
       mx = e.clientX; my = e.clientY; lastMove = performance.now(); run(frame);
     }, { passive: true });
     D.addEventListener('pointerleave', () => { lastMove = -1e9; });
-    // click on nothing: the click is an input that changed. A tree grows over the cells from the clicked one (js/cell-dg.js),
-    // a dirty wave runs down it (outlines, wires, joints), then the evaluation wave (solid, stepping back to the field)
+    // click on nothing: cells switch on around the click in the page wipe's scattered order, hold, and switch off
     const NOPE = 'a,button,input,textarea,select,label,summary,video,iframe,canvas,img,[role="button"],[contenteditable],[tabindex],dialog,.ne';
     addEventListener('pointerdown', e => {
       if (!active || still || !window.CellDG || e.button !== 0 || (e.target.closest && e.target.closest(NOPE))) return;
       const sel = getSelection && getSelection(); if (sel && !sel.isCollapsed) return;
       if (cfronts.length > 2) cfronts.shift();
       const r = Math.ceil(Math.max(240, Math.min(480, innerWidth * .3)) / cell), ci = Math.floor((e.clientX - ox) / cell), cj = Math.floor((e.clientY + scrollY - oy) / cell);
-      const G = window.CellDG.grow(2 * r + 1, 2 * r + 1, [[r, r]], { max: r * 1.3 });
-      cfronts.push({ G, i0: ci - r, j0: cj - r, t0: performance.now(), ms: 34 });
+      const n = 2 * r + 1;
+      cfronts.push({ v: window.CellDG.order(n, n, { x: r + .5, y: r + .5, r: r + .5, noise: .45 }), n, i0: ci - r, j0: cj - r, t0: performance.now() });
       run(frame);
     }, { passive: true });
     new MutationObserver(setActive).observe(body, { attributes: true, attributeFilter: ['data-view'] });
