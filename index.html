@@ -355,7 +355,7 @@ html:lang(ja) :is(h1,h2,h3,.disp,.hud-m,.intro p,.hire-d,.rwin-t,.ft-c b,.cards 
 .cam:hover,.cam:focus-within{border-color:var(--accent)}
 .cam-v{position:relative;display:block;aspect-ratio:16/9;background:#060606;overflow:hidden}
 .cam-v iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-.cam-pl img{position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;opacity:0;transform:translate3d(0,0,0) scale(1);will-change:transform,opacity}
+.cam-pl{aspect-ratio:640/268}.cam-pl img{position:absolute;left:-6%;top:-6%;width:112%;height:112%;max-width:none;max-height:none;object-fit:cover;opacity:0;transform:translate3d(0,0,0) scale(1);will-change:transform,opacity}
 .cam-pl img.on{opacity:1;transition:opacity .45s steps(5)}
 .cam-pl::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
 .cam-cap{position:absolute;left:.55rem;bottom:.5rem;z-index:1;display:grid;gap:.1rem;padding:.3rem .45rem;background:rgba(6,6,6,.78);color:#E9EBF0;font:600 .6875rem/1.25 "M PLUS 1 Code",monospace;letter-spacing:.04em}
@@ -1248,9 +1248,9 @@ body[data-view="page"] .lore--bg{display:none}
             <span class="rwin-f"><span data-i18n="kw.k">Japanese study</span><span class="go"><span data-i18n="kw.go">Enter the archive</span><span aria-hidden="true">&rarr;</span></span></span>
           </a>
           <div class="cam" id="cam01">
-            <span class="rwin-h"><span><span data-i18n="cam.head">Hollow moon</span> · <span lang="ja">空洞衛星</span></span><span class="rwin-live"><i></i><span data-i18n="cam.live">Places</span></span></span>
+            <span class="rwin-h"><span><span data-i18n="cam.head">Hollow moon</span> · <span lang="ja">空洞衛星</span></span><span class="rwin-live"><i></i><span data-i18n="cam.live">Shots</span></span></span>
             <span class="cam-v cam-pl" id="cam-pl" aria-hidden="true"><img alt="" decoding="async"><img alt="" decoding="async"><span class="cam-cap"><b></b><span></span></span><span class="cam-n"></span></span>
-            <span class="cam-d" data-i18n="cam.d">Places in the hollow moon, the world around my Kanji Archive.</span>
+            <span class="cam-d" data-i18n="cam.d">Concept shots of the hollow moon, the world around my Kanji Archive.</span>
             <a class="cam-a" href="kanji-archive/" aria-label="Enter the Kanji Archive" data-i18n-aria="kw.go"></a>
           </div>
         </div>
@@ -1551,25 +1551,24 @@ body[data-view="page"] .lore--bg{display:none}
 <script src="js/flower-gl.js"></script>
 <script src="js/lookdev-ball.js?v=2"></script>
 <script src="js/moon-holo.js?v=2"></script>
-<script>/* Under the Kanji Archive card (desktop only): the places of the hollow moon, one picture after another, slowly drifting.
-   The pictures are the room renders of the archive's own map (kanji-archive/moon/c/). Runs only while on screen. */
+<script>/* Under the Kanji Archive card (desktop only): the 14 cinematic concept shots of the hollow moon, one after another, slowly drifting.
+   They are the film shots of the Hollow moon map (2.39:1). Runs only while on screen. */
 (() => {
   const box = document.getElementById('cam01'), v = document.getElementById('cam-pl'); if (!box || !v) return;
-  const P = [['A1','大地図','GREAT MAP','指令区','Command'],['A2','艦橋','BRIDGE','指令区','Command'],['A3','瞬き室','BLINK ROOM','指令区','Command'],['B1','標的室','TARGET ROOM','観測区','Targets'],['B2','値付け室','VALUE DESK','観測区','Targets'],['B3','星図庫','STAR FILES','観測区','Targets'],['C1','着床格子','LANDING GRID','受入区','Arrival'],['C2','秤の間','SCALES','受入区','Arrival'],['C3','封入堂','FILLING HALL','受入区','Arrival'],['D1','空棺庫','EMPTY COFFINS','積荷区','Cargo'],['D2','起重機通り','CRANE STREET','積荷区','Cargo'],['D3','冷蔵庫','COLD STORE','積荷区','Cargo'],['E1','発射管','LAUNCH TUBES','発進区','Launch'],['E2','検疫所','QUARANTINE','発進区','Launch'],['E3','燃料槽','TANK FARM','発進区','Launch'],['F1','五機区','FIVE BAYS','機体区','Robots'],['F2','燃料路','FUEL LINE','機体区','Robots'],['F3','修理台','REPAIR BENCHES','機体区','Robots'],['G1','発電機室','TURBINES','動力区','Power'],['G2','線輪','COILS','動力区','Power'],['G3','冷却','COOLANT','動力区','Power'],['H1','船室','CABINS','居住区','Crew'],['H2','庭','GARDEN','居住区','Crew'],['H3','慰霊堂','MEMORIAL HALL','居住区','Crew'],['N01','可動壁','MOVING WALL','瞳','Eye'],['N02','棺輪','EYE RINGS','瞳','Eye'],['N03','瞳孔','PUPIL','瞳','Eye'],['N04','映像室','IMAGE ROOM','瞳','Eye'],['N05','魂環','SOUL RING','魂環','Soul ring'],['N06','遮蔽','SHIELD ROOMS','主機','Reactor'],['N07','主機','REACTOR','主機','Reactor'],['N08','磁石','MAGNETS','主機','Reactor'],['N09','破砕機','ROCK MILLS','推力支柱','Thrust beams'],['N10','推力支柱','THRUST BEAMS','推力支柱','Thrust beams'],['N11','切削機','CUTTERS','推力支柱','Thrust beams'],['N12','加速管','ACCELERATOR','噴口','Exhaust'],['N13','冷却管','COOLING PIPES','噴口','Exhaust'],['N14','噴口','NOZZLE','噴口','Exhaust'],['S01','役員室','COUNCIL','本社','Headquarters'],['S02','初号庫','FIRST ARCHIVE','本社','Headquarters'],['S03','事務','OFFICES','本社','Headquarters'],['S04','天球室','STAR SPHERE','航法塔','Navigation'],['S05','大皿','DISH','航法塔','Navigation'],['S06','見張り小屋','MAST CABIN','航法塔','Navigation'],['S07','門','GATE','転送局','Transfer station'],['S08','待機房','WAITING CELLS','転送局','Transfer station'],['S09','照合窓口','CHECK DESK','転送局','Transfer station'],['S10','岩入れ','ROCK HOPPER','棺工場','Coffin works'],['S11','流れ','LINE','棺工場','Coffin works'],['S12','試験枠','TEST FRAME','棺工場','Coffin works'],['S13','石の岸','CATCH DECK','星港','Rock harbour'],['S14','税関','CUSTOMS','星港','Rock harbour'],['S15','管制塔','TOWER','星港','Rock harbour'],['S16','出撃口','BAYS 01 TO 05','機体庫','Robot hangar'],['S17','槍庫','SPEAR RACKS','機体庫','Robot hangar'],['S18','顔試験室','FACE LAB','機体庫','Robot hangar'],['S19','制御室','CONTROL HALL','炉制御局','Reactor control'],['S20','停止棒','STOP RODS','炉制御局','Reactor control'],['S21','放熱板','FINS','炉制御局','Reactor control'],['S22','読み手','READER','魂読所','Soul reading'],['S23','行列','QUEUE','魂読所','Soul reading'],['S24','開かずの間','SEALED ROOM','魂読所','Soul reading']];
+  const P = [['audience','謁見','Audience'],['pupil','対面','Face to face'],['gaze','視界','What the eye sees'],['wake','警報','It looks at you'],['dawn','本社','Headquarters at dawn'],['five','五機','The five'],['lip','岸壁','On the edge'],['mouth','洞口','Mouth of the moon'],['burn','噴射','The moon moves'],['portrait','肖像','Portrait'],['harbour','星港','Rock harbour'],['patrol','巡回','Patrol'],['train','列車','Loop train'],['ring','環','Behind the ring']];   // the 14 film shots of the hollow moon map (media/hollow-moon/shots/), in order
   const im = [...v.querySelectorAll('img')], cap = v.querySelector('.cam-cap'), num = v.querySelector('.cam-n'), wide = matchMedia('(min-width:64rem)'), still = matchMedia('(prefers-reduced-motion: reduce)');
   const ja = () => (document.documentElement.lang || '').startsWith('ja');
-  for (let i = P.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [P[i], P[j]] = [P[j], P[i]]; }
   let n = -1, cur = 0, timer = 0, on = false, anim = null;
   const show = () => {
-    n = (n + 1) % P.length; const [id, rj, re, sj, se] = P[n], next = im[1 - cur], url = 'kanji-archive/moon/c/' + id + '.webp';
+    n = (n + 1) % P.length; const [id, ja_, en] = P[n], next = im[1 - cur], url = 'media/hollow-moon/shots/' + id + '.webp';
     const go = () => {
       next.classList.add('on'); im[cur].classList.remove('on'); cur = 1 - cur;
-      cap.firstChild.textContent = id + ' · ' + (ja() ? rj : rj + ' ' + re); cap.lastChild.textContent = ja() ? sj : se + ' · ' + sj;
+      cap.firstChild.textContent = 'SHOT ' + String(n + 1).padStart(2, '0'); cap.lastChild.textContent = ja() ? ja_ : en + ' · ' + ja_;
       num.textContent = String(n + 1).padStart(2, '0') + ' / ' + P.length;
-      if (anim) anim.cancel(); if (!still.matches && next.animate) { const d = n % 2 ? 1 : -1; anim = next.animate([{ transform: `translate3d(${-2.5 * d}%,.8%,0) scale(1)` }, { transform: `translate3d(${2.5 * d}%,-.8%,0) scale(1.05)` }], { duration: 5200, easing: 'linear', fill: 'forwards' }); }
+      if (anim) anim.cancel(); if (!still.matches && next.animate) { const d = n % 2 ? 1 : -1; anim = next.animate([{ transform: `translate3d(${-2 * d}%,.5%,0) scale(1)` }, { transform: `translate3d(${2 * d}%,-.5%,0) scale(1.04)` }], { duration: 5200, easing: 'linear', fill: 'forwards' }); }
     };
     if (next.getAttribute('src') === url && next.complete) go(); else { next.onload = go; next.onerror = () => { next.onerror = null; }; next.src = url; }
-    new Image().src = 'kanji-archive/moon/c/' + P[(n + 1) % P.length][0] + '.webp';   // the next one, ready in time
+    new Image().src = 'media/hollow-moon/shots/' + P[(n + 1) % P.length][0] + '.webp';   // the next one, ready in time
   };
   const play = () => { if (on || !wide.matches) return; on = true; show(); timer = setInterval(show, 4800); };
   const stop = () => { on = false; clearInterval(timer); };
@@ -1826,7 +1825,7 @@ const T = {
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
-    'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Hollow moon', 'cam.live': 'Places', 'cam.d': 'Places in the hollow moon, the world around my Kanji Archive.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
+    'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Hollow moon', 'cam.live': 'Shots', 'cam.d': 'Concept shots of the hollow moon, the world around my Kanji Archive.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
     'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
@@ -1877,7 +1876,7 @@ const T = {
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
-    'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '空洞衛星', 'cam.live': '施設', 'cam.d': '漢字アーカイブを抱える空洞衛星の施設。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
+    'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '空洞衛星', 'cam.live': 'ショット', 'cam.d': '漢字アーカイブを抱える空洞衛星のコンセプトショット。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
     'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
