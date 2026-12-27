@@ -11,7 +11,7 @@ const el = (t, c, ...k) => { const e = document.createElement(t); if (c) e.class
 export function createMap({ base, onVeil }) {
   // ---- where we look. Moon: at, roll, az, el, hh = metres from top to bottom, off = where the rock is cut. Room: az, el, z = zoom
   const HOME = { at: [0, 0, -1230], roll: 0, az: 28, el: 16, hh: 26500, off: 0 };
-  let C = { ...HOME, az: -20, off: 0, hh: 29000 }, fly = null, mode = 'moon', sel = null, room = null, X, MS, MD, open = true, motion = !still, clock = 0, dirty = true, moving = 0, nogl = false, q = 1.25, eyeT = 0, feed = null, shot = 0, trip = null, asleep = false;
+  let C = { ...HOME, az: -20, off: 15000, hh: 29000 }, fly = null, mode = 'moon', sel = null, room = null, X, MS, MD, open = false, motion = !still, clock = 0, dirty = true, moving = 0, nogl = false, q = 1.25, eyeT = 0, feed = null, shot = 0, trip = null, asleep = false;
   const cv = $('c'), W = () => cv.clientWidth, H = () => cv.clientHeight, wide = () => innerWidth > 819, view = () => ({ w: W(), h: H(), sx: 0, sy: !wide() && mode === 'moon' && !sel ? -.01 : 0 });
   const goTo = (t, ms = 1500) => { const n = { ...C, ...t }; let d = (n.az - C.az) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; n.az = C.az + d; let r = (n.roll - C.roll) % (2 * PI); if (r > PI) r -= 2 * PI; if (r < -PI) r += 2 * PI; n.roll = C.roll + r; fly = { a: { ...C }, b: n, t: 0, ms: still ? 1 : ms }; wake(); };
   const target = k => {
