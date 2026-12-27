@@ -179,7 +179,7 @@ async function shots(want) {
     } catch (e) { console.warn('no study picture:', e.message); }
     if (want.cam) try {
       const p = await b.newPage({ viewport: { width: 960, height: 540 } });
-      await p.goto(base + '?cctv', { waitUntil: 'load' });
+      await p.goto(base + 'corridor.html?cctv', { waitUntil: 'load' });   // the camera frame comes from the old corridor, kept at corridor.html
       await p.waitForFunction(() => document.documentElement.classList.contains('live'), null, { timeout: 60000 });
       await p.waitForTimeout(9000);   // let Unit 01 walk into its patrol
       out.cam = await p.screenshot({ type: 'png' });

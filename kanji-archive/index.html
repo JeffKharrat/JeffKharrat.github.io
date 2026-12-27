@@ -1,284 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8"><title>Kanji archive in the hollow moon</title>
+<meta name="claude:search" content="Interactive 3D map of a fictional hollow moon as a plain grey model. Turn it, zoom, open or close the rock, tap a place to fly there and open its rooms as small turning 3D models. From the pupil of its giant eye the page leads into the kanji archive, a hall of 2,136 hanging coffins, one for each joyo kanji, where the player walks a robot. Also called a cutaway explorer, a station map, a lore atlas or a kanji game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kanji Archive</title>
-<link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="archive.css">
-<style>
-html,body{margin:0;height:100%;background:#060606}
-#drop{position:fixed;inset:0;z-index:2147483600;display:none;place-items:center;background:rgba(6,6,6,.82);color:#ECEAE3;font:600 15px/1.6 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-align:center;pointer-events:none}
-#drop.on{display:grid}
-#drop b{display:block;font:800 40px/1.1 Tektur,sans-serif;color:#D4FF2A;margin-bottom:10px}
-#note{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483602;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:#060606;border:1px solid #ECEAE3;color:#ECEAE3;font:400 13px/1.5 "M PLUS 1 Code",monospace;display:none}
-#note.on{display:block}#note.bad{border-color:#FF2E6E;color:#FF2E6E}
-#sv{position:fixed;inset:0;z-index:2147483601;display:none;place-items:center;background:rgba(6,6,6,.7);font:400 13px/1.55 "M PLUS 1 Code",monospace;color:#ECEAE3}
-#sv.on{display:grid}
-#sv .p{width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#060606;border:1px solid #ECEAE3;padding:18px 20px 20px;box-sizing:border-box}
-#sv .k{margin:0;color:#D4FF2A;font-size:11px;letter-spacing:.14em}
-#sv h2{margin:4px 0 10px;font:800 24px/1.1 Tektur,sans-serif;letter-spacing:.02em}
-#sv h3{margin:16px 0 6px;font:600 11px/1 "M PLUS 1 Code",monospace;letter-spacing:.14em;color:#8E8D86;text-transform:uppercase}
-#sv p{margin:0 0 8px;color:#B9B7AF}#sv b{color:#ECEAE3;font-weight:600}
-#sv .r{display:flex;flex-wrap:wrap;gap:8px}
-#sv button{font:600 12px/1 "M PLUS 1 Code",monospace;letter-spacing:.06em;text-transform:uppercase;padding:9px 12px;background:#060606;color:#ECEAE3;border:1px solid #5C5B56;cursor:pointer}
-#sv button:hover,#sv button:focus-visible{border-color:#D4FF2A;color:#D4FF2A;outline:none}
-#sv button.a{background:#D4FF2A;color:#060606;border-color:#D4FF2A}#sv button.a:hover{background:#ECEAE3;border-color:#ECEAE3;color:#060606}
-#sv input{flex:1 1 220px;min-width:0;font:400 12px/1 "M PLUS 1 Code",monospace;padding:9px 10px;background:#111;color:#ECEAE3;border:1px solid #5C5B56}
-#sv input:focus{outline:none;border-color:#D4FF2A}
-#sv .st{margin-top:8px;font-size:12px;color:#8E8D86}#sv .st.ok{color:#D4FF2A}#sv .st.bad{color:#FF2E6E}
-#sv .x{float:right;padding:6px 9px}
-/* security-camera feed (?cctv): the corridor as Unit 01 patrols it, with a camera overlay; nothing here can be clicked */
-#cam{display:none}
-.cctv-page #cam{display:block;position:fixed;inset:0;z-index:2147483590;pointer-events:none;color:#ECEAE3;font:600 12px/1.25 "M PLUS 1 Code",monospace;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 0 6px rgba(0,0,0,.9)}
-#cam .c{position:absolute;display:grid;gap:3px;max-width:48%}
-#cam .tl{left:14px;top:12px}#cam .tr{right:14px;top:12px;text-align:right}#cam .bl{left:14px;bottom:12px}#cam .br{right:14px;bottom:12px;text-align:right}
-#cam b{font:800 15px/1 Tektur,sans-serif;letter-spacing:.06em}
-#cam .rec{display:inline-flex;align-items:center;gap:6px;color:#FF2E6E}
-#cam .rec i{width:9px;height:9px;border-radius:50%;background:#FF2E6E;animation:camRec 1.2s steps(2,start) infinite}
-#cam .dim{color:#8E8D86;font-weight:400}
-#cam .aw{color:#D4FF2A}#cam .ta{color:#C0703E}
-#cam .brk{position:absolute;inset:8px;border:0}
-#cam .brk::before,#cam .brk::after,#cam .brk i::before,#cam .brk i::after{content:"";position:absolute;width:18px;height:18px;border:2px solid rgba(236,234,227,.75)}
-#cam .brk::before{left:0;top:0;border-width:2px 0 0 2px}#cam .brk::after{right:0;top:0;border-width:2px 2px 0 0}
-#cam .brk i::before{left:0;bottom:0;border-width:0 0 2px 2px}#cam .brk i::after{right:0;bottom:0;border-width:0 2px 2px 0}
-#cam .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
-#cam .roll{position:absolute;left:0;right:0;height:22%;top:-22%;background:linear-gradient(180deg,transparent,rgba(236,234,227,.05),transparent);animation:camRoll 7s linear infinite}
-#cam .vg{position:absolute;inset:0;background:radial-gradient(120% 95% at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
-#cam .ns{position:absolute;inset:0;display:grid;place-items:center;background:#060606;transition:opacity .6s}
-#cam .ns canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55;image-rendering:pixelated}
-#cam .ns span{position:relative;padding:6px 10px;background:#060606;border:1px solid #ECEAE3}
-.cctv-page.live #cam .ns{opacity:0}
-@keyframes camRec{to{visibility:hidden}}
-@keyframes camRoll{to{top:100%}}
-@media (max-width:420px),(max-height:260px){.cctv-page #cam{font-size:10px}#cam b{font-size:12px}#cam .hide-s{display:none}}
-@media (max-width:320px){.cctv-page #cam{font-size:8px;letter-spacing:.05em}#cam b{font-size:10px}#cam .c{gap:1px}#cam .tl,#cam .tr{top:8px}#cam .bl,#cam .br{bottom:8px}#cam .tl,#cam .bl{left:10px}#cam .tr,#cam .br{right:10px}#cam .brk{inset:5px}#cam .brk::before,#cam .brk::after,#cam .brk i::before,#cam .brk i::after{width:10px;height:10px}#cam .rec i{width:6px;height:6px}#camN{display:grid}#camN .sep,#camS{display:none}#cam .ns span{padding:3px 6px}}
-@media (prefers-reduced-motion:reduce){#cam .roll{display:none}#cam .rec i{animation:none}}
-</style>
-</head>
-<body>
-<div id="ka-root"></div>
-<div id="cam" aria-hidden="true"><div class="ns"><canvas width="96" height="54"></canvas><span>Acquiring signal</span></div><div class="vg"></div><div class="scan"></div><div class="roll"></div><div class="brk"><i></i></div>
-<div class="c tl"><b>CAM 01</b><span class="hide-s">Cryo deck 01 · 漢字保管庫</span></div>
-<div class="c tr"><span class="rec"><i></i>REC</span><span id="camT">----.--.-- --:--:--</span></div>
-<div class="c bl"><span id="camU">Unit 01 waking</span><span class="dim hide-s">フルティガ Frutiger Industries · archival div.</span></div>
-<div class="c br"><span id="camN"></span><span class="dim" id="camS"></span></div></div>
-<div id="drop" aria-hidden="true"><div><b>+ DROP DECK +</b>kanji-state.json from anki_export.py</div></div>
-<div id="note" role="status"></div>
-<input id="pick" type="file" accept=".json,application/json" hidden>
-<input id="pickSave" type="file" accept=".json,application/json" hidden>
-<div id="sv" role="dialog" aria-modal="true" aria-labelledby="svH"><div class="p">
-<button class="x" id="svX" type="button" aria-label="Close">✕</button>
-<p class="k">+ SAVE +</p><h2 id="svH">Drill progress</h2>
-<p id="svSum"></p>
-<h3>GitHub sync</h3>
-<p>Keeps your drill results and unlocks in <b>kanji-archive/errata-save.json</b> in the site's repo, so every browser that opens the site gets them. Without a token, this browser still reads that file; it just can't add to it.</p>
-<div id="svOff"><p>Paste a fine-grained GitHub token with <b>Contents: read and write</b> on this repo only. The one your Anki add-on uses works. It stays in this browser.</p>
-<div class="r"><input id="svTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="a" id="svOn" type="button">Connect</button></div></div>
-<div id="svOnB" class="r"><button class="a" id="svNow" type="button">Sync now</button><button id="svOut" type="button">Disconnect this browser</button></div>
-<div class="st" id="svSt" role="status"></div>
-<h3>File</h3>
-<p>A backup you keep yourself. Importing merges: it adds results and unlocks and never removes any.</p>
-<div class="r"><button id="svExp" type="button">Export save</button><button id="svImp" type="button">Import save</button></div>
-</div></div>
-<script src="three.min.js"></script>
-<script src="koyo-tex.js"></script>
-<script src="sting.js"></script>
-<script src="robot.js"></script>
-<script src="raiders.js"></script>
-<script>/* guest view: ?guest shows this archive read-only (no drill, no saves, nothing written to this browser) */
-const KA_Q = new URLSearchParams(location.search);
-window.KA_CCTV = KA_Q.has('cctv');   // ?cctv: the security-camera feed shown on the home page (read-only, like ?guest)
-window.KA_GUEST = KA_Q.has('guest') || window.KA_CCTV;</script>
-<script src="purge.js"></script>
-<script src="bestiary.js"></script>
-<script src="wild.js"></script>
-<script src="window-side.js"></script>
-<script src="anki-states.js"></script>
-<script src="archive.js"></script>
-<script>
-(() => {
-/* Anki bridge: reads a snapshot written by anki_export.py and turns it into capsule states.
-   States are computed here, against today's date, so a snapshot stays accurate as days pass. */
-// the maintenance unit's body: null keeps the placeholder. To drop in a rigged .glb (see ROBOT-RIG-SPEC.md):
-// const ROBOT = { glb: 'robot/unit01.glb', height: 1.85, map: { pelvis: 'C_hips_JNT', head: 'C_head_JNT' } };
-const ROBOT = null;
-const KEY = 'ka.anki.v1', DAY = 864e5, GUEST = window.KA_GUEST, CCTV = window.KA_CCTV;
-// the state rules live in anki-states.js, shared with the Discord report that runs on GitHub
-const { compute, valid } = window.KanjiArchiveStates;
-const store = {
-  get() { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
-  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  clear() { try { localStorage.removeItem(KEY); } catch (e) {} } };
-
-const note = document.getElementById('note'); let noteT = 0;
-function say(t, bad) { note.textContent = t; note.className = 'on' + (bad ? ' bad' : ''); clearTimeout(noteT); noteT = setTimeout(() => note.className = '', bad ? 7000 : 4500); }
-
-const root = document.getElementById('ka-root'), pick = document.getElementById('pick');
-let api = null, snap = null;
-/* camera overlay (?cctv): archive time in Tokyo, what Unit 01 is doing, pod counts and the last Anki sync */
-const Cam = (() => {
-  const $ = id => document.getElementById(id);
-  if (!CCTV) return { update() {} };
-  document.documentElement.classList.add('cctv-page');
-  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const tick = () => { const p = Object.fromEntries(fmt.formatToParts(new Date()).map(x => [x.type, x.value])); $('camT').innerHTML = `<span class="hide-s">${p.year}.${p.month}.${p.day} </span>${p.hour}:${p.minute}:${p.second} JST`; };
-  tick(); setInterval(tick, 1000);
-  // static until the first frame of the corridor is up
-  const nc = document.querySelector('#cam .ns canvas'), nx = nc.getContext('2d'), img = nx.createImageData(nc.width, nc.height);
-  const noise = () => { if (document.documentElement.classList.contains('live')) return; for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255 | 0; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; } nx.putImageData(img, 0, 0); setTimeout(noise, 70); };
-  noise();
-  setTimeout(() => { if (!document.documentElement.classList.contains('live')) document.querySelector('#cam .ns span').textContent = 'No signal'; }, 25000);
-  new MutationObserver(() => { if (root.classList.contains('live')) document.documentElement.classList.add('live'); }).observe(root, { attributes: true, attributeFilter: ['class'] });
-  return { update(m) {
-    if (m.unit) $('camU').textContent = 'Unit 01 · ' + m.unit;
-    if (m.counts) { const [, st, aw, ta] = m.counts; $('camN').innerHTML = `<span class="aw">Awake ${aw}</span><span class="sep"> · </span><span>Stasis ${st}</span><span class="sep"> · </span><span class="ta">Tarnished ${ta}</span>`;
-      $('camS').textContent = snap && snap.exported ? 'Anki sync ' + snap.exported.slice(5, 16).replace('T', ' ') : 'sample states'; }
-  } };
-})();
-function run() {
-  if (api) api.stop();
-  const live = snap ? { deck: snap.deck, date: (snap.exported || '').slice(0, 10), kanji: compute(snap) } : null;
-  const busy = () => document.getElementById('sv').classList.contains('on');
-  api = CCTV ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, cctv: true, idle: .1, maxDpr: 1, onCam: Cam.update })
-    : GUEST ? KanjiArchive.start(root, { base: '', live, robot: ROBOT, guest: true, busy })
-    : KanjiArchive.start(root, { base: '', live, robot: ROBOT, busy, onImport: () => pick.click(), onSave: openSave, onClear: () => { snap = null; store.clear(); run(); say('Showing sample states. Your deck file is untouched.'); } });
+<link rel="icon" href="../favicon.svg?v=4" type="image/svg+xml">
+<link rel="stylesheet" href="moon/map.css">
+<script>window.KA_DATA = './';   /* the deck, the dictionary, the strokes and the drill save are the files next to this page */</script></head><body>
+<canvas id="c" aria-label="3D map of the hollow moon. Drag to turn it."></canvas><div id="l"></div>
+<header id="top"><h1><b style="font-weight:900">空洞衛星</b><span>Hollow moon</span></h1><p id="hint">Drag to turn, pinch or scroll to zoom, tap a place.</p></header>
+<div id="bar"><button class="b" id="home">Whole moon</button><button class="b" id="rock">Close rock</button><button class="b" id="play" aria-pressed="true">Motion</button></div>
+<div id="line" aria-live="polite"></div><div id="load">Drawing the moon</div>
+<button id="enter"><span><b>Enter the archive</b><small lang="ja">漢字保管庫</small></span><svg width="40" height="28" viewBox="0 0 40 28" aria-hidden="true"><path d="M0 14H36M24 2L36 14L24 26" fill="none" stroke="currentColor" stroke-width="5"/></svg></button>
+<aside id="p" aria-label="Places in the moon"></aside>
+<div id="ka" hidden></div>
+<div id="veil" class="off"><div id="vt" lang="ja">漢字保管庫<span lang="en">Kanji archive</span></div><div id="vb" role="progressbar" aria-label="Loading the archive" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="vm" role="status"></p><div id="vn"></div></div>
+<div id="skip" hidden><span></span></div>
+<script type="module">
+// The first scene is the moon map (moon/map.js). The second is the archive (archive/main.js), which is only loaded when somebody goes there.
+import { createMap } from './moon/map.js';
+const $ = i => document.getElementById(i), veil = $('veil'), rest = s => new Promise(k => setTimeout(k, s)), here = import.meta.url;
+let map = null, archive = null, starting = null, tries = 0, where = 'moon', visit = 0;                       // where: moon, way (between the two), archive
+const setHash = h => { try { if (location.hash !== h) history.pushState(null, '', h); } catch { } };
+// ---- the bright haze that opens inside the pupil. share 0..1 of the screen
+const setVeil = s => { veil.classList.toggle('off', s <= 0); veil.classList.toggle('full', s >= 1); veil.style.setProperty('--r', (s * Math.hypot(innerWidth, innerHeight) / 2).toFixed(1) + 'px'); };
+const say = (share, text) => { if (share !== undefined && share >= 0) { const p = Math.round(Math.min(1, share) * 100); $('vb').firstChild.style.width = p + '%'; $('vb').setAttribute('aria-valuenow', p); } if (text) $('vm').textContent = text; };
+const button = (t, c, fn) => { const b = document.createElement('button'); b.className = c; b.textContent = t; b.onclick = fn; $('vn').append(b); return b; };
+const hush = v => ['c', 'l', 'top', 'bar', 'enter', 'p'].forEach(i => { $(i).inert = v; });                  // the keyboard cannot wander into the map behind the archive
+const moon = () => map ??= createMap({ base: new URL('./moon/', here).href, onVeil: s => { if (where === 'way') setVeil(s); } });
+const mod = () => import('./archive/main.js' + (tries ? '?try=' + tries : ''));
+async function load() {                                                        // one archive for the whole visit: a second way in finds it ready
+  if (archive) return archive; return starting ??= (async () => { const A = await mod(); say(.05, 'Opening the hall'); const a = await A.start({ mount: $('ka'), base: new URL('./archive/', here).href, onProgress: (s, t) => say(.05 + .95 * s, t), onExit: () => leave() }); a.pause?.(); return archive = a; })().catch(e => { starting = null; throw e; });
 }
-function take(text, from) {
-  let s; try { s = JSON.parse(text); } catch (e) { say('That file is not JSON. Use the kanji-state.json written by anki_export.py.', true); return; }
-  if (!valid(s)) { say('That JSON is not a deck snapshot from anki_export.py.', true); return; }
-  snap = s; const kept = store.set(s); run();
-  const n = Object.keys(compute(s)).length;
-  say(`Loaded ${s.deck} · ${s.cards.length} cards · ${n} kanji touched · exported ${(s.exported || '').slice(0, 16).replace('T', ' ')}` + (kept ? '' : ' · this browser will forget it on reload'));
+async function go(cut) {
+  if (where !== 'moon') return; const me = ++visit; where = 'way'; $('vn').textContent = ''; $('vb').hidden = !!archive; if (!archive) say(0, 'Loading the archive'); else $('vm').textContent = ''; setHash('#archive'); document.activeElement?.blur?.();
+  const first = archive ? Promise.resolve() : mod().catch(() => 0);                                         // the file comes during the flight, the heavy work waits until it is over
+  if (!cut) { await moon().ready; if (me !== visit) return; await map.dive(3500); if (me !== visit) return; }
+  setVeil(1); map?.pause(); hush(true); await first; if (me !== visit) return; const back = !archive && button('Back to the moon', 'b', () => leave());
+  $('ka').hidden = false;
+  try { await load(); if (me !== visit) return; say(1, ' '); await rest(30); where = 'archive'; $('ka').hidden = false; archive.resume(); archive.focus?.(); fade(); }
+  catch (e) { if (me !== visit) return; fail(e); }
 }
-pick.onchange = () => { const f = pick.files[0]; pick.value = ''; if (f) f.text().then(t => take(t)); };
-
-// drop the file anywhere
-const drop = document.getElementById('drop'); let depth = 0;
-const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
-addEventListener('dragenter', e => { if (GUEST || !hasFile(e)) return; e.preventDefault(); depth++; drop.classList.add('on'); });
-addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
-addEventListener('dragleave', e => { if (!hasFile(e)) return; if (--depth <= 0) { depth = 0; drop.classList.remove('on'); } });
-addEventListener('drop', e => { if (!hasFile(e)) return; if (GUEST) { e.preventDefault(); return; } e.preventDefault(); depth = 0; drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => take(t)); });
-
-/* Drill save. Progress is the purge drill's clears: { kanji: ['2026-12-4', ...] }, two different days = certified.
-   This browser keeps them in localStorage (purge.js). They are also kept in errata-save.json next to the page:
-   every browser reads it, and a browser holding a GitHub token adds its clears to it. Merging is a union of dates,
-   so syncing in any order never loses a clear. */
-const Save = (() => {
-  const TOK = 'ka.save.gh.v1', FILE = 'errata-save.json', FORMAT = 'kanji-archive-save/1';
-  const REPO = 'JeffKharrat/JeffKharrat.github.io', PATH = 'kanji-archive/' + FILE, BRANCH = 'main';
-  const P = window.KoyoPurge;
-  const tok = { get() { try { return localStorage.getItem(TOK) || ''; } catch (e) { return ''; } },
-    set(v) { try { v ? localStorage.setItem(TOK, v) : localStorage.removeItem(TOK); return true; } catch (e) { return false; } } };
-  const clears = () => P ? P.clears() : {};
-  // clears: clean days per kanji · misses: missed days · unlocked: day each kanji was unlocked
-  const all = () => P ? { clears: P.clears(), misses: P.misses(), unlocked: P.unlocked() } : { clears: {}, misses: {}, unlocked: {} };
-  const pack = () => ({ format: FORMAT, updated: new Date().toISOString(), ...all() });
-  const merge = o => (P && o && o.format === FORMAT) ? P.mergeSave(o) : 0;
-  const sorted = c => Object.keys(c).sort().map(k => [k, Array.isArray(c[k]) ? c[k].slice().sort() : c[k]]);
-  const key = a => JSON.stringify([sorted(a.clears), sorted(a.misses), sorted(a.unlocked)]);
-  const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
-  const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
-  const gh = (method, body) => fetch(`https://api.github.com/repos/${REPO}/contents/${PATH}` + (method === 'GET' ? '?ref=' + BRANCH + '&t=' + Date.now() : ''), {
-    method, cache: 'no-store', headers: { Authorization: 'Bearer ' + tok.get(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
-    body: body ? JSON.stringify(body) : undefined });
-  let state = '', busy = null, again = false, lastPushed = '';
-  function status(t, cls) { state = t; const e = document.getElementById('svSt'); if (e) { e.textContent = t; e.className = 'st' + (cls ? ' ' + cls : ''); } }
-  // read the published copy (no token needed); with a token, read the repo itself, which is fresher than the Pages copy
-  async function pull() {
-    if (tok.get() && !GUEST) { try { const r = await gh('GET'); if (r.ok) { const j = await r.json(); return merge(JSON.parse(unb64(j.content))); } } catch (e) {} }
-    try { const r = await fetch(FILE + '?t=' + Date.now(), { cache: 'no-store' }); return r.ok ? merge(await r.json()) : 0; } catch (e) { return 0; }
-  }
-  // write this browser's clears into the repo: read, merge, write with the sha; a race with another browser retries
-  async function pushOnce() {
-    let sha, added = 0;
-    const r = await gh('GET');
-    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token (' + r.status + '). It needs Contents: read and write on ' + REPO + '.');
-    if (r.ok) { const j = await r.json(); sha = j.sha; try { added = merge(JSON.parse(unb64(j.content))); } catch (e) {} }
-    else if (r.status !== 404) throw new Error('GitHub answered ' + r.status + '.');
-    const a = all(), k = key(a);
-    if (sha && k === lastPushed && !added) return added;
-    if (!Object.keys(a.clears).length && !Object.keys(a.misses).length && !sha) return added;
-    const w = await gh('PUT', { message: 'Kanji Archive: drill save', content: b64(JSON.stringify(pack(), null, 1) + '\n'), branch: BRANCH, ...(sha ? { sha } : {}) });
-    if (w.status === 409 || w.status === 422) { const e = new Error('conflict'); e.retry = true; throw e; }
-    if (!w.ok) throw new Error('GitHub refused the save (' + w.status + ').');
-    lastPushed = k; return added;
-  }
-  async function push(manual) {
-    if (GUEST) return;
-    if (!tok.get()) { if (manual) status('No token in this browser.', 'bad'); return; }
-    if (busy) { again = true; return busy; }
-    status('Syncing…');
-    busy = (async () => {
-      let added = 0;
-      for (let i = 0; i < 3; i++) { try { added = await pushOnce(); status('Synced · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 'ok'); break; }
-        catch (e) { if (!e.retry || i === 2) { status(e.message === 'Failed to fetch' ? 'Could not reach GitHub from here.' : e.message, 'bad'); break; } } }
-      busy = null; summary();
-      if (added) { api?.certs?.(); say(`Save synced · ${added} new result${added > 1 ? 's' : ''} from another browser`); }
-      if (again) { again = false; push(); }
-    })();
-    return busy;
-  }
-  const drilling = () => root.classList.contains('drill');
-  let tmr = 0; const soon = () => { clearTimeout(tmr); tmr = setTimeout(() => push(), 1500); };
-  addEventListener('errata:end', soon); addEventListener('errata:unlock', soon);
-  addEventListener('errata:clear', () => { if (!tok.get()) return; clearTimeout(tmr); tmr = setTimeout(() => { if (!drilling()) push(); }, 20000); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull().then(n => { if (n) { api?.certs?.(); say(`Save synced · ${n} new result${n > 1 ? 's' : ''}`); } }); });
-
-  // the panel
-  const sv = document.getElementById('sv'), pickSave = document.getElementById('pickSave'), $ = id => document.getElementById(id);
-  function summary() {
-    const a = all(), ks = Object.keys(a.clears), ul = Object.keys(a.unlocked).length, need = Object.keys(a.misses).filter(k => !a.unlocked[k]).length;
-    const days = new Set([...ks.flatMap(k => a.clears[k]), ...Object.values(a.misses).flat()]).size;
-    $('svSum').innerHTML = ks.length || need ? `<b>${ks.length}</b> kanji answered cleanly · <b>${ul}</b> unlocked · <b>${need}</b> missed at least once · drilled on <b>${days}</b> day${days === 1 ? '' : 's'}.` : 'Nothing yet. A kanji answered cleanly on two different days in a purge drill can be unlocked.';
-    const on = !!tok.get(); $('svOff').hidden = on; $('svOnB').hidden = !on;
-    if (!state) status(on ? 'Connected. Syncs after each drill.' : 'Not connected in this browser.', on ? '' : '');
-  }
-  function open() { summary(); sv.classList.add('on'); (tok.get() ? $('svNow') : $('svTok')).focus(); }
-  function close() { sv.classList.remove('on'); }
-  // keep the corridor from reacting to typing and scrolling in the panel
-  ['keydown', 'wheel', 'pointerdown'].forEach(t => sv.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape') close(); }));
-  sv.addEventListener('click', e => { if (e.target === sv) close(); });
-  addEventListener('keydown', e => { if (!sv.classList.contains('on') || sv.contains(e.target)) return; e.stopPropagation(); if (e.key === 'Escape') close(); }, true);
-  $('svX').onclick = close;
-  $('svOn').onclick = () => { const v = $('svTok').value.trim(); if (!/^(github_pat_|ghp_)\w{20,}$/.test(v)) { status('That does not look like a GitHub token.', 'bad'); return; }
-    if (!tok.set(v)) { status('This browser blocks storage, so it cannot keep a token.', 'bad'); return; }
-    $('svTok').value = ''; state = ''; summary(); $('svNow').focus(); push(true); };
-  $('svNow').onclick = () => push(true);
-  $('svOut').onclick = () => { tok.set(''); state = ''; summary(); status('Token removed from this browser. The save in the repo is untouched.'); };
-  $('svExp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(pack(), null, 1)], { type: 'application/json' }));
-    a.download = 'kanji-archive-save-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
-  $('svImp').onclick = () => pickSave.click();
-  pickSave.onchange = () => { const f = pickSave.files[0]; pickSave.value = ''; if (!f) return;
-    f.text().then(t => { let o; try { o = JSON.parse(t); } catch (e) { o = null; }
-      if (!o || o.format !== FORMAT) { status('That file is not a Kanji Archive save.', 'bad'); return; }
-      const n = merge(o); summary(); status(n ? `Imported ${n} new result${n > 1 ? 's' : ''}.` : 'Nothing new in that file.', 'ok');
-      if (n) { api?.certs?.(); push(); } }); };
-  return { pull, push, open };
-})();
-function openSave() { Save.open(); }
-
-// a snapshot published next to the page (GitHub site) wins over the one this browser remembers when it is newer
-// the snapshot published next to the page is the default; one dropped in this browser wins only when it is newer
-snap = GUEST ? null : store.get(); if (snap && !valid(snap)) snap = null;
-const when = s => Date.parse(s && s.exported) || 0;
-// on the GitHub site the Anki add-on keeps kanji-state.json current, so look again now and then
-const latest = () => fetch('kanji-state.json?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
-const timeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
-// the drill save published next to the page is merged in before the corridor starts, so certified capsules show at once
-Promise.all([timeout(latest(), 4000), timeout(Save.pull(), 4000)])
-  .then(([s]) => { if (valid(s) && when(s) > when(snap)) snap = s; run(); Save.push(); });
-let checking = false;
-function recheck() {
-  if (checking || document.hidden) return; checking = true;
-  latest().then(s => { checking = false; if (!valid(s) || when(s) <= when(snap)) return;
-    snap = s; if (!GUEST) store.set(s); run(); if (!CCTV) say('Deck updated from Anki · exported ' + (s.exported || '').slice(0, 16).replace('T', ' ')); });
+const fade = () => { if (matchMedia('(prefers-reduced-motion:reduce)').matches) return setVeil(0); const a = veil.animate({ opacity: [1, 0] }, { duration: 500, easing: 'ease-out' }); veil.style.pointerEvents = 'none'; a.onfinish = a.oncancel = () => { setVeil(0); veil.style.pointerEvents = ''; }; };
+function fail(e) {
+  console.error(e); tries++; $('ka').replaceChildren(); $('ka').hidden = true; $('vn').textContent = ''; $('vb').hidden = true; $('vm').textContent = 'The archive could not be opened. ' + String(e?.message || e).slice(0, 200);
+  const again = button('Try again', 'b go', () => { if (tries > 1) { try { location.reload(); return; } catch { } } where = 'moon'; $('vb').hidden = false; go(true); }); button('Back to the moon', 'b', () => leave()); again.focus({ preventScroll: true });
 }
-document.addEventListener('visibilitychange', recheck);
-setInterval(recheck, 5 * 6e4);
-window.KanjiArchiveAnki = { compute };
-})();
-</script>
-</body>
-</html>
+let leaving = false; async function leave() {
+  if (where === 'moon' || leaving) return; leaving = true; try { await out(); } finally { leaving = false; }
+}
+async function out() {
+  visit++; const me = visit; where = 'way'; archive?.pause(); veil.getAnimations().forEach(a => a.cancel()); $('vn').textContent = ''; $('vb').hidden = true; $('vm').textContent = map ? '' : 'Drawing the moon'; setVeil(1); if (location.hash === '#archive') setHash('#moon'); await rest(30);
+  const m = moon(); m.resume(); await m.ready; if (me !== visit) return; $('ka').hidden = true; await m.rise(2600); if (me !== visit) return; hush(false); setVeil(0); where = 'moon'; $('enter').focus({ preventScroll: true });
+}
+$('enter').onclick = () => go();
+addEventListener('hashchange', () => { if (location.hash === '#archive') go(); else if (where !== 'moon' && !leaving) leave(); });
+$("skip").firstChild.textContent = matchMedia("(pointer:coarse)").matches ? "Tap to skip" : "Click or press a key to skip";
+if (location.hash === '#archive') go(true); else moon();
+window.dbg = { get map() { return map; }, get archive() { return archive; }, get where() { return where; }, go, leave };
+</script></body></html>

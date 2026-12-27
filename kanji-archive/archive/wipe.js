@@ -1,0 +1,10 @@
+/* The page change of the site, by squares: seven to a column, whole pixels, the order is column, height and a large share of chance.
+   const wipe = createWipe(mount); await wipe(() => { the scene changes here, behind closed squares }). A second call while one runs only takes over the change. */
+const IN = 240, HOLD = 60, OUT = 300, INK = '#0B0B0C', ACC = '#DBA511';
+export function cells(W, H, rows = 7) { const nr = W < 760 ? rows + 2 : rows, s = Math.ceil(H / nr), nc = Math.ceil(W / s), L = []; for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) L.push({ x: c * s, y: r * s, s, o: c / nc * .14 + r / nr * .58 + Math.random() * .28 }); return L; }
+export function createWipe(mount) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = ms => new Promise(k => setTimeout(k, ms)); cv.setAttribute('aria-hidden', 'true'); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:40;display:none'; mount.append(cv); let change = null, run = null;
+  const pass = (L, out, T) => new Promise(done => { const t0 = performance.now(); let end = false; const fin = () => { if (!end) { end = true; done(); } }; setTimeout(fin, T + 250); const f = () => { if (end) return; const p = (performance.now() - t0) / T; g.clearRect(0, 0, cv.width, cv.height); for (const c of L) { const d = p * 1.08 - c.o; if (out ? d > 0 : d <= 0) continue; g.fillStyle = Math.abs(d) < .07 ? ACC : INK; g.fillRect(c.x, c.y, c.s, c.s); } p >= 1 ? fin() : requestAnimationFrame(f); }; f(); });
+  async function go() { if (still) { change?.(); change = null; return; } cv.width = mount.clientWidth || innerWidth; cv.height = mount.clientHeight || innerHeight; cv.style.display = 'block'; const L = cells(cv.width, cv.height); await pass(L, false, IN); g.fillStyle = INK; g.fillRect(0, 0, cv.width, cv.height); const f = change; change = null; try { f?.(); } finally { await wait(HOLD); const o = pass(L, true, OUT); o.then(() => { if (!run) cv.style.display = 'none'; }); } }
+  return f => { change = f; return run ??= go().finally(() => { run = null; }); };
+}
