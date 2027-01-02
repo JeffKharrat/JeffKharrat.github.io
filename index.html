@@ -727,22 +727,23 @@ html.run-snap-on{scroll-snap-type:y proximity;scroll-padding-top:var(--hdr)}
    the text; a rail on top keeps the years and a playhead. Phones and reduced motion: the same chapters, one under the other. */
 @property --a{syntax:'<percentage>';inherits:false;initial-value:0%}
 @property --b{syntax:'<percentage>';inherits:false;initial-value:0%}
-.cvh{border-top:1px solid var(--line);background:var(--ground)}
+.cvh{--railh:2.9rem;border-top:1px solid var(--line);background:var(--ground)}
+@media (min-width:64rem){.cvh{--railh:4.9rem}}
 .cvh-st{position:relative}
-.cvh-rail{display:none}
 .cvh-track{display:grid}
 .cvh-p{position:relative;overflow:hidden;display:grid;gap:1.4rem;align-content:start;padding:3.2rem var(--pad) 3rem;border-bottom:1px solid var(--line);background:var(--ground)}
 .cvh-p > :not(.cvh-bg){position:relative;z-index:1}
 .cvh-bg{position:absolute;left:var(--pad);top:1rem;z-index:0;margin:0;font-family:var(--display);font-weight:800;font-size:clamp(6rem,30vw,30rem);line-height:.78;letter-spacing:-.02em;white-space:nowrap;
-  color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--line) 60%,transparent);pointer-events:none;user-select:none;will-change:transform}
+  color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--line) 48%,transparent);pointer-events:none;user-select:none;will-change:transform}
 .cvh-num{display:flex;align-items:flex-end;gap:.8rem}
 .cvh-num span{color:var(--ink-2);padding-bottom:.35rem}
 .cvh-num b{font-family:var(--display);font-weight:800;font-size:clamp(3rem,6.4vw,6.8rem);line-height:.78;letter-spacing:-.02em}
 .cvh-num b::after{content:"";display:inline-block;width:.12em;height:.12em;margin-left:.06em;background:var(--accent)}
 /* the media window: a chamfered frame that opens from its middle */
-.cvh-m{--k:22px;--a:0%;--b:0%;display:block;position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--tile);color:var(--on-tile);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
+.cvh-m{--k:22px;--a:0%;--b:0%;display:block;position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--tile);color:var(--on-tile);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
   clip-path:polygon(var(--a) var(--b),calc(100% - var(--a) - var(--k)) var(--b),calc(100% - var(--a)) calc(var(--b) + var(--k)),calc(100% - var(--a)) calc(100% - var(--b)),var(--a) calc(100% - var(--b)))}
 .cvh-m img,.cvh-m video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transform:scale(var(--z,1)) translateX(var(--mx,0));transform-origin:50% 50%}
+.cvh-m:has(.cvh-whole){background:#13171A}.cvh-m img.cvh-whole{object-fit:contain}   /* a drawing that must not be cropped */
 .cvh-logo{position:absolute;inset:0;background:var(--on-tile);-webkit-mask:var(--logo) center/42% auto no-repeat;mask:var(--logo) center/42% auto no-repeat;transform:scale(var(--z,1))}
 .cvh-m--logo{background:linear-gradient(transparent calc(100% - 1px),rgba(255,255,255,.07) 0) 0 0/100% 2.5rem,linear-gradient(90deg,transparent calc(100% - 1px),rgba(255,255,255,.07) 0) 0 0/2.5rem 100%,var(--tile)}
 .cvh-tag{position:absolute;left:.9rem;bottom:.8rem;padding:.25rem .45rem;font-size:.625rem;letter-spacing:.08em;color:var(--on-tile);background:rgba(5,6,8,.72)}
@@ -750,6 +751,7 @@ html.run-snap-on{scroll-snap-type:y proximity;scroll-padding-top:var(--hdr)}
 .cvh-br{position:absolute;inset:.8rem;pointer-events:none;--c:var(--on-tile);opacity:.8;
   background:linear-gradient(var(--c),var(--c)) 0 0/14px 1.5px,linear-gradient(var(--c),var(--c)) 0 0/1.5px 14px,
     linear-gradient(var(--c),var(--c)) 100% 100%/14px 1.5px,linear-gradient(var(--c),var(--c)) 100% 100%/1.5px 14px;background-repeat:no-repeat}
+.cvh-m--video .cvh-br{background-size:0 0,0 0,14px 1.5px,1.5px 14px}   /* the reel has its own titles in the top corners */
 a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 /* the text */
 .cvh-txt{display:grid;gap:.85rem;align-content:start}
@@ -763,7 +765,7 @@ a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .cvh-r{color:var(--accent-ink)}
 .cvh-b{max-width:58ch;font-size:.9375rem;line-height:1.62}
 .cvh-tools{display:flex;flex-wrap:wrap;gap:.4rem}
-.cvh-tools li{padding:.3rem .55rem;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);color:var(--ink-2)}
+.cvh-tools li{padding:.3rem .55rem;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);color:var(--ink-2);background:var(--ground)}
 .cvh-cta{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.3rem}
 /* intro and outro */
 .cvh-in-c,.cvh-out-c{display:grid;gap:1.6rem;align-content:center}
@@ -793,7 +795,6 @@ a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
   .cvh-ch .cvh-txt{grid-column:2;align-self:center}
 }
 /* the film (wide screens, set by the script) */
-.cvh--film{--railh:3.6rem}
 .cvh--film .cvh-st{position:sticky;top:var(--hdr);height:calc(100vh - var(--hdr));height:calc(100svh - var(--hdr));overflow:hidden}
 .cvh--film .cvh-track{display:flex;height:100%;will-change:transform}
 .cvh--film .cvh-p{flex:none;width:var(--sw);height:100%;padding:calc(var(--railh) + 2.2rem) var(--pad) 2.4rem;border-bottom:0;border-right:1px solid var(--line);overflow:visible}
@@ -801,32 +802,64 @@ a.cvh-m:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .cvh--film .cvh-out{width:calc(var(--sw) * .9)}
 .cvh--film .cvh-p{clip-path:inset(0)}
 .cvh--film .cvh-ch{grid-template-rows:auto minmax(0,1fr);row-gap:1.4rem;align-content:stretch}
+@media (min-height:50rem){.cvh--film .cvh-ch{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}}
 .cvh--film .cvh-ch .cvh-num{grid-column:1;grid-row:1}
-.cvh--film .cvh-ch .cvh-m{grid-column:1;grid-row:2;aspect-ratio:auto;height:100%;max-height:calc(100% - .2rem)}
-.cvh--film .cvh-ch .cvh-txt{grid-column:2;grid-row:1/3}
+.cvh--film .cvh-ch .cvh-m{grid-column:1;grid-row:2;align-self:start;aspect-ratio:16/9;max-height:100%}
+.cvh--film .cvh-ch .cvh-txt{grid-column:2;grid-row:2;align-self:start}
+@media (max-height:47rem){.cvh--film .cvh-ch .cvh-txt{grid-row:1/3;align-self:center}.cvh--film .cvh-p{padding-top:calc(var(--railh) + 1.4rem);padding-bottom:1.4rem}.cvh--film .cvh-ch .cvh-num b{font-size:3rem}.cvh--film .cvh-ch{row-gap:1rem}}
 .cvh--film .cvh-b{font-size:.875rem;line-height:1.58}
 .cvh--film .cvh-txt h3{font-size:clamp(1.8rem,2.7vw,3rem)}
 .cvh--film .cvh-bg{left:0;top:auto;bottom:-.06em;font-size:min(34vw,62vh)}
-.cvh--film .cvh-rail{display:grid;position:absolute;left:0;right:0;top:0;height:var(--railh);z-index:5;grid-template-columns:auto 6.5rem minmax(0,1fr) auto;align-items:center;gap:1.6rem;padding:0 var(--pad);background:var(--ground);border-bottom:1px solid var(--line)}
-.cvh-rl::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
-.cvh-date{font-family:var(--display);font-weight:800;font-size:1.35rem;line-height:1;font-variant-numeric:tabular-nums}
-.cvh-cn{color:var(--ink-2);font-variant-numeric:tabular-nums}
-.cvh-ruler{position:relative;height:100%}
-.cvh-yr{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding:.45rem 0 0 .3rem;font-size:.5625rem;line-height:1;letter-spacing:.06em;color:var(--ink-2)}
-.cvh-bar{position:absolute;height:5px;background:var(--line);border:0;padding:0;cursor:pointer;transition:background .2s}
-.cvh-bar[data-lane="edu"]{top:calc(50% - 1px)}.cvh-bar[data-lane="work"]{top:calc(50% + 9px)}
-.cvh-bar:hover{background:var(--ink-2)}
-.cvh-bar.on{background:var(--ink)}
-.cvh-bar::after{content:"";position:absolute;inset:-8px 0}
-.cvh-ph{position:absolute;top:.3rem;bottom:.3rem;width:2px;margin-left:-1px;background:var(--accent);pointer-events:none}
+/* the timeline: the date, two lanes (study, work) of named bars on the years, and the playhead. It stays on top in every mode;
+   a bar's strip fills as the playhead crosses it, and the bar of the chapter on screen turns solid */
+.cvh-rail{position:sticky;top:calc(var(--hdr) + env(safe-area-inset-top,0px));z-index:5;height:var(--railh);display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1rem;padding:0 var(--pad);background:var(--ground);border-bottom:1px solid var(--line)}
+.cvh-when{display:grid;gap:.45rem}
+.cvh-rl{display:none}
+.cvh-date{min-width:5.1em;font-family:var(--display);font-weight:800;font-size:1rem;line-height:1;font-variant-numeric:tabular-nums}
+.cvh-cn,.cvh-lanes{display:none}
+.cvh-ruler{position:relative;height:100%;--l1:1.35rem;--l2:1.95rem;--bh:.375rem}
+.cvh-yr{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding:.35rem 0 0 .3rem;font-size:.625rem;line-height:1;letter-spacing:.04em;color:var(--ink-2)}
+.cvh-bar{position:absolute;top:var(--l1);height:var(--bh);margin:0;padding:0;border:0;overflow:hidden;text-align:left;background:var(--ground);color:var(--ink-2);font:600 .6875rem/1 "M PLUS 1 Code",monospace;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+.cvh-bar::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--ink) 15%,transparent);transition:background .2s}
+.cvh-bar[data-lane="work"]{top:var(--l2)}
+.cvh-bar i{position:absolute;left:0;right:0;bottom:0;height:100%;background:var(--ink-2);transform:scaleX(0);transform-origin:0 50%}
+.cvh-bar span{display:none}
+.cvh-bar.on::before{background:var(--ink)}
+.cvh-bar.on i{background:var(--accent)}
+.cvh-ph{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:var(--accent);pointer-events:none;will-change:transform}
 .cvh-ph::before{content:"";position:absolute;left:-3px;top:0;width:8px;height:8px;background:var(--accent)}
+@media (min-width:64rem){
+  .cvh-rail{grid-template-columns:auto auto minmax(0,1fr) auto;gap:1.5rem}
+  .cvh-rl{display:block;font-size:.75rem;line-height:1}
+  .cvh-rl::before{content:"";display:inline-block;width:.42rem;height:.42rem;margin-right:.6rem;background:var(--accent);vertical-align:.08em}
+  .cvh-date{font-size:1.5rem}
+  .cvh-cn{display:block;min-width:4.6rem;text-align:right;font-variant-numeric:tabular-nums}
+  .cvh-ruler,.cvh-lanes{--l1:1.45rem;--l2:3rem;--bh:1.3rem}
+  .cvh-lanes{display:block;position:relative;height:100%;width:3.4rem;margin-right:-.6rem;font-size:.6875rem;color:var(--ink-2)}
+  .cvh-lanes span{position:absolute;right:0;top:var(--l1);line-height:var(--bh);white-space:nowrap}
+  .cvh-lanes span + span{top:var(--l2)}
+  .cvh-bar{container-type:inline-size}
+  .cvh-bar i{height:3px}
+  .cvh-bar span{position:absolute;left:.45rem;top:0;line-height:calc(var(--bh) - 2px);white-space:nowrap}
+  .cvh-bar .s{display:block}
+  @container (min-width:6rem){.cvh-bar .s{display:none}.cvh-bar .l{display:block}}
+  @container (max-width:7.99rem){.cvh-bar.open:not(:lang(ja)) .s{display:block}.cvh-bar.open:not(:lang(ja)) .l{display:none}}
+  .cvh-bar:hover::before{background:color-mix(in srgb,var(--ink) 28%,transparent)}
+  .cvh-bar:hover{color:var(--ink)}
+  .cvh-bar.on,.cvh-bar.on:hover{color:var(--ground)}
+  .cvh-bar.on::before{background:var(--ink)}
+  .cvh-bar.open{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%)}   /* still going on */
+  .cvh-bar:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+}
+.cvh--film .cvh-rail{position:absolute;left:0;right:0;top:0}
 .cvh--film .cvh-cur{display:block;position:absolute;left:0;top:0;z-index:6;pointer-events:none;padding:.55rem .8rem;font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;
   background:var(--accent);color:var(--on-accent);opacity:0;transform:translate(-50%,-50%) scale(.6);transition:opacity .15s,transform .2s cubic-bezier(.2,.7,.2,1)}
 .cvh--film .cvh-cur.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-.cvh--film a.cvh-m{cursor:none}
+.cvh--film a.cvh-m[data-route]{cursor:none}
 @media (max-width:63.99rem){
   .cvh-p{padding:2.4rem var(--pad) 2.4rem}
   .cvh-bg{font-size:34vw}
+  .cvh-tag{display:none}   /* the dates are right under the picture */
   .cvh-txt h3{font-size:1.9rem}
   .cvh-b{font-size:.875rem}
 }
@@ -1395,7 +1428,7 @@ body[data-view="page"] .lore--bg{display:none}
       </div>
       <section class="cvh" id="cvh" aria-labelledby="cvh-h">
         <div class="cvh-st">
-          <div class="cvh-rail" aria-hidden="true"><span class="cvh-rl label"><span data-i18n="run.k">The path</span></span><b class="cvh-date" id="cvh-date">2020.09</b><div class="cvh-ruler" id="cvh-ruler"></div><span class="cvh-cn label" id="cvh-cn">00 / 05</span></div>
+          <div class="cvh-rail" id="cvh-rail" role="group" aria-labelledby="cvh-h"><div class="cvh-when" aria-hidden="true"><span class="cvh-rl label" data-i18n="run.k">The path</span><b class="cvh-date" id="cvh-date">2020.01</b></div><div class="cvh-lanes label" aria-hidden="true"><span data-i18n="cvh.edu">Study</span><span data-i18n="cvh.work">Work</span></div><div class="cvh-ruler" id="cvh-ruler"></div><span class="cvh-cn label" id="cvh-cn" aria-hidden="true">00 / 05</span></div>
           <div class="cvh-track" id="cvh-track">
             <article class="cvh-p cvh-in">
               <p class="cvh-bg" aria-hidden="true">2020</p>
@@ -1405,7 +1438,7 @@ body[data-view="page"] .lore--bg{display:none}
                 <p class="cvh-go label"><span data-i18n="cvh.hint">Scroll to play the path</span><i aria-hidden="true"></i></p>
               </div>
             </article>
-            <article class="cvh-p cvh-ch" data-from="2020.09" data-to="2025.06" data-lane="edu" data-short="ISD" aria-labelledby="cvh-t0">
+            <article class="cvh-p cvh-ch" data-from="2020.09" data-to="2025.06" data-lane="edu" data-short="ISD" data-name="ISART Digital" aria-labelledby="cvh-t0">
               <p class="cvh-bg" aria-hidden="true">ISART</p>
               <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>01</b></div>
               <a class="cvh-m cvh-m--video" href="#p-creature-rig" data-route="p-creature-rig" aria-label="ISART Digital, Paris">
@@ -1421,7 +1454,7 @@ body[data-view="page"] .lore--bg{display:none}
                 <p class="cvh-cta"><a class="btn btn--line" href="#p-creature-rig" data-route="p-creature-rig"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
             </article>
-            <article class="cvh-p cvh-ch" data-from="2022.01" data-to="2022.06" data-lane="work" data-short="MTH" aria-labelledby="cvh-t1">
+            <article class="cvh-p cvh-ch" data-from="2022.01" data-to="2022.06" data-lane="work" data-short="MTH" data-name="Mathematic" aria-labelledby="cvh-t1">
               <p class="cvh-bg" aria-hidden="true">MATHEMATIC</p>
               <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>02</b></div>
               <a class="cvh-m cvh-m--img" href="#p-mathematic" data-route="p-mathematic" aria-label="Mathematic Studio">
@@ -1437,7 +1470,7 @@ body[data-view="page"] .lore--bg{display:none}
                 <p class="cvh-cta"><a class="btn btn--line" href="#p-mathematic" data-route="p-mathematic"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
             </article>
-            <article class="cvh-p cvh-ch" data-from="2023.01" data-to="2023.06" data-lane="work" data-short="ZAG" aria-labelledby="cvh-t2">
+            <article class="cvh-p cvh-ch" data-from="2023.01" data-to="2023.06" data-lane="work" data-short="ZAG" data-name="Zag" aria-labelledby="cvh-t2">
               <p class="cvh-bg" aria-hidden="true">ZAG</p>
               <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>03</b></div>
               <a class="cvh-m cvh-m--logo" href="https://www.linkedin.com/company/zagstudios/home/" target="_blank" rel="noopener" aria-label="Zag Studios">
@@ -1452,7 +1485,7 @@ body[data-view="page"] .lore--bg{display:none}
                 <ul class="cvh-tools"><li>Maya</li><li>Unreal Engine</li><li>Photoshop</li></ul>
               </div>
             </article>
-            <article class="cvh-p cvh-ch" data-from="2023.09" data-to="2025.07" data-lane="work" data-short="MC" aria-labelledby="cvh-t3">
+            <article class="cvh-p cvh-ch" data-from="2023.09" data-to="2025.07" data-lane="work" data-short="MC" data-name="Miraculous" aria-labelledby="cvh-t3">
               <p class="cvh-bg" aria-hidden="true">MIRACULOUS</p>
               <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>04</b></div>
               <a class="cvh-m cvh-m--img" href="#p-miraculous" data-route="p-miraculous" aria-label="Miraculous Corp">
@@ -1468,11 +1501,11 @@ body[data-view="page"] .lore--bg{display:none}
                 <p class="cvh-cta"><a class="btn btn--line" href="#p-miraculous" data-route="p-miraculous"><span data-i18n="cvh.open">See the project</span></a></p>
               </div>
             </article>
-            <article class="cvh-p cvh-ch" data-from="2025.10" data-to="" data-lane="edu" data-short="TUT" aria-labelledby="cvh-t4">
+            <article class="cvh-p cvh-ch" data-from="2025.10" data-to="" data-lane="edu" data-short="TUT" data-name="Tokyo Univ. of Tech." data-name-ja="東京工科大学" aria-labelledby="cvh-t4">
               <p class="cvh-bg" aria-hidden="true">TOKYO</p>
               <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>05</b></div>
               <a class="cvh-m cvh-m--img" href="#p-kotsudo" data-route="p-kotsudo" aria-label="Tokyo University of Technology">
-                <img src="media/kotsudo/thumb.jpg" alt="" loading="lazy" decoding="async">
+                <img class="cvh-whole" src="media/kotsudo/thumb.jpg" alt="" loading="lazy" decoding="async">
                 <span class="cvh-tag label">TUT-05 · 2025.10</span><span class="cvh-br" aria-hidden="true"></span>
               </a>
               <div class="cvh-txt">
@@ -1487,7 +1520,6 @@ body[data-view="page"] .lore--bg{display:none}
             <article class="cvh-p cvh-out">
               <p class="cvh-bg" aria-hidden="true">NEXT</p>
               <div class="cvh-out-c">
-                <div class="cvh-num" aria-hidden="true"><span class="label" data-i18n="cvh.ch">Chapter</span><b>06</b></div>
                 <h3 class="disp cvh-out-t" data-i18n="cvh.next">Next: Japanese production</h3>
                 <p class="cvh-b" data-i18n="ab.bio3"></p>
                 <p class="cvh-cta"><button class="btn" type="button" data-open="dlg-contact"><span data-i18n="nav.contact">Contact</span></button><a class="btn btn--line" data-cv href="#" target="_blank" rel="noopener" hidden><span data-i18n="ab.cv">Résumé (Japanese rirekisho), PDF</span></a></p>
@@ -1852,7 +1884,7 @@ const T = {
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
     'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Hollow moon', 'cam.live': 'Shots', 'cam.d': 'Concept shots of the hollow moon, the world around my Kanji Archive.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
-    'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
+    'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.edu': 'Study', 'cvh.work': 'Work', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
     'run.b2': 'Internship in Paris, at the studio that became Miraculous Corp while I was there. Modelling, rigging, layout and lookdev in Maya, Unreal Engine and Photoshop. My first look at how a real-time engine fits into a professional animation pipeline, and the start of the two-year work-study that followed.',
@@ -1903,7 +1935,7 @@ const T = {
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
     'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '空洞衛星', 'cam.live': 'ショット', 'cam.d': '漢字アーカイブを抱える空洞衛星のコンセプトショット。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
-    'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
+    'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.edu': '学業', 'cvh.work': '実務', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
     'run.b2': 'パリでのインターンシップ。在籍中にこのスタジオがMiraculous Corpへと移行しました。Maya、Unreal Engine、Photoshopでモデリング、リギング、レイアウト、ルックデヴを担当。リアルタイムエンジンがプロのアニメーションパイプラインにどう組み込まれるのかを初めて学んだ場であり、その後2年間のアルタナンスにつながりました。',
@@ -5418,7 +5450,7 @@ if (lore) lore.wake();
 </script>
 <script data-goatcounter="https://jifo.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js"></script>
 <script src="js/cell-dg.js?v=2" defer></script>
-<script src="js/about-film.js?v=1" defer></script>
+<script src="js/about-film.js?v=2" defer></script>
 <script src="js/home-fx-next.js?v=6" defer></script>
 <script src="js/home-polish.js?v=3" defer></script>
 </body>
