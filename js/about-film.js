@@ -1,16 +1,18 @@
 /* about-film.js — About · the path, as a chapter film (replaces the planet system).
-   Wide screens: the section pins one screen and the vertical scroll drives a horizontal track of chapters (eased, so it
-   glides); per chapter, the outlined name behind runs in parallax and leans with the speed, the media window opens from its
-   middle as the chapter reaches the centre (its picture zooms back to 1), the text comes up line by line, the numbers count
-   up once, the clip plays only while its chapter is centred. The rail on top keeps the years: the playhead and the date move
-   with the scroll, its bars jump to a chapter. Arrow keys step chapters while the film has the screen.
-   Phones and reduced motion: chapters one under the other, opened as they reach the screen. No libraries. */
+   Wide screens: the section pins one screen and the vertical scroll drives a horizontal track of chapters. The track settles
+   on each chapter for a stretch of scroll, then travels to the next; the scroll itself is eased, so it glides. Per chapter,
+   the outlined name behind runs in parallax and leans with the speed, the media window opens from its middle (its picture
+   zooms back to 1), the text comes up line by line, the clip plays only while its chapter is centred.
+   The timeline on top keeps the years, in two lanes (study, work): the playhead and the date move with the scroll, a bar
+   fills as the playhead crosses it, and a click on a bar jumps to its chapter. Arrow keys step chapters.
+   Phones and reduced motion: chapters one under the other, opened as they reach the screen, under the same timeline.
+   No libraries. */
 (() => {
   'use strict';
   const sec = document.getElementById('cvh');
   if (!sec) return;
   const $ = (s, el = sec) => el.querySelector(s), $$ = (s, el = sec) => [...el.querySelectorAll(s)];
-  const st = $('.cvh-st'), track = $('#cvh-track'), ruler = $('#cvh-ruler'), dateEl = $('#cvh-date'), cn = $('#cvh-cn'), cur = $('#cvh-cur');
+  const st = $('.cvh-st'), track = $('#cvh-track'), ruler = $('#cvh-ruler'), rail = $('#cvh-rail'), dateEl = $('#cvh-date'), cn = $('#cvh-cn'), cur = $('#cvh-cur');
   const hdr = document.getElementById('hdr');
   const panels = $$('.cvh-p'), chs = $$('.cvh-ch');
   const wide = matchMedia('(min-width:64rem)'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -19,104 +21,129 @@
   const NOW = new Date(), nowY = NOW.getFullYear() + NOW.getMonth() / 12;
   const ym = s => { if (!s) return nowY; const [y, m] = s.split('.').map(Number); return y + (m - 1) / 12; };
   const pad2 = v => String(v).padStart(2, '0');
-  const Y0 = 2020, Y1 = Math.max(2027, Math.floor(nowY) + 1), pos = y => (y - Y0) / (Y1 - Y0) * 100;
+  const Y0 = 2020, Y1 = nowY + .25, pos = y => (y - Y0) / (Y1 - Y0) * 100;   // the axis ends just after today
 
-  /* numbers that depend on today */
-  $$('[data-n="auto-y"]').forEach(b => { b.dataset.n = String(Math.floor(nowY - ym('2020.09'))); });
-  $$('[data-n="auto"]').forEach(b => { b.dataset.n = String(Math.round((nowY - ym('2025.10')) * 12)); });
-  const counted = new WeakSet();
-  function count(el) {
-    if (counted.has(el)) return; counted.add(el);
-    const to = +el.dataset.n, pre = el.dataset.pre || '';
-    if (still.matches) { el.textContent = pre + to; return; }
-    const t0 = performance.now(), D = 1100 + Math.min(900, to * 2);
-    (function f(now) { const t = cl((now - t0) / D); el.textContent = pre + Math.round(to * (1 - Math.pow(2, -10 * t)) * (t < 1 ? 1 : 1)); if (t < 1) requestAnimationFrame(f); else el.textContent = pre + to; })(t0);
-  }
-  $$('[data-n]').forEach(b => { b.textContent = (b.dataset.pre || '') + '0'; });
-
-  /* the rail: years, one bar per chapter, the playhead */
-  for (let y = Y0; y < Y1; y++) { const t = document.createElement('span'); t.className = 'cvh-yr'; t.style.left = pos(y) + '%'; t.textContent = "'" + String(y).slice(2); ruler.appendChild(t); }
-  const bars = chs.map((c, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cvh-bar'; b.tabIndex = -1; b.dataset.lane = c.dataset.lane;
+  /* the timeline: years, one named bar per chapter, the playhead */
+  for (let y = Y0; y < Y1 - .12; y++) { const t = document.createElement('span'); t.className = 'cvh-yr'; t.setAttribute('aria-hidden', 'true'); t.style.left = pos(y) + '%'; t.textContent = "'" + String(y).slice(2); ruler.appendChild(t); }
+  const bars = chs.map(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cvh-bar' + (c.dataset.to ? '' : ' open'); b.dataset.lane = c.dataset.lane;
+    b.innerHTML = '<i></i><span class="l"></span><span class="s"></span>';
+    b.children[2].textContent = c.dataset.short;
     const a = ym(c.dataset.from), z = ym(c.dataset.to);
     b.style.left = pos(a) + '%'; b.style.width = (pos(z) - pos(a)) + '%';
     b.addEventListener('click', () => jump(panels.indexOf(c)));
-    ruler.appendChild(b); return b;
+    ruler.appendChild(b); return { el: b, fill: b.firstChild, a, z };
   });
+  const ja = () => document.documentElement.lang === 'ja';
+  function names() {
+    chs.forEach((c, i) => {
+      const n = ja() && c.dataset.nameJa || c.dataset.name;
+      bars[i].el.children[1].textContent = n;
+      bars[i].el.setAttribute('aria-label', n + ', ' + c.dataset.from + ' – ' + c.dataset.to);
+    });
+  }
   const ph = document.createElement('span'); ph.className = 'cvh-ph'; ruler.appendChild(ph);
   const when = panels.map(p => p.classList.contains('cvh-in') ? ym('2020.01') : p.classList.contains('cvh-out') ? nowY : ym(p.dataset.from));
 
+  /* the timeline at a place in the path: chapter k, t of the way to the next one; near = the chapter on screen */
+  let rulerW = 0;
+  function tick(k, t, near) {
+    const dY = when[k] + ((when[k + 1] ?? when[k]) - when[k]) * t;
+    ph.style.transform = 'translateX(' + (pos(cl(dY, Y0, Y1)) / 100 * rulerW).toFixed(1) + 'px)';
+    const yy = Math.floor(dY + 1e-6), mm = Math.min(12, Math.floor((dY - yy) * 12 + 1e-6) + 1);
+    dateEl.textContent = yy + '.' + pad2(mm);
+    const ci = chs.indexOf(panels[near]);
+    cn.textContent = near === panels.length - 1 ? (ja() ? '次へ' : 'Next') : pad2(ci + 1) + ' / ' + pad2(chs.length);
+    bars.forEach((b, i) => {
+      b.fill.style.transform = 'scaleX(' + cl((dY - b.a) / (b.z - b.a)).toFixed(4) + ')';
+      if (b.el.classList.toggle('on', i === ci)) b.el.setAttribute('aria-current', 'step'); else b.el.removeAttribute('aria-current');
+    });
+  }
+
   /* ---------- the film ---------- */
-  let film = false, sw = 0, span = 0, x = 0, target = 0, raf = 0, vel = 0, centres = [];
+  // s = eased scroll inside the section, x = where the track is. rest[i]..go[i] holds chapter i; go[i]..rest[i+1] travels.
+  let film = false, shown = false, sw = 0, len = 0, x = 0, s = 0, raf = 0, last = 0, centres = [], stops = [], rest = [], go = [];
+  const parts = panels.map(p => ({
+    bg: p.querySelector('.cvh-bg'), num: p.querySelector('.cvh-num'), m: p.querySelector('.cvh-m'),
+    inner: p.querySelector('.cvh-m :is(img,video,.cvh-logo)'), v: p.querySelector('video'), ln: p.querySelector('.cvh-in-t i'),
+    lines: [...p.querySelectorAll('.cvh-txt > *, .cvh-in-c > *, .cvh-out-c > *')]
+  }));
   const top0 = () => hdr ? hdr.getBoundingClientRect().bottom : 0;
+  const want = () => cl(top0() - sec.getBoundingClientRect().top, 0, len);
+  const smooth = t => t * t * (3 - 2 * t);
+  function at(v) {   // scroll -> chapter k, t towards the next by scroll, and the track's place
+    let k = 0; while (k < rest.length - 1 && v >= rest[k + 1]) k++;
+    if (k === rest.length - 1) return { k, t: 0, x: stops[k] };
+    return { k, t: (v - rest[k]) / (rest[k + 1] - rest[k]), x: stops[k] + (stops[k + 1] - stops[k]) * smooth(cl((v - go[k]) / (rest[k + 1] - go[k]))) };
+  }
   function setup() {
+    shown = st.clientWidth > 0;
+    if (!shown) { parts.forEach(q => { if (q.v && !q.v.paused) q.v.pause(); }); return; }
     film = wide.matches && !still.matches;
     sec.classList.toggle('cvh--film', film);
-    if (!film) { sec.style.height = ''; track.style.transform = ''; panels.forEach(clear); io.disconnect(); panels.forEach(p => io.observe(p)); return; }
+    rail.inert = !wide.matches;   // on phones the bars are too thin to press: the timeline only shows the place
+    rulerW = ruler.clientWidth; names();
     io.disconnect();
+    if (!film) { sec.style.height = ''; track.style.transform = ''; panels.forEach(clear); panels.forEach(p => io.observe(p)); kick(); return; }
     sw = st.clientWidth; sec.style.setProperty('--sw', sw + 'px');
-    span = Math.max(0, track.scrollWidth - sw);
-    sec.style.height = (span + st.clientHeight) + 'px';
+    const span = Math.max(0, track.scrollWidth - sw), h = st.clientHeight, n = panels.length;
     centres = panels.map(p => p.offsetLeft + p.offsetWidth / 2 - sw / 2);
-    target = cl(top0() - sec.getBoundingClientRect().top, 0, span); x = target;
+    stops = centres.map(c => cl(c, 0, span));
+    rest = []; go = []; let y = 0;
+    stops.forEach((c, i) => { rest[i] = y; go[i] = y + h * (i === 0 ? .12 : i === n - 1 ? .25 : .45); y = i < n - 1 ? go[i] + (stops[i + 1] - c) * .9 : go[i]; });
+    len = y; sec.style.height = Math.round(len + h) + 'px';
+    s = want(); x = at(s).x;
     kick();
   }
   function clear(p) {
     p.querySelectorAll('.cvh-bg,.cvh-num,.cvh-txt > *,.cvh-in-c > *,.cvh-out-c > *').forEach(e => { e.style.transform = ''; e.style.opacity = ''; });
     const m = p.querySelector('.cvh-m'); if (m) { m.style.removeProperty('--a'); m.style.removeProperty('--b'); m.querySelectorAll('img,video,.cvh-logo').forEach(e => { e.style.removeProperty('--z'); e.style.removeProperty('--mx'); }); }
   }
-  function frame() {
+  function frame(now) {
     raf = 0;
-    if (!film) return;
-    target = cl(top0() - sec.getBoundingClientRect().top, 0, span);
-    const d = target - x; x = Math.abs(d) < .3 ? target : x + d * .12; vel = d;
+    if (!shown) return;
+    if (!film) {   // stacked: the place is the panel crossing a line in the upper part of the screen
+      const line = top0() + rail.offsetHeight + innerHeight * .3, rs = panels.map(p => p.getBoundingClientRect());
+      let k = 0; while (k < rs.length - 1 && rs[k + 1].top <= line) k++;
+      tick(k, k === rs.length - 1 ? 0 : cl((line - rs[k].top) / rs[k].height), k);
+      return;
+    }
+    const dt = Math.min(50, last ? now - last : 16.7), target = want(); last = now;
+    const d = target - s; s = Math.abs(d) < .3 ? target : s + d * (1 - Math.exp(-dt / 130));
+    const a = at(s), vx = (a.x - x) / dt * 130; x = a.x;
     track.style.transform = 'translate3d(' + (-x).toFixed(2) + 'px,0,0)';
-    const lean = cl(-vel / sw * 14, -7, 7);
-    panels.forEach((p, i) => {
+    const lean = cl(-vx / sw * 14, -7, 7);
+    parts.forEach((p, i) => {
       const lp = (centres[i] - x) / sw, al = Math.abs(lp);
-      if (al > 1.6) return;
-      const bg = p.querySelector('.cvh-bg');
-      if (bg) bg.style.transform = 'translate3d(' + (lp * sw * .42).toFixed(1) + 'px,0,0) skewX(' + lean.toFixed(2) + 'deg)';
-      const nb = p.querySelector('.cvh-num'); if (nb) nb.style.transform = 'translate3d(' + (lp * -60).toFixed(1) + 'px,0,0)';
-      const m = p.querySelector('.cvh-m');
-      if (m) {
-        const r = ease(cl(1 - (al - .04) / .62));
-        m.style.setProperty('--a', ((1 - r) * 16).toFixed(2) + '%'); m.style.setProperty('--b', ((1 - r) * 24).toFixed(2) + '%');
-        const inner = m.querySelector('img,video,.cvh-logo');
-        if (inner) { inner.style.setProperty('--z', (1 + (1 - r) * .28).toFixed(3)); inner.style.setProperty('--mx', (lp * -7).toFixed(2) + '%'); }
-        const v = m.querySelector('video');
-        if (v) {
-          if (al < 1.3 && !v.src) { v.src = v.dataset.src; }
-          if (al < .45) { if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause();
-        }
+      if (p.v) {
+        if (al < 1.3 && !p.v.src) p.v.src = p.v.dataset.src;
+        if (al < .45) { if (p.v.paused) p.v.play().catch(() => {}); } else if (!p.v.paused) p.v.pause();
       }
-      const lines = p.querySelectorAll('.cvh-txt > *, .cvh-in-c > *, .cvh-out-c > *');
-      lines.forEach((e, j) => {
-        const q = ease(cl((1 - al * 1.7) * 1.5 - j * .07));
+      if (al > 1.6) return;
+      if (p.bg) p.bg.style.transform = 'translate3d(' + (lp * sw * .42).toFixed(1) + 'px,0,0) skewX(' + lean.toFixed(2) + 'deg)';
+      if (p.num) p.num.style.transform = 'translate3d(' + (lp * 60).toFixed(1) + 'px,0,0)';
+      if (p.m) {
+        const r = ease(cl(1 - (al - .04) / .62));
+        p.m.style.setProperty('--a', ((1 - r) * 16).toFixed(2) + '%'); p.m.style.setProperty('--b', ((1 - r) * 24).toFixed(2) + '%');
+        if (p.inner) { p.inner.style.setProperty('--z', (1 + (1 - r) * .28).toFixed(3)); p.inner.style.setProperty('--mx', (lp * -7).toFixed(2) + '%'); }
+      }
+      p.lines.forEach((e, j) => {
+        const q = ease(cl((1 - al * 1.45) * 1.5 - j * .07));
         e.style.opacity = q.toFixed(3); e.style.transform = 'translate3d(' + ((1 - q) * 36 * Math.sign(lp || 1)).toFixed(1) + 'px,' + ((1 - q) * 10).toFixed(1) + 'px,0)';
       });
-      const ln = p.querySelector('.cvh-in-t i'); if (ln) ln.style.setProperty('--ln', cl(1 - al * 1.4).toFixed(3));
-      if (al < .32) p.querySelectorAll('[data-n]').forEach(count);
+      if (p.ln) p.ln.style.setProperty('--ln', cl(1 - al * 1.4).toFixed(3));
     });
-    // the rail: the date and the playhead follow the film, between the chapters' dates
-    let k = 0; while (k < centres.length - 1 && x > centres[k + 1]) k++;
-    const t = k >= centres.length - 1 ? 0 : cl((x - centres[k]) / (centres[k + 1] - centres[k]));
-    const dY = when[k] + ((when[k + 1] ?? when[k]) - when[k]) * t;
-    ph.style.left = pos(cl(dY, Y0, Y1)) + '%';
-    const yy = Math.floor(dY + 1e-6), mm = Math.min(12, Math.floor((dY - yy) * 12 + 1e-6) + 1);
-    dateEl.textContent = yy + '.' + pad2(mm);
-    const near = t > .5 ? k + 1 : k, ci = chs.indexOf(panels[near]);
-    cn.textContent = (ci >= 0 ? pad2(ci + 1) : near === 0 ? '00' : '06') + ' / ' + pad2(chs.length);
-    bars.forEach((b, i) => b.classList.toggle('on', i === ci));
-    if (x !== target) kick();
+    let near = 0; centres.forEach((c, i) => { if (Math.abs(c - x) < Math.abs(centres[near] - x)) near = i; });
+    tick(a.k, a.t, near);
+    if (s !== target || Math.abs(vx) > 1) kick(); else last = 0;
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   function jump(i) {
-    if (!film) { panels[i].scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth', block: 'start' }); return; }
-    const y = sec.getBoundingClientRect().top + scrollY - top0() + centres[i];
-    scrollTo({ top: Math.round(y), behavior: 'smooth' });
+    const how = still.matches ? 'auto' : 'smooth';
+    const y = scrollY - top0() + (film ? sec.getBoundingClientRect().top + rest[i] + (i ? 4 : 0) : panels[i].getBoundingClientRect().top - rail.offsetHeight);
+    scrollTo({ top: Math.round(y), behavior: how });
   }
-  addEventListener('scroll', () => { if (film) kick(); }, { passive: true });
+  addEventListener('scroll', () => { if (shown) kick(); }, { passive: true });
   let rz = 0;
   const re = () => { clearTimeout(rz); rz = setTimeout(setup, 120); };
   addEventListener('resize', re); wide.addEventListener('change', re); still.addEventListener('change', re);
@@ -129,8 +156,16 @@
     if (e.target.closest('input,textarea,select,[contenteditable],dialog')) return;
     const r = sec.getBoundingClientRect(); if (r.top > top0() + 2 || r.bottom < innerHeight - 2) return;
     e.preventDefault();
-    let k = 0, best = Infinity; centres.forEach((c, i) => { const d = Math.abs(c - target); if (d < best) { best = d; k = i; } });
+    const v = want(), a = at(v), k = a.k + (a.t > .5 ? 1 : 0);
     jump(cl(k + (e.key === 'ArrowRight' ? 1 : -1), 0, panels.length - 1));
+  });
+  // tabbing to a link of a chapter that is off screen brings the film there (the browser would push the pinned frame sideways)
+  st.addEventListener('scroll', () => { if (film && st.scrollLeft) st.scrollLeft = 0; });
+  track.addEventListener('focusin', e => {
+    if (!film || !e.target.matches(':focus-visible')) return;
+    st.scrollLeft = 0;
+    const i = panels.indexOf(e.target.closest('.cvh-p'));
+    if (i >= 0 && Math.abs(stops[i] - x) > 2) jump(i);
   });
   // the CV list above opens its chapter (its numbers count newest first: 0 TUT ... 4 ISART)
   document.querySelectorAll('li[data-run]').forEach(el => {
@@ -156,7 +191,7 @@
   /* ---------- phones and reduced motion ---------- */
   const io = new IntersectionObserver(es => es.forEach(en => {
     const p = en.target, v = p.querySelector('video');
-    if (en.isIntersecting) { p.classList.add('in'); p.querySelectorAll('[data-n]').forEach(count); if (v) { if (!v.src) v.src = v.dataset.src; if (!still.matches) v.play().catch(() => {}); } }
+    if (en.isIntersecting) { p.classList.add('in'); if (v) { if (!v.src) v.src = v.dataset.src; if (!still.matches) v.play().catch(() => {}); } }
     else if (v && !v.paused) v.pause();
   }), { threshold: .25 });
   setup();
