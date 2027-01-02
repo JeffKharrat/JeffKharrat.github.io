@@ -1647,13 +1647,15 @@ const SITE = {
 /* One entry per project, newest first. The first two also show on the home page.
    cat: one of CATS below, or a list of them to show the project in several sections.
    thumb and media src: an image, an .mp4 / .webm clip, or (media only) a YouTube link.
-   thumbHover: an optional second image with the same framing, shown while the pointer is on the tile. thumbPos: which part of both images a wide crop keeps.
+   thumbHover: an optional second image with the same framing, shown while the pointer is on the tile.
+   thumbWide, thumbWideHover: the same pair framed 16:10 for the small cards. Give changed images new file names, so a cached one never pairs with a new one.
    A media entry with part: { en, ja } (and optional text) is a heading that starts a new part of the page. */
 /* Work page sections, in filter order. A section with no projects yet shows empty slots. */
 const CATS = ['rigs', 'animation', 'studio', 'drawing', 'research', 'tools'];
 
 const ALL_PROJECTS = [
-  { id: 'karatto', cat: ['rigs', 'animation'], year: '2027.01', thumb: 'media/karatto/thumb.jpg', thumbHover: 'media/karatto/thumb-open.jpg', thumbPos: '50% 15%',
+  { id: 'karatto', cat: ['rigs', 'animation'], year: '2027.01', thumb: 'media/karatto/head.jpg', thumbHover: 'media/karatto/head-open.jpg',
+    thumbWide: 'media/karatto/head-wide.jpg', thumbWideHover: 'media/karatto/head-wide-open.jpg',
     title: { en: 'Karatto', ja: 'カラット（Karatto）' },
     kind: { en: 'Game character rig, personal project', ja: 'ゲームキャラクターリグ（個人制作）' },
     role: { en: 'Character design, rigging, skinning, animation', ja: 'キャラクターデザイン、リギング、スキニング、アニメーション' },
@@ -2280,11 +2282,11 @@ function frame(src, shape, quiet, alt) {
 }
 /* A tile's thumbnail; with thumbHover, the second image swaps in at once on hover or keyboard focus. */
 function thumbOf(p, shape) {
-  const a = frame(p.thumb, shape, true, L(p.title));
-  if (!p.thumbHover) return a;
-  const b = frame(p.thumbHover, shape, true, ''), w = mk('span', 'swap');
+  const wide = shape !== 'sq' && p.thumbWide, src = wide || p.thumb, over = wide ? p.thumbWideHover : p.thumbHover;
+  const a = frame(src, shape, true, L(p.title));
+  if (!over) return a;
+  const b = frame(over, shape, true, ''), w = mk('span', 'swap');
   b.classList.add('swap-b'); b.setAttribute('aria-hidden', 'true');
-  if (p.thumbPos) a.style.objectPosition = b.style.objectPosition = p.thumbPos;
   w.append(a, b); return w;
 }
 function link(node, route) { node.href = '#' + route; node.dataset.route = route; return node; }
