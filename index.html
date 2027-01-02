@@ -500,6 +500,10 @@ dialog::backdrop{background:color-mix(in srgb,var(--tile) 62%,transparent)}
 a.gtile:hover .slot,a.gtile:hover .fill,a.gtile:focus-visible .slot,a.gtile:focus-visible .fill{border-color:var(--ink)}
 a.gtile:hover b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:.18em;text-underline-offset:.28em}
 .gtile--empty{opacity:.55}
+.swap{display:block;position:relative}
+.swap-b{position:absolute;inset:0;height:100%;opacity:0}
+a:hover>.swap .swap-b,a:focus-visible>.swap .swap-b{opacity:1}
+@media (hover:none){.swap-b{display:none}}
 @media (min-width:64rem){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 /* ---------- one project: media down the left three columns, facts pinned in the fourth ---------- */
@@ -1611,12 +1615,13 @@ const SITE = {
 /* One entry per project, newest first. The first two also show on the home page.
    cat: one of CATS below, or a list of them to show the project in several sections.
    thumb and media src: an image, an .mp4 / .webm clip, or (media only) a YouTube link.
+   thumbHover: an optional second image with the same framing, shown while the pointer is on the tile. thumbPos: which part of both images a wide crop keeps.
    A media entry with part: { en, ja } (and optional text) is a heading that starts a new part of the page. */
 /* Work page sections, in filter order. A section with no projects yet shows empty slots. */
 const CATS = ['rigs', 'animation', 'studio', 'drawing', 'research', 'tools'];
 
 const ALL_PROJECTS = [
-  { id: 'karatto', cat: ['rigs', 'animation'], year: '2027.01', thumb: 'media/karatto/thumb.jpg',
+  { id: 'karatto', cat: ['rigs', 'animation'], year: '2027.01', thumb: 'media/karatto/thumb.jpg', thumbHover: 'media/karatto/thumb-open.jpg', thumbPos: '50% 15%',
     title: { en: 'Karatto', ja: 'カラット（Karatto）' },
     kind: { en: 'Game character rig, personal project', ja: 'ゲームキャラクターリグ（個人制作）' },
     role: { en: 'Character design, rigging, skinning, animation', ja: 'キャラクターデザイン、リギング、スキニング、アニメーション' },
@@ -2241,13 +2246,22 @@ function frame(src, shape, quiet, alt) {
   if (video) { n.muted = true; n.loop = true; n.playsInline = true; n.autoplay = true; if (!quiet) n.controls = true; } else n.alt = alt || '';
   return n;
 }
+/* A tile's thumbnail; with thumbHover, the second image swaps in at once on hover or keyboard focus. */
+function thumbOf(p, shape) {
+  const a = frame(p.thumb, shape, true, L(p.title));
+  if (!p.thumbHover) return a;
+  const b = frame(p.thumbHover, shape, true, ''), w = mk('span', 'swap');
+  b.classList.add('swap-b'); b.setAttribute('aria-hidden', 'true');
+  if (p.thumbPos) a.style.objectPosition = b.style.objectPosition = p.thumbPos;
+  w.append(a, b); return w;
+}
 function link(node, route) { node.href = '#' + route; node.dataset.route = route; return node; }
 function renderLatest() {
   const box = $('#latest-cards'); box.textContent = '';
   const fe = SITE.featured || [];
   PROJECTS.filter(p => !fe.includes(p.id) && !inCat(p, 'research')).slice(0, 3).forEach(p => {
     const a = link(mk('a', 'card'), 'p-' + p.id);
-    a.append(frame(p.thumb, 'clip', true, L(p.title)), mk('h3', '', L(p.title)), mk('span', 'label', L(p.kind)));
+    a.append(thumbOf(p, 'clip'), mk('h3', '', L(p.title)), mk('span', 'label', L(p.kind)));
     box.append(a);
   });
 }
@@ -2393,7 +2407,7 @@ function renderWork() {
   list.forEach(p => {
     const li = mk('li'), a = link(mk('a', 'gtile'), 'p-' + p.id), cap = mk('span', 'gcap');
     cap.append(mk('b', '', L(p.title)), mk('span', 'label', [L(p.kind), Y(p.year), L(p.time)].filter(Boolean).join(' · ')));
-    a.append(frame(p.thumb, 'sq', true, L(p.title)), cap); li.append(a); ul.append(li);
+    a.append(thumbOf(p, 'sq'), cap); li.append(a); ul.append(li);
   });
   const pad = filter === 'all' ? SITE.emptyTiles : 0;
   for (let i = list.length; i < pad; i++) {
