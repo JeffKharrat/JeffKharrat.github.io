@@ -453,6 +453,11 @@ dialog::backdrop{background:color-mix(in srgb,var(--tile) 62%,transparent)}
 .mail b{font-weight:500;font-size:1.0625rem;user-select:all;overflow-wrap:anywhere}
 .reel{margin:auto;width:min(72rem,calc(100% - 2rem))}
 .reel video,.reel-frame{display:block;width:100%;aspect-ratio:16/9;border:0;background:var(--tile)}
+/* Warning before the Kanji Archive */
+.gate{margin:auto;width:min(34rem,calc(100% - 2rem));max-height:calc(100svh - 2rem);overflow:auto;box-shadow:0 -3px 0 var(--accent)}
+.gate h2{font-size:clamp(1.6rem,4.4vw,2.1rem);line-height:1.05;text-wrap:balance}
+.gate-a{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem}
+.gate-a .btn{min-height:48px}
 
 /* ---------- page transition ---------- */
 .wipe{position:fixed;inset:0;z-index:100;display:grid;place-items:center}
@@ -1278,7 +1283,7 @@ body[data-view="page"] .lore--bg{display:none}
         </div>
 
         <div class="side">
-          <a class="rwin kwin" href="kanji-archive/" aria-labelledby="kw-t">
+          <a class="rwin kwin" href="kanji-archive/" data-open="dlg-kanji" aria-haspopup="dialog" aria-labelledby="kw-t">
             <span class="rwin-h"><span data-i18n="kw.head">Personal project</span><span lang="ja">漢字 / 02</span></span>
             <span class="tile brk ball-tile"><canvas id="gimbal"></canvas><canvas id="ball" aria-hidden="true"></canvas></span>
             <span class="kw-c"><b class="rwin-t" id="kw-t" data-i18n="kw.t">Kanji Archive</b><span data-i18n="kw.d">A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.</span></span>
@@ -1288,7 +1293,7 @@ body[data-view="page"] .lore--bg{display:none}
             <span class="rwin-h"><span><span data-i18n="cam.head">Hollow moon</span> · <span lang="ja">空洞衛星</span></span><span class="rwin-live"><i></i><span data-i18n="cam.live">Shots</span></span></span>
             <span class="cam-v cam-pl" id="cam-pl" aria-hidden="true"><img alt="" decoding="async"><img alt="" decoding="async"><span class="cam-cap"><b></b><span></span></span><span class="cam-n"></span></span>
             <span class="cam-d" data-i18n="cam.d">Concept shots of the hollow moon, the world around my Kanji Archive.</span>
-            <a class="cam-a" href="kanji-archive/" aria-label="Enter the Kanji Archive" data-i18n-aria="kw.go"></a>
+            <a class="cam-a" href="kanji-archive/" data-open="dlg-kanji" aria-haspopup="dialog" aria-label="Enter the Kanji Archive" data-i18n-aria="kw.go"></a>
           </div>
         </div>
 
@@ -1574,6 +1579,19 @@ body[data-view="page"] .lore--bg{display:none}
   <div class="dlg-b">
     <div class="slot slot--wide" id="reel-slot"><span class="slot-t" data-i18n="rl.slot">Reel slot: 16:9, H.264 MP4</span></div>
     <video id="reel-video" controls playsinline hidden></video>
+  </div>
+</dialog>
+
+<!-- Shown by every link to the Kanji Archive (data-open="dlg-kanji") before it opens: this is not professional work -->
+<dialog class="gate" id="dlg-kanji" aria-labelledby="kg-h" aria-describedby="kg-d">
+  <div class="dlg-h">
+    <p class="label"><span data-i18n="kw.head">Personal project</span> · <span lang="ja">漢字</span></p>
+    <button class="sq" type="button" data-close aria-label="Close" data-i18n-aria="ct.close"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l12 12M16 4L4 16"/></svg></button>
+  </div>
+  <div class="dlg-b">
+    <h2 class="disp" id="kg-h" data-i18n="kg.t">Not part of my professional work</h2>
+    <p id="kg-d" data-i18n="kg.d">The Kanji Archive is a personal project I made to study Japanese. It is not related to my professional work. Do you want to go back to the portfolio?</p>
+    <div class="gate-a"><button class="btn" type="button" data-close autofocus><span data-i18n="kg.back">Go back</span></button><a class="btn btn--line" id="kg-go" href="kanji-archive/"><span data-i18n="kg.go">Enter anyway</span></a></div>
   </div>
 </dialog>
 
@@ -1885,7 +1903,7 @@ const T = {
     'ab.cv': 'Résumé (Japanese rirekisho), PDF', 'ft.status': 'Status', 'ft.avail': 'Available for work and interviews', 'ab.exp': 'Experience', 'ab.edu': 'Education', 'ab.soft': 'Software', 'ab.lang': 'Languages', 'ab.also': 'Outside work',
     'ab.gen': '3D generalist', 'ab.tut': 'Tokyo University of Technology, School of Media Science', 'ab.rs': 'Research student',
     'ab.isart': 'ISART Digital, Paris', 'ab.ms': "Master's, 3D cinema. RNCP level 7: expert in digital design, CGI animation and VFX",
-    'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'cam.head': 'Hollow moon', 'cam.live': 'Shots', 'cam.d': 'Concept shots of the hollow moon, the world around my Kanji Archive.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
+    'ft.prev': 'Preview', 'kw.head': 'Personal project', 'kw.t': 'Kanji Archive', 'kw.d': 'A personal project from my Japanese learning journey. Each kanji I study in Anki is added to the archive, where I can drill it again.', 'kw.k': 'Japanese study', 'kw.go': 'Enter the archive', 'kg.t': 'Not part of my professional work', 'kg.d': 'The Kanji Archive is a personal project I made to study Japanese. It is not related to my professional work. Do you want to go back to the portfolio?', 'kg.back': 'Go back', 'kg.go': 'Enter anyway', 'cam.head': 'Hollow moon', 'cam.live': 'Shots', 'cam.d': 'Concept shots of the hollow moon, the world around my Kanji Archive.', 'hire.d': 'Looking for character rigging and technical animation roles in Japan.', 'more.title': 'More work',
     'run.k': 'The path', 'cvh.hint': 'Scroll to play the path', 'cvh.ch': 'Chapter', 'cvh.edu': 'Study', 'cvh.work': 'Work', 'cvh.open': 'See the project', 'cvh.next': 'Next: Japanese production', 'run.map': 'Map', 'run.hint': 'Scroll to follow the path', 'run.hint2': 'Swipe or use the arrows to follow the path', 'run.prev': 'Previous stop', 'run.next': 'Next stop', 'run.sp': 'Frame 0', 'run.spb': 'Enter the spark', 'ab.ms2': "Master's, 3D cinema · animation and rigging", 'run.rs': 'Research student, Kawashima Lab', 'ab.tut2': 'Tokyo University of Technology',
     'run.b0': "Five years in Paris, specialising in animation and rigging. Master's degree, RNCP level 7 (five years of higher education). Graduation project in a team of eight, ending in a short trailer: I built the team's animation and rigging pipeline and rigged the creature, with a joint-based muscle system.",
     'run.b1': 'Internship during my years at ISART. Modelling and layout in Maya for the Killer Klowns from Outer Space game trailer, rendered in Unreal Engine.',
@@ -1936,7 +1954,7 @@ const T = {
     'ab.cv': '履歴書（PDF）', 'ft.status': 'ステータス', 'ft.avail': '求職中・面接対応可', 'ab.exp': '職歴', 'ab.edu': '学歴', 'ab.soft': '使用ソフト', 'ab.lang': '言語', 'ab.also': '趣味',
     'ab.gen': '3Dジェネラリスト', 'ab.tut': '東京工科大学 メディア学部', 'ab.rs': '研究生',
     'ab.isart': 'ISART Digital Paris', 'ab.ms': '3Dシネマ専攻 修士課程。RNCPレベル7：デジタルデザイン、CGIアニメーション、VFXのエキスパート',
-    'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'cam.head': '空洞衛星', 'cam.live': 'ショット', 'cam.d': '漢字アーカイブを抱える空洞衛星のコンセプトショット。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
+    'ft.prev': 'プレビュー', 'kw.head': '個人プロジェクト', 'kw.t': '漢字アーカイブ', 'kw.d': '日本語学習の歩みから生まれた個人プロジェクト。Ankiで学んだ漢字がアーカイブに加わり、ドリルで何度でも復習できます。', 'kw.k': '日本語学習', 'kw.go': 'アーカイブへ', 'kg.t': '仕事の作品ではありません', 'kg.d': '漢字アーカイブは、日本語学習のために作った個人プロジェクトです。仕事とは関係ありません。ポートフォリオに戻りますか？', 'kg.back': '戻る', 'kg.go': 'このまま入る', 'cam.head': '空洞衛星', 'cam.live': 'ショット', 'cam.d': '漢字アーカイブを抱える空洞衛星のコンセプトショット。', 'hire.d': '日本でキャラクターリギング・テクニカルアニメーションの仕事を探しています。', 'more.title': 'その他の作品',
     'run.k': '軌跡', 'cvh.hint': 'スクロールで軌跡を再生', 'cvh.ch': '章', 'cvh.edu': '学業', 'cvh.work': '実務', 'cvh.open': 'プロジェクトを見る', 'cvh.next': '次へ：日本の制作現場', 'run.map': 'マップ', 'run.hint': 'スクロールで軌跡をたどる', 'run.hint2': 'スワイプか矢印で軌跡をたどる', 'run.prev': '前へ', 'run.next': '次へ', 'run.sp': 'フレーム0', 'run.spb': '光の中へ', 'ab.ms2': '3Dシネマ専攻 修士課程（アニメーション・リギング）', 'run.rs': '研究生（川島研究室）', 'ab.tut2': '東京工科大学',
     'run.b0': 'パリで5年間、アニメーションとリギングを専攻。修士号（RNCPレベル7：フランス国家資格で、5年制の高等教育に相当）を取得。卒業制作は8人チームで短いトレーラーを完成させ、チームのアニメーション・リギングパイプラインを構築し、ジョイントベースのマッスルシステムを備えたクリーチャーリグを担当しました。',
     'run.b1': 'ISART在学中のインターンシップ。Unreal Engineでレンダリングされた『Killer Klowns from Outer Space』ゲームトレーラーで、Mayaによるモデリングとレイアウトを担当しました。',
@@ -2242,6 +2260,8 @@ $$('dialog').forEach(d => {
     if (f) { const n = document.createElement('video'); n.id = 'reel-video'; n.controls = true; n.playsInline = true; n.hidden = true; f.replaceWith(n); }
   });
 });
+
+addEventListener('pageshow', e => { if (e.persisted && $('#dlg-kanji').open) $('#dlg-kanji').close(); });   // back from the archive: the warning is not left open
 
 /* ---------- pages and the transition between them ---------- */
 function fillPage(name) {
