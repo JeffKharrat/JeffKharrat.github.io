@@ -2470,7 +2470,12 @@ function renderWork() {
     cap.append(mk('span', 'label', tr('wk.empty')));
     d.append(mk('div', 'slot slot--sq'), cap); li.append(d); ul.append(li);
   }
+  if (window.WorkVortex) WorkVortex.tile(ul);   // the last square: the vortex, an optional 3D way through the same work (js/work-vortex.js)
 }
+window.WORK = { projects: PROJECTS, L, scramble, go: n => go(n), render: () => renderWork(), current: () => current, filter: () => filter,
+  setFilter: c => { filter = c; renderWork(); }, list: () => PROJECTS.filter(p => filter === 'all' || inCat(p, filter)),
+  chips: () => ['all', ...CATS.filter(c => PROJECTS.some(p => inCat(p, c)))].map(c => [c, tr(c === 'all' ? 'wk.all' : 'cat.' + c)]),
+  label: p => [L(p.kind), Y(p.year), L(p.time)].filter(Boolean).join(' · ') };
 /* Software names get their logo: official marks from the Simple Icons set, one PNG per theme ink. */
 const LOGO = { 'maya': 'maya', 'autodesk maya': 'maya', 'unreal engine': 'unreal', 'unreal engine 5': 'unreal', 'python': 'python', 'blender': 'blender', 'photoshop': 'photoshop', 'adobe photoshop': 'photoshop' };
 function softify(node, list) {
@@ -5476,5 +5481,6 @@ if (lore) lore.wake();
 <script src="js/about-film.js?v=2" defer></script>
 <script src="js/home-fx-next.js?v=6" defer></script>
 <script src="js/home-polish.js?v=3" defer></script>
+<script src="js/work-vortex.js?v=1" defer></script>
 </body>
 </html>
