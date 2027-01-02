@@ -1616,6 +1616,27 @@ const SITE = {
 const CATS = ['rigs', 'animation', 'studio', 'drawing', 'research', 'tools'];
 
 const ALL_PROJECTS = [
+  { id: 'karatto', cat: ['rigs', 'animation'], year: '2027.01', thumb: 'media/karatto/thumb.jpg',
+    title: { en: 'Karatto', ja: 'カラット（Karatto）' },
+    kind: { en: 'Game character rig, personal project', ja: 'ゲームキャラクターリグ（個人制作）' },
+    role: { en: 'Character design, rigging, skinning, animation', ja: 'キャラクターデザイン、リギング、スキニング、アニメーション' },
+    software: ['Maya', 'Substance Painter', 'Python'],
+    summary: { en: 'Karatto is a heavy robot who carries a coffin on his back. The main inspiration is Bungie\'s Marathon: simple, blocky shapes, large areas of plain colour and bold graphics. I mixed it with neo-brutalist stickers, Japanese industrial labels, funeral imagery and a hand-painted look. I started from my own model and developed it in Maya with an AI assistant (Claude), which I directed through many retakes. It helped rebuild and clean parts of the model, paint the brush-stroke textures and write the Python that builds the rig setups. I placed stickers in Substance 3D Painter, skinned the parts and animated the walk cycle, which is stepped on purpose. The rig has 146 joints and 116 controllers: IK/FK arms and legs with foot roll, a spine that can slide around its ball joints, hoses that follow a curve, a controller for each armour part and a sculpt layer that bends the limbs.',
+      ja: 'カラットは、背中に棺を背負った重量級のロボットです。一番のインスピレーションはBungieの『Marathon』で、シンプルなブロック状の形、広い無地の色面、大胆なグラフィックを参考にしました。そこに、ネオブルータリズム風のステッカー、日本の工業用ラベル、葬送のモチーフ、手描き風の質感を組み合わせています。自作のモデルをもとに、AIアシスタント（Claude）に指示を出し、何度もリテイクを重ねながらMayaで制作しました。AIには、モデルの一部の作り直しとクリーンアップ、筆のタッチを生かしたテクスチャ、リグを組むPythonの作成を手伝ってもらいました。Substance 3D Painterでのステッカー配置、パーツのスキニング、歩行アニメーションは自分で行い、歩行はあえてコマ送り風（ステップ）にしています。リグはジョイント146、コントローラー116。IK/FK切り替えの腕と脚、フットロール、球体関節に沿って滑る背骨、カーブに沿って動くホース、装甲パーツごとのコントローラー、手足を曲げられるスカルプトレイヤーを備えています。' },
+    media: [
+      { label: { en: 'Rig demo', ja: 'リグデモ' }, src: 'media/karatto/karatto-rig-demo.mp4' },
+      { label: { en: 'Ball slide: moving the controller slides the chest around the ball under it, so the parts stay in contact. The distance moved is converted to an angle, and the result goes into offsetParentMatrix, with no extra groups or constraints.',
+          ja: 'ボールスライド：コントローラーを移動すると、胸が下の球体に沿って滑り、パーツ同士が離れません。移動量を角度に変換し、結果をoffsetParentMatrixに入力しています。グループやコンストレイントの追加はありません。' },
+        src: 'media/karatto/ball-slide.mp4' },
+      { label: { en: 'Sculpt layer: a second skinCluster on top of the main skinning bends the arms and legs and changes the volume of the armour. One slider blends the whole layer.',
+          ja: 'スカルプトレイヤー：メインのスキニングの上に2つ目のskinClusterを重ね、腕と脚を曲げたり、装甲のボリュームを変えたりできます。スライダーひとつで全体をブレンドします。' },
+        src: 'media/karatto/sculpt-layer.mp4' },
+      { label: { en: 'Armour parts: each part has its own controller, for shakes, damage and impacts. The ones on the arms can be hidden with one switch per arm.',
+          ja: '装甲パーツ：揺れ、ダメージ、衝撃を表現できるよう、パーツごとにコントローラーがあります。腕のパーツ用コントローラーは、左右それぞれのスイッチで非表示にできます。' },
+        src: 'media/karatto/armour-parts.mp4' },
+      { label: { en: 'Hoses: joints placed along a curve with motionPath nodes, shaped by start, middle and end controllers.',
+          ja: 'ホース：motionPathノードでカーブ上にジョイントを配置し、始点・中間・終点のコントローラーで形を調整します。' },
+        src: 'media/karatto/hoses.mp4' }] },
   { id: 'fiffy-flower', cat: 'rigs', year: '2026.11', thumb: 'media/fiffy-flower/thumb.jpg',
     title: { en: 'Fiffy Flower', ja: 'Fiffy Flower' },
     kind: { en: 'Stylized character rig', ja: 'スタイライズドキャラクターのリグ' },
